@@ -2957,7 +2957,7 @@ export default function MasterDailySheet() {
 
           <button type="button"
             onClick={handleSaveMasterShift}
-            className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-md shadow-blue-900/30 flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             <span>Save (Ctrl+S)</span>
@@ -2971,20 +2971,21 @@ export default function MasterDailySheet() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch pb-3 border-b border-slate-800">
           
           {/* 1. LEFT CARD: TANK DIP INPUTS (6 Columns) */}
-          <div className="lg:col-span-6 bg-[#0e1420] border border-[#1b2537] rounded-lg p-2.5 flex flex-col justify-between space-y-2.5">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800/80 pb-1.5">
-              <h4 className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 tracking-wide flex items-center gap-1.5">
-                <Database className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" /> Underground Tank Reconciliation
+          <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between shadow-sm">
+            <div className="card-header-dark bg-[#1E1E24] px-3 py-2 flex items-center justify-between">
+              <h4 className="text-[13px] font-bold text-white tracking-wide flex items-center gap-1.5">
+                <Database className="w-4 h-4 text-[#F59E0B]" /> Underground Tank Reconciliation
               </h4>
-              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400 font-mono">Tank Dip & Density</span>
+              <span className="text-[11px] font-medium text-[#A1A1AA] font-mono">Tank Dip & Density</span>
             </div>
 
+            <div className="p-2.5 space-y-2.5">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {/* 1. MS Dip */}
-              <div className="flex flex-col space-y-1.5 bg-white dark:bg-[#121927] border border-slate-200 dark:border-[#1e293b] p-2.5 rounded-lg shadow-xs">
+              <div className="flex flex-col space-y-1.5 bg-white border border-slate-200 p-2.5 rounded-lg shadow-xs">
                 <div className="flex items-center justify-between">
-                  <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 font-semibold dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700/50 rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">MS (Petrol)</span>
-                  <span className="bg-emerald-700 text-white font-bold px-2 py-0.5 rounded text-xs shadow-sm dark:bg-emerald-800 font-mono">Tank 1</span>
+                  <span className="bg-emerald-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center shadow-2xs">MS (Petrol)</span>
+                  <span className="bg-emerald-600 text-white font-bold px-2 py-0.5 rounded text-xs shadow-sm font-mono">Tank 1</span>
                 </div>
                 
                 <div>
@@ -3015,10 +3016,10 @@ export default function MasterDailySheet() {
               </div>
 
               {/* 2. HSD Dip */}
-              <div className="flex flex-col space-y-1.5 bg-white dark:bg-[#121927] border border-slate-200 dark:border-[#1e293b] p-2.5 rounded-lg shadow-xs">
+              <div className="flex flex-col space-y-1.5 bg-white border border-slate-200 p-2.5 rounded-lg shadow-xs">
                 <div className="flex items-center justify-between">
-                  <span className="bg-amber-50 text-amber-900 border border-amber-300 font-semibold dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700/50 rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">HSD (Diesel)</span>
-                  <span className="bg-amber-700 text-white font-bold px-2 py-0.5 rounded text-xs shadow-sm dark:bg-amber-800 font-mono">Tank 2</span>
+                  <span className="bg-orange-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center shadow-2xs">HSD (Diesel)</span>
+                  <span className="bg-orange-600 text-white font-bold px-2 py-0.5 rounded text-xs shadow-sm font-mono">Tank 2</span>
                 </div>
 
                 <div>
@@ -3049,10 +3050,10 @@ export default function MasterDailySheet() {
               </div>
 
               {/* 3. Speed Dip */}
-              <div className="flex flex-col space-y-1.5 bg-white dark:bg-[#121927] border border-slate-200 dark:border-[#1e293b] p-2.5 rounded-lg shadow-xs">
+              <div className="flex flex-col space-y-1.5 bg-white border border-slate-200 p-2.5 rounded-lg shadow-xs">
                 <div className="flex items-center justify-between">
-                  <span className="bg-purple-50 text-purple-900 border border-purple-300 font-semibold dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-700/50 rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">XP (Speed)</span>
-                  <span className="bg-purple-700 text-white font-bold px-2 py-0.5 rounded text-xs shadow-sm dark:bg-purple-800 font-mono">Tank 3</span>
+                  <span className="bg-red-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center shadow-2xs">XP (Speed)</span>
+                  <span className="bg-red-600 text-white font-bold px-2 py-0.5 rounded text-xs shadow-sm font-mono">Tank 3</span>
                 </div>
 
                 <div>
@@ -3123,23 +3124,26 @@ export default function MasterDailySheet() {
                 </div>
               </div>
             </div>
+            </div>
           </div>
 
           {/* 2. RIGHT CARD: DAILY FUEL RATES (6 Columns) */}
-          <div className="lg:col-span-6 bg-[#0e1420] border border-[#1b2537] rounded-lg p-2.5 flex flex-col justify-between space-y-2.5">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800/80 pb-1.5">
-              <h4 className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 tracking-wide flex items-center gap-1.5">
-                ⛽ Current Fuel Rates (₹/Ltr)
+          <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between shadow-sm">
+            <div className="card-header-dark bg-[#1E1E24] px-3 py-2 flex items-center justify-between">
+              <h4 className="text-[13px] font-bold text-white tracking-wide flex items-center gap-1.5">
+                <Fuel className="w-4 h-4 text-[#F59E0B]" />
+                <span>Current Fuel Rates (₹/Ltr)</span>
               </h4>
-              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400 font-mono">Daily Price Master</span>
+              <span className="text-[11px] font-medium text-[#A1A1AA] font-mono">Daily Price Master</span>
             </div>
 
+            <div className="p-2.5 flex-1 flex flex-col justify-between space-y-2.5">
             <div className="grid grid-cols-2 gap-2">
               {/* MS Petrol Rate */}
-              <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 rounded-lg text-slate-900 dark:text-slate-100 font-medium">
-                <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 font-semibold dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700/50 rounded-full px-2 py-0.5 text-[11px] inline-flex items-center justify-center">MS Petrol</span>
+              <div className="flex items-center justify-between bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-slate-900 font-medium">
+                <span className="bg-emerald-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">MS Petrol</span>
                 <div className="flex items-center gap-1">
-                  <span className="text-slate-700 dark:text-slate-300 text-xs font-mono font-bold">₹</span>
+                  <span className="text-slate-700 text-xs font-mono font-bold">₹</span>
                   <NumericInput
                     step="0.01"
                     min="0"
@@ -3147,16 +3151,16 @@ export default function MasterDailySheet() {
                     value={rates['Motor Spirit (Petrol)'] !== undefined ? rates['Motor Spirit (Petrol)'] : 0}
                     onChange={(val) => handleRateChange('Motor Spirit (Petrol)', val)}
                     onBlur={() => handleRateBlur('Motor Spirit (Petrol)')}
-                    className="w-16 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 font-bold text-xs px-1.5 py-0.5 rounded text-right font-mono outline-none focus:ring-2 focus:ring-blue-500 tabular-nums"
+                    className="w-16 bg-white text-slate-900 border border-slate-300 font-bold text-xs px-1.5 py-0.5 rounded text-right font-mono outline-none tabular-nums"
                   />
                 </div>
               </div>
 
               {/* HSD Diesel Rate */}
-              <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 rounded-lg text-slate-900 dark:text-slate-100 font-medium">
-                <span className="bg-amber-50 text-amber-900 border border-amber-300 font-semibold dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700/50 rounded-full px-2 py-0.5 text-[11px] inline-flex items-center justify-center">HSD Diesel</span>
+              <div className="flex items-center justify-between bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-slate-900 font-medium">
+                <span className="bg-orange-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">HSD Diesel</span>
                 <div className="flex items-center gap-1">
-                  <span className="text-slate-700 dark:text-slate-300 text-xs font-mono font-bold">₹</span>
+                  <span className="text-slate-700 text-xs font-mono font-bold">₹</span>
                   <NumericInput
                     step="0.01"
                     min="0"
@@ -3164,16 +3168,16 @@ export default function MasterDailySheet() {
                     value={rates['High Speed Diesel'] !== undefined ? rates['High Speed Diesel'] : 0}
                     onChange={(val) => handleRateChange('High Speed Diesel', val)}
                     onBlur={() => handleRateBlur('High Speed Diesel')}
-                    className="w-16 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 font-bold text-xs px-1.5 py-0.5 rounded text-right font-mono outline-none focus:ring-2 focus:ring-blue-500 tabular-nums"
+                    className="w-16 bg-white text-slate-900 border border-slate-300 font-bold text-xs px-1.5 py-0.5 rounded text-right font-mono outline-none tabular-nums"
                   />
                 </div>
               </div>
 
               {/* Speed Rate */}
-              <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 rounded-lg text-slate-900 dark:text-slate-100 font-medium">
-                <span className="bg-purple-50 text-purple-900 border border-purple-300 font-semibold dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-700/50 rounded-full px-2 py-0.5 text-[11px] inline-flex items-center justify-center">XP Speed</span>
+              <div className="flex items-center justify-between bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-slate-900 font-medium">
+                <span className="bg-red-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">XP Speed</span>
                 <div className="flex items-center gap-1">
-                  <span className="text-slate-700 dark:text-slate-300 text-xs font-mono font-bold">₹</span>
+                  <span className="text-slate-700 text-xs font-mono font-bold">₹</span>
                   <NumericInput
                     step="0.01"
                     min="0"
@@ -3181,16 +3185,16 @@ export default function MasterDailySheet() {
                     value={(rates['Speed Petrol'] !== undefined && rates['Speed Petrol'] !== '') ? rates['Speed Petrol'] : (rates['XP Premium Petrol'] !== undefined ? rates['XP Premium Petrol'] : 0)}
                     onChange={(val) => handleRateChange('Speed Petrol', val)}
                     onBlur={() => handleRateBlur('Speed Petrol')}
-                    className="w-16 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 font-bold text-xs px-1.5 py-0.5 rounded text-right font-mono outline-none focus:ring-2 focus:ring-blue-500 tabular-nums"
+                    className="w-16 bg-white text-slate-900 border border-slate-300 font-bold text-xs px-1.5 py-0.5 rounded text-right font-mono outline-none tabular-nums"
                   />
                 </div>
               </div>
 
               {/* CNG Rate */}
-              <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 rounded-lg text-slate-900 dark:text-slate-100 font-medium">
-                <span className="bg-sky-50 text-sky-900 border border-sky-300 font-semibold dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-700/50 rounded-full px-2 py-0.5 text-[11px] inline-flex items-center justify-center">CNG (/kg)</span>
+              <div className="flex items-center justify-between bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-slate-900 font-medium">
+                <span className="bg-sky-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">CNG (/kg)</span>
                 <div className="flex items-center gap-1">
-                  <span className="text-slate-700 dark:text-slate-300 text-xs font-mono font-bold">₹</span>
+                  <span className="text-slate-700 text-xs font-mono font-bold">₹</span>
                   <NumericInput
                     step="0.01"
                     min="0"
@@ -3198,7 +3202,7 @@ export default function MasterDailySheet() {
                     value={rates['CNG'] !== undefined ? rates['CNG'] : 0}
                     onChange={(val) => handleRateChange('CNG', val)}
                     onBlur={() => handleRateBlur('CNG')}
-                    className="w-16 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 font-bold text-xs px-1.5 py-0.5 rounded text-right font-mono outline-none focus:ring-2 focus:ring-blue-500 tabular-nums"
+                    className="w-16 bg-white text-slate-900 border border-slate-300 font-bold text-xs px-1.5 py-0.5 rounded text-right font-mono outline-none tabular-nums"
                   />
                 </div>
               </div>
@@ -3207,11 +3211,12 @@ export default function MasterDailySheet() {
             {/* Apply Rates Button */}
             <button type="button"
               onClick={handleApplyGlobalRates}
-              className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md shadow-blue-900/30 flex items-center justify-center gap-1.5 transition-colors cursor-pointer w-full mt-1"
+              className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white px-3 py-2 rounded-lg text-xs font-semibold shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer w-full mt-1"
             >
               <Zap className="w-3.5 h-3.5" />
               <span>Apply Rates to Active Nozzles</span>
             </button>
+            </div>
           </div>
         </div>
 
@@ -3245,13 +3250,13 @@ export default function MasterDailySheet() {
             return (
               <div key={mpdId} className="bg-[#0e1420] border border-[#1b2537] rounded-lg p-2.5 space-y-2">
                 {/* MPD Card Header */}
-                <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-1.5">
+                <div className="card-header-dark bg-[#1E1E24] rounded-lg px-3 py-2 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-sm">⛽</span>
-                    <h4 className="text-[12px] font-medium text-slate-300 uppercase tracking-wide">
+                    <h4 className="text-[12px] font-bold text-white uppercase tracking-wide">
                       {mpdTitle}
                     </h4>
-                    <span className="bg-[#192438] text-blue-400 border border-blue-800/40 text-[10px] font-mono px-2 py-0.5 rounded-full">
+                    <span className="bg-[#27272F] text-[#F59E0B] border border-[#3A3A44] text-[10px] font-mono px-2 py-0.5 rounded-full">
                       {mpdNozzles.length} Nozzles
                     </span>
                   </div>
@@ -3259,14 +3264,14 @@ export default function MasterDailySheet() {
                   <div className="flex items-center gap-1.5">
                     <button type="button"
                       onClick={(e) => handleAddNozzleToMpd(mpdId, e)}
-                      className="bg-[#172033] hover:bg-[#1f2b45] text-slate-200 border border-[#23304a] text-xs font-semibold px-2.5 py-1 rounded-md transition-all active:scale-95 flex items-center cursor-pointer"
+                      className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white text-xs font-semibold px-2.5 py-1 rounded-md transition-all active:scale-95 flex items-center cursor-pointer shadow-2xs"
                     >
                       <Plus className="w-3.5 h-3.5 mr-1" />
                       <span>Add Nozzle</span>
                     </button>
                     <button type="button"
                       onClick={(e) => handleDeleteMpd(mpdId, e)}
-                      className="p-1 rounded-md bg-rose-950/40 border border-rose-800/40 text-rose-400 hover:bg-rose-900/60 transition-all cursor-pointer"
+                      className="p-1 rounded-md bg-rose-600/20 border border-rose-500/40 text-rose-300 hover:bg-rose-600/40 transition-all cursor-pointer"
                       title={`Delete ${mpdTitle}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -3452,18 +3457,18 @@ export default function MasterDailySheet() {
       </div>
 
       {/* SECTION B: TANKS & INVENTORY */}
-      <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800 pb-2.5">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3.5 space-y-3">
+        <div className="card-header-dark bg-[#1E1E24] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
-            <Droplet className="w-4 h-4 text-amber-400" />
-            <h3 className="text-[13px] font-semibold text-slate-100 tracking-wide">
+            <Droplet className="w-4 h-4 text-[#F59E0B]" />
+            <h3 className="text-[13px] font-bold text-white tracking-wide">
               Lubricants Matrix (Section B: Inventory Sales)
             </h3>
           </div>
           <div>
             <button type="button"
               onClick={handleAddLubricantRow}
-              className="bg-[#192438] hover:bg-[#202f4a] text-blue-400 border border-blue-500/40 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
+              className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 mr-1" />
               <span>+ Add Lubricant</span>
@@ -3593,17 +3598,17 @@ export default function MasterDailySheet() {
         {/* 3. SECTION C: CREDITERS */}
         <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3 h-full flex flex-col justify-between">
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div className="card-header-dark bg-[#1E1E24] rounded-lg px-3 py-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <IndianRupee className="w-4 h-4 text-emerald-400" />
-                <h3 className="text-[13px] font-semibold text-slate-100 tracking-wide">
+                <IndianRupee className="w-4 h-4 text-[#F59E0B]" />
+                <h3 className="text-[13px] font-bold text-white tracking-wide">
                   Section C: Creditors (Jama Recovery)
                 </h3>
               </div>
               <div>
                 <button type="button"
                   onClick={handleAddJamaRow}
-                  className="bg-[#192438] hover:bg-[#202f4a] text-blue-400 border border-blue-500/40 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
+                  className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5 mr-1" />
                   <span>+ Add</span>
@@ -3701,17 +3706,17 @@ export default function MasterDailySheet() {
         {/* 4. SECTION D: OTHER INCOME */}
         <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3 h-full flex flex-col justify-between">
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div className="card-header-dark bg-[#1E1E24] rounded-lg px-3 py-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Coins className="w-4 h-4 text-teal-400" />
-                <h3 className="text-[13px] font-semibold text-slate-100 tracking-wide">
+                <Coins className="w-4 h-4 text-[#F59E0B]" />
+                <h3 className="text-[13px] font-bold text-white tracking-wide">
                   Section D: Other Income
                 </h3>
               </div>
               <div>
                 <button type="button"
                   onClick={handleAddOtherIncomeRow}
-                  className="bg-[#192438] hover:bg-[#202f4a] text-blue-400 border border-blue-500/40 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
+                  className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5 mr-1" />
                   <span>+ Add</span>
@@ -3829,18 +3834,18 @@ export default function MasterDailySheet() {
       </div>
 
       {/* 5. SECTION E: DEBITERS */}
-      <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3" data-grid-container onKeyDown={handleSectionEKeyDown}>
-        <div className="flex items-center justify-between gap-2.5 border-b border-slate-800 pb-2">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3.5 space-y-3" data-grid-container onKeyDown={handleSectionEKeyDown}>
+        <div className="card-header-dark bg-[#1E1E24] rounded-lg px-3 py-2 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-amber-400" />
-            <h3 className="text-[13px] font-semibold text-slate-100 tracking-wide">
+            <Users className="w-4 h-4 text-[#F59E0B]" />
+            <h3 className="text-[13px] font-bold text-white tracking-wide">
               Section E: Customer Debit Slips (Udhar Khata)
             </h3>
           </div>
           <div>
             <button type="button"
               onClick={handleAddDebitRow}
-              className="bg-[#192438] hover:bg-[#202f4a] text-blue-400 border border-blue-500/40 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
+              className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 mr-1" />
               <span>+ Add Slip</span>
@@ -3849,15 +3854,15 @@ export default function MasterDailySheet() {
         </div>
 
         {/* Header Labels */}
-        <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400 bg-slate-900/60 p-2 rounded-lg border border-slate-800">
-          <div className="col-span-3 text-left pl-2">Customer Name</div>
-          <div className="col-span-1 text-left">Vehicle No</div>
-          <div className="col-span-1 text-left">Bill No</div>
-          <div className="col-span-2 text-left text-blue-400">Bill Type</div>
-          <div className="col-span-2 text-left text-slate-300">Fuel / Product</div>
-          <div className="col-span-1 text-right text-blue-400">Litres</div>
-          <div className="col-span-1 text-right text-amber-400">Amount (₹)</div>
-          <div className="col-span-1 text-center">Action</div>
+        <div className="grid grid-cols-12 gap-2 text-[10px] font-bold uppercase tracking-wider text-white bg-[#1E1E24] p-2 rounded-lg border border-[#2E2E36]">
+          <div className="col-span-3 text-left pl-2 text-white">Customer Name</div>
+          <div className="col-span-1 text-left text-white">Vehicle No</div>
+          <div className="col-span-1 text-left text-white">Bill No</div>
+          <div className="col-span-2 text-left text-[#F59E0B]">Bill Type</div>
+          <div className="col-span-2 text-left text-white">Fuel / Product</div>
+          <div className="col-span-1 text-right text-sky-400">Litres</div>
+          <div className="col-span-1 text-right text-[#F59E0B]">Amount (₹)</div>
+          <div className="col-span-1 text-center text-white">Action</div>
         </div>
 
         <div className="space-y-1.5">
@@ -4017,11 +4022,11 @@ export default function MasterDailySheet() {
       </div>
 
       {/* 6. SECTION F: DIGITAL PAYMENT */}
-      <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3.5 space-y-3">
         {/* Card Main Header Title */}
-        <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
-          <Zap className="w-4 h-4 text-amber-400" />
-          <h3 className="text-[13px] font-semibold text-slate-100 tracking-wide">
+        <div className="card-header-dark bg-[#1E1E24] rounded-lg px-3 py-2 flex items-center gap-2">
+          <Zap className="w-4 h-4 text-[#F59E0B]" />
+          <h3 className="text-[13px] font-bold text-white tracking-wide">
             Section F: Digital Payment & Petro Card Settlement
           </h3>
         </div>
@@ -4202,17 +4207,17 @@ export default function MasterDailySheet() {
         {/* 7. SECTION G: EXPENSES TRACKER */}
         <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3 h-full flex flex-col justify-between">
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div className="card-header-dark bg-[#1E1E24] rounded-lg px-3 py-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-rose-400" />
-                <h3 className="text-[13px] font-semibold text-slate-100 tracking-wide">
+                <Receipt className="w-4 h-4 text-[#F59E0B]" />
+                <h3 className="text-[13px] font-bold text-white tracking-wide">
                   Section G: Daily Expenses (Kharch)
                 </h3>
               </div>
               <div>
                 <button type="button"
                   onClick={handleAddExpenseRow}
-                  className="bg-[#192438] hover:bg-[#202f4a] text-blue-400 border border-blue-500/40 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
+                  className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5 mr-1" />
                   <span>+ Add</span>
@@ -4366,17 +4371,17 @@ export default function MasterDailySheet() {
         {/* 8. SECTION H: BANK HISAB */}
         <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3 h-full flex flex-col justify-between">
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div className="card-header-dark bg-[#1E1E24] rounded-lg px-3 py-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-blue-400" />
-                <h3 className="text-[13px] font-semibold text-slate-100 tracking-wide">
+                <Building2 className="w-4 h-4 text-[#F59E0B]" />
+                <h3 className="text-[13px] font-bold text-white tracking-wide">
                   Section H: Bank Deposit Register
                 </h3>
               </div>
               <div>
                 <button type="button"
                   onClick={handleAddBankRow}
-                  className="bg-[#192438] hover:bg-[#202f4a] text-blue-400 border border-blue-500/40 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
+                  className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5 mr-1" />
                   <span>+ Add</span>
@@ -4478,13 +4483,13 @@ export default function MasterDailySheet() {
       </div>
 
       {/* 9. FINAL SHREE SILAK (DAILY BALANCE SHEET) WIDGET */}
-      <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3.5 space-y-3">
         {/* Widget Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 border-b border-slate-800 pb-2">
+        <div className="card-header-dark bg-[#1E1E24] rounded-lg px-3 py-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
-            <Calculator className="w-4 h-4 text-emerald-400" />
+            <Calculator className="w-4 h-4 text-[#F59E0B]" />
             <div>
-              <h3 className="text-[13px] font-semibold text-slate-100 tracking-wide">
+              <h3 className="text-[13px] font-bold text-white tracking-wide">
                 Final Shree Silak (Daily Balance Sheet & Cashier Settlement)
               </h3>
             </div>

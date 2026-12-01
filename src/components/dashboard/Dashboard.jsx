@@ -73,19 +73,24 @@ export default function Dashboard() {
   return (
     <div className="p-6 space-y-6 animate-fadeIn font-sans">
       {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-[#16223f] rounded-2xl p-6 text-white shadow-xl flex items-center justify-between relative overflow-hidden border border-[#243663]">
+      <div className="card-header-dark bg-[#1E1E24] rounded-2xl p-6 text-white shadow-xl flex items-center justify-between relative overflow-hidden border border-[#2E2E36]">
+        <div
+          aria-hidden="true"
+          className="absolute -right-12 -bottom-12 w-72 h-72 rounded-full opacity-20 blur-2xl pointer-events-none"
+          style={{ background: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)' }}
+        />
         <div className="absolute right-0 top-0 bottom-0 opacity-10 flex items-center pr-8 pointer-events-none">
-          <Fuel className="w-64 h-64 text-white" />
+          <Fuel className="w-64 h-64 text-[#F59E0B]" />
         </div>
         <div className="relative z-10 space-y-2.5 max-w-3xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold text-amber-200 border border-white/10">
-            <Zap className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
-            <span>MY PUMP Official Mobile App Suite</span>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#27272F] text-xs font-semibold text-[#F59E0B] border border-[#3A3A44]">
+            <Zap className="w-3.5 h-3.5 text-[#F59E0B] animate-pulse" />
+            <span>MY PUMP Enterprise Fuel Station Suite</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
-            Station Daily Dashboard & Financial Hisab
+          <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+            Station Daily Dashboard &amp; Financial Hisab
           </h2>
-          <p className="text-xs sm:text-sm text-amber-100/90 leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#A1A1AA] leading-relaxed">
             Live fuel volume delivery tracking across nozzles, tank inventory, digital UPI settlement logs, customer credit ledgers, and physical cash drawer reconciliation.
           </p>
         </div>

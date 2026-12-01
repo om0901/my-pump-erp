@@ -1105,24 +1105,24 @@ export default function TaxManagement() {
   return (
     <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text font-sans text-slate-200">
       {/* Sleek Top Action Bar & Month Selector */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-[#121927] p-3 rounded-xl border border-[#1e293b] shadow-lg">
+      <div className="card-header-dark flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-[#1E1E24] p-3 rounded-xl border border-[#2E2E36] shadow-lg text-white">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
-            <Landmark className="w-4 h-4 text-amber-400" />
-            <span className="font-semibold text-xs text-slate-100 tracking-wide">Tax & Statutory Compliance Module</span>
+            <Landmark className="w-4 h-4 text-[#F59E0B]" />
+            <span className="font-bold text-xs text-white tracking-wide">Tax & Statutory Compliance Module</span>
           </div>
 
           {/* Month Selector Dropdown */}
-          <div className="flex items-center gap-1.5 bg-[#0e1420] border border-[#1b2537] rounded-lg px-2.5 py-1 text-xs text-slate-300">
-            <Calendar className="w-3.5 h-3.5 text-slate-400" />
-            <span className="text-slate-400 text-xs">Month:</span>
+          <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-900">
+            <Calendar className="w-3.5 h-3.5 text-[#EA580C]" />
+            <span className="text-slate-600 text-xs font-semibold">Month:</span>
             <select
               value={selectedYearMonth}
               onChange={(e) => setSelectedYearMonth(e.target.value)}
-              className="bg-transparent font-medium font-mono text-slate-100 outline-none cursor-pointer"
+              className="bg-white font-semibold font-mono text-slate-900 outline-none cursor-pointer"
             >
               {availableMonths.map((m) => (
-                <option key={m.val} value={m.val} className="text-slate-200 bg-[#121927]">
+                <option key={m.val} value={m.val} className="text-slate-900 bg-white">
                   {m.label}
                 </option>
               ))}
@@ -1135,7 +1135,7 @@ export default function TaxManagement() {
           {activeSection !== 'vat' && activeSection !== 'tds' && (
             <button type="button"
               onClick={handleAddEntry}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold text-xs bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-600 hover:to-amber-600 text-white shadow-xs transition-all active:scale-95 whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-semibold text-xs bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white shadow-sm transition-all active:scale-95 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>+ Add Entry</span>
@@ -1144,23 +1144,23 @@ export default function TaxManagement() {
 
           <button type="button"
             onClick={handlePrintPDF}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-300 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#27272F] border border-[#3A3A44] hover:bg-[#32323C] text-white font-semibold text-xs transition-all active:scale-95 cursor-pointer"
           >
-            <Printer className="w-3.5 h-3.5 text-slate-600" />
+            <Printer className="w-3.5 h-3.5 text-[#F59E0B]" />
             <span>{activeSection === 'vat' ? 'Print VAT Assessment' : activeSection === 'tds' ? 'Print TDS Register' : 'Print Tax Report'}</span>
           </button>
 
           <button type="button"
             onClick={handleExportCSV}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-300 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#27272F] border border-[#3A3A44] hover:bg-[#32323C] text-white font-semibold text-xs transition-all active:scale-95 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-slate-600" />
+            <Download className="w-3.5 h-3.5 text-[#F59E0B]" />
             <span>Export CSV</span>
           </button>
 
           <button type="button"
             onClick={() => handleSaveSheet()}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white font-semibold text-xs shadow-sm transition-all active:scale-95 cursor-pointer"
           >
             <Save className="w-4 h-4" />
             <span>Save Sheet</span>

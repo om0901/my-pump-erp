@@ -776,24 +776,24 @@ export default function SellPatrak() {
   return (
     <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text font-sans text-slate-200">
       {/* Top Action Bar & Month Selector */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-[#121927] p-3 rounded-xl border border-[#1e293b] shadow-lg">
+      <div className="card-header-dark bg-[#1E1E24] p-3 rounded-xl border border-[#2E2E36] shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-white">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-blue-400" />
-            <span className="font-semibold text-xs text-slate-100 tracking-wide">Daily Fuel Sell Patrak</span>
+            <BarChart3 className="w-4 h-4 text-[#F59E0B]" />
+            <span className="font-bold text-xs text-white tracking-wide">Daily Fuel Sell Patrak</span>
           </div>
 
           {/* Month Selector Dropdown */}
-          <div className="flex items-center gap-1.5 bg-[#0e1420] border border-[#1b2537] rounded-lg px-2.5 py-1 text-xs text-slate-300">
-            <Calendar className="w-3.5 h-3.5 text-slate-400" />
-            <span className="text-slate-400 text-xs">Month:</span>
+          <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-900">
+            <Calendar className="w-3.5 h-3.5 text-[#EA580C]" />
+            <span className="text-slate-600 text-xs font-semibold">Month:</span>
             <select
               value={selectedYearMonth}
               onChange={(e) => setSelectedYearMonth(e.target.value)}
-              className="bg-transparent font-medium font-mono text-slate-100 outline-none cursor-pointer"
+              className="bg-white font-semibold font-mono text-slate-900 outline-none cursor-pointer"
             >
               {availableMonths.map((m) => (
-                <option key={m.val} value={m.val} className="bg-[#121927] text-slate-200">
+                <option key={m.val} value={m.val} className="bg-white text-slate-900">
                   {m.label}
                 </option>
               ))}
@@ -813,23 +813,23 @@ export default function SellPatrak() {
 
           <button type="button"
             onClick={handlePrintPDF}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#172033] border border-[#23304a] hover:bg-[#1f2b45] text-slate-200 font-semibold text-xs transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#27272F] border border-[#3A3A44] hover:bg-[#32323C] text-white font-semibold text-xs transition-all active:scale-95 cursor-pointer"
           >
-            <Printer className="w-3.5 h-3.5 text-slate-400" />
+            <Printer className="w-3.5 h-3.5 text-[#F59E0B]" />
             <span>Print PDF</span>
           </button>
 
           <button type="button"
             onClick={handleExportCSV}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#172033] border border-[#23304a] hover:bg-[#1f2b45] text-slate-200 font-semibold text-xs transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#27272F] border border-[#3A3A44] hover:bg-[#32323C] text-white font-semibold text-xs transition-all active:scale-95 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-slate-400" />
+            <Download className="w-3.5 h-3.5 text-[#F59E0B]" />
             <span>Export CSV</span>
           </button>
 
           <button type="button"
             onClick={() => handleSaveSheet()}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow-md transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white font-semibold text-xs shadow-sm transition-all active:scale-95 cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             <span>Save Sheet</span>

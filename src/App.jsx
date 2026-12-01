@@ -257,31 +257,31 @@ function AppContent() {
   }
 
   return (
-    <div className="flex h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] overflow-hidden">
-      {/* 1. Left Sidebar (Dark Slate Theme) */}
+    <div className="flex h-screen bg-[#1E1E24] text-slate-900 overflow-hidden">
+      {/* 1. Left Sidebar (Obsidian Charcoal #1E1E24) */}
       <Sidebar width={sidebarWidth} />
 
       {/* 2. Drag-To-Resize Divider Line */}
       <div
         onMouseDown={startResizing}
-        className="relative w-1 bg-slate-800 hover:bg-blue-500 active:bg-blue-600 cursor-col-resize z-30 transition-colors group flex items-center justify-center shrink-0"
+        className="relative w-1 bg-[#2E2E36] hover:bg-[#F59E0B] active:bg-[#EA580C] cursor-col-resize z-30 transition-colors group flex items-center justify-center shrink-0"
         title="Drag to resize sidebar width"
       >
         {/* Quick Collapse / Expand Snap Button */}
         <button type="button"
           onClick={toggleCompactSidebar}
           title={sidebarWidth < 140 ? 'Expand Sidebar' : 'Collapse Sidebar'}
-          className="absolute top-14 -left-3.5 w-7 h-7 rounded-full bg-slate-800 border border-slate-700 text-slate-300 hover:text-white hover:bg-blue-600 flex items-center justify-center shadow-lg transition-all z-40 active:scale-95"
+          className="absolute top-14 -left-3.5 w-7 h-7 rounded-full bg-[#1E1E24] border border-[#3A3A44] text-white hover:bg-[#F59E0B] flex items-center justify-center shadow-lg transition-all z-40 active:scale-95 cursor-pointer"
         >
           {sidebarWidth < 140 ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
         </button>
       </div>
 
-      {/* 3. Right Workspace / Main Content Area (Clean Light Theme) */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[var(--bg-primary)]">
+      {/* 3. Right Workspace / Main Content Area (Soft Light Grey Canvas with Rounded White Container Framing) */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#1E1E24]">
         <Header />
         <main
-          className="flex-1 overflow-y-auto relative"
+          className="flex-1 overflow-y-auto relative bg-[#F4F5F7] md:rounded-tl-2xl border-t border-l border-slate-200/80 shadow-inner p-1.5 sm:p-2"
           onInputCapture={(e) => {
             if (e.target && !e.target.closest?.('[data-ignore-dirty="true"]')) {
               markDirty();
@@ -293,7 +293,9 @@ function AppContent() {
             }
           }}
         >
-          {renderActiveModule()}
+          <div className="min-h-full rounded-2xl bg-[#F4F5F7] ring-1 ring-white/80">
+            {renderActiveModule()}
+          </div>
         </main>
       </div>
 

@@ -1092,16 +1092,16 @@ export default function ExpenseTracker() {
   return (
     <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text font-sans text-slate-200">
       {/* Top Header Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[#121927] p-3 rounded-xl border border-[#1e293b] shadow-lg">
+      <div className="card-header-dark bg-[#1E1E24] p-3 rounded-xl border border-[#2E2E36] shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-white">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-[#0e1420] text-amber-400 border border-[#1b2537]">
+          <div className="p-2 rounded-lg bg-[#27272F] text-[#F59E0B] border border-[#3A3A44]">
             <Receipt className="w-4 h-4" />
           </div>
           <div>
-            <h1 className="font-semibold text-xs text-slate-100 flex items-center gap-2 tracking-wide">
+            <h1 className="font-bold text-xs text-white flex items-center gap-2 tracking-wide">
               <span>Other Accounts (Vividh Khata Workspace)</span>
             </h1>
-            <p className="text-[11px] text-slate-400 font-medium">
+            <p className="text-[11px] text-[#A1A1AA] font-medium">
               Dual Jama-Udhar Ushina Khata & Daily Pump Direct Expense Registers
             </p>
           </div>

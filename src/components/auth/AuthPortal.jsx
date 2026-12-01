@@ -238,65 +238,68 @@ export default function AuthPortal({ initialMode = 'signin' }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-orange-50 via-slate-50 to-amber-50 text-slate-900 overflow-y-auto p-4 sm:p-6 select-none font-sans">
-      {/* Background Subtle Warm Ambient Glow */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-orange-400/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-amber-400/10 rounded-full blur-3xl pointer-events-none" />
-
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#F4F5F7] text-slate-900 overflow-y-auto p-4 sm:p-6 select-none font-sans">
       {/* Main Container Card */}
-      <div className="relative w-full max-w-4xl bg-white border border-orange-100 rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[580px]">
+      <div className="relative w-full max-w-4xl bg-white border border-slate-200 rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[580px]">
         
-        {/* Left Feature Showcase Banner (Light Warm Amber Theme) */}
-        <div className="hidden md:flex md:col-span-5 bg-orange-50/80 p-8 flex-col justify-between border-r border-orange-100 relative overflow-hidden">
-          <div className="absolute -top-12 -left-12 w-48 h-48 bg-orange-200/30 rounded-full blur-2xl pointer-events-none" />
+        {/* Left Feature Showcase Banner (Obsidian Charcoal + Warm Amber Theme) */}
+        <div className="hidden md:flex md:col-span-5 bg-[#1E1E24] p-8 flex-col justify-between border-r border-[#2E2E36] relative overflow-hidden text-white">
+          <div
+            aria-hidden="true"
+            className="absolute -bottom-16 -left-16 w-64 h-64 rounded-full opacity-20 blur-2xl pointer-events-none"
+            style={{ background: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)' }}
+          />
 
           {/* Logo & Brand Header */}
           <div className="space-y-3 z-10">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-orange-500 to-amber-500 flex items-center justify-center shadow-lg shadow-orange-500/25 text-white">
+              <div
+                style={{ background: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)' }}
+                className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-lg shadow-orange-500/25 text-white"
+              >
                 <Fuel className="w-6 h-6" />
               </div>
               <div>
-                <h1 className="text-xl font-extrabold tracking-tight text-slate-900">MY PUMP</h1>
-                <p className="text-[10px] uppercase font-bold tracking-widest text-orange-600">Fuel Station ERP</p>
+                <h1 className="text-xl font-extrabold tracking-tight text-white">MY PUMP</h1>
+                <p className="text-[10px] uppercase font-bold tracking-widest text-[#F59E0B]">Fuel Station ERP</p>
               </div>
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed pt-2">
+            <p className="text-xs text-[#A1A1AA] leading-relaxed pt-2">
               Next-generation fuel station management. Dual Jama-Udhar accounting, real-time nozzle readings, and account-isolated cloud synchronization.
             </p>
           </div>
 
           {/* Value Highlights */}
           <div className="space-y-3 z-10 py-6">
-            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-white/90 border border-orange-100/90 shadow-2xs">
-              <ShieldCheck className="w-4 h-4 text-orange-600 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#27272F] border border-[#2E2E36]">
+              <ShieldCheck className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
               <div>
-                <p className="text-xs font-bold text-slate-900">Account-Wise Data Isolation</p>
-                <p className="text-[11px] text-slate-600">Strict Row Level Security (RLS). Every station's data is isolated.</p>
+                <p className="text-xs font-bold text-white">Account-Wise Data Isolation</p>
+                <p className="text-[11px] text-[#A1A1AA]">Strict Row Level Security (RLS). Every station's data is isolated.</p>
               </div>
             </div>
 
-            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-white/90 border border-orange-100/90 shadow-2xs">
-              <Sparkles className="w-4 h-4 text-orange-600 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#27272F] border border-[#2E2E36]">
+              <Sparkles className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
               <div>
-                <p className="text-xs font-bold text-slate-900">Dual Sync Architecture</p>
-                <p className="text-[11px] text-slate-600">Instant offline local cache with automated background cloud sync.</p>
+                <p className="text-xs font-bold text-white">Dual Sync Architecture</p>
+                <p className="text-[11px] text-[#A1A1AA]">Instant offline local cache with automated background cloud sync.</p>
               </div>
             </div>
 
-            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-white/90 border border-orange-100/90 shadow-2xs">
-              <Receipt className="w-4 h-4 text-orange-600 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#27272F] border border-[#2E2E36]">
+              <Receipt className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
               <div>
-                <p className="text-xs font-bold text-slate-900">Complete Station Ledger</p>
-                <p className="text-[11px] text-slate-600">Daily Entry, Stock Patrak, Ushina Khata, and Bank Hisab.</p>
+                <p className="text-xs font-bold text-white">Complete Station Ledger</p>
+                <p className="text-[11px] text-[#A1A1AA]">Rojmel, Stock Patrak, Ushina Khata, and Bank Hisab.</p>
               </div>
             </div>
           </div>
 
           {/* Bottom Security Footer */}
-          <div className="z-10 pt-4 border-t border-orange-200/60 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+          <div className="z-10 pt-4 border-t border-[#2E2E36] flex items-center justify-between text-[11px] text-[#A1A1AA] font-medium">
             <span>Enterprise 256-bit Security</span>
-            <span className="font-semibold text-slate-600">Offline Ready</span>
+            <span className="font-semibold text-[#F59E0B]">Offline Ready</span>
           </div>
         </div>
 
@@ -408,7 +411,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {submitting ? (
                   <>
@@ -549,7 +552,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {submitting ? (
                   <>
@@ -600,7 +603,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white font-extrabold text-sm shadow-md shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {submitting ? (
                   <>

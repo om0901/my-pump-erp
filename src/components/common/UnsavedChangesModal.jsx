@@ -45,23 +45,23 @@ export default function UnsavedChangesModal({
 
   return (
     <div
-      className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+      className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-labelledby="unsaved-modal-title"
     >
-      <div className="bg-white border border-amber-200 rounded-2xl shadow-2xl max-w-md w-full overflow-hidden text-slate-900">
-        {/* Top Warm Amber Header Strip */}
-        <div className="bg-gradient-to-r from-amber-50 via-orange-50 to-white px-5 py-4 border-b border-amber-200/80 flex items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-md w-full overflow-hidden text-slate-900">
+        {/* Obsidian Charcoal Header Bar */}
+        <div className="bg-[#1E1E24] px-5 py-4 border-b border-[#2E2E36] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 text-orange-600 flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 text-[#F59E0B] flex items-center justify-center shrink-0">
               <AlertTriangle className="w-5 h-5" />
             </div>
             <div>
-              <h3 id="unsaved-modal-title" className="text-sm font-extrabold text-slate-900 tracking-tight">
+              <h3 id="unsaved-modal-title" className="text-sm font-extrabold text-white tracking-tight">
                 Save Changes to MY PUMP?
               </h3>
-              <p className="text-[11px] font-semibold text-amber-700">
+              <p className="text-[11px] font-semibold text-[#F59E0B]">
                 Unsaved station register edits detected
               </p>
             </div>
@@ -71,7 +71,7 @@ export default function UnsavedChangesModal({
             type="button"
             disabled={isSaving}
             onClick={onCancel}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-amber-100/60 transition-colors cursor-pointer disabled:opacity-50"
+            className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-white hover:bg-[#27272F] transition-colors cursor-pointer disabled:opacity-50"
             aria-label="Cancel"
           >
             <X className="w-4 h-4" />
@@ -115,7 +115,7 @@ export default function UnsavedChangesModal({
             type="button"
             disabled={isSaving}
             onClick={handleSaveClick}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-extrabold text-xs shadow-md shadow-orange-500/20 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer disabled:opacity-60"
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white font-semibold text-xs shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer disabled:opacity-60"
           >
             {isSaving ? (
               <>

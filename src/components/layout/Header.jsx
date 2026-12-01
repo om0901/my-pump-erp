@@ -55,11 +55,11 @@ export default function Header() {
   const userInitial = ownerName.charAt(0).toUpperCase();
 
   return (
-    <header className="h-14 bg-white border-b border-slate-200 px-4 md:px-5 flex items-center justify-between sticky top-0 z-20 select-none shadow-xs transition-colors duration-200 gap-3">
+    <header className="h-14 bg-[#1E1E24] border-b border-[#2E2E36] text-white px-4 md:px-5 flex items-center justify-between sticky top-0 z-20 select-none shadow-sm transition-colors duration-200 gap-3">
       {/* Station Title */}
       <div className="flex items-center gap-2.5 shrink-0">
         <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-        <h2 className="text-[14px] font-bold text-slate-900 tracking-wide uppercase">
+        <h2 className="text-[14px] font-bold text-white tracking-wide uppercase">
           {stationName}
         </h2>
       </div>
@@ -73,17 +73,17 @@ export default function Header() {
             value={selectedDate}
             max={todayStr}
             onChange={(e) => handleDateChange(e.target.value)}
-            className="bg-slate-50 border border-slate-300 text-slate-900 font-semibold text-xs font-mono px-2.5 py-1.5 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none cursor-pointer"
+            className="bg-white border border-slate-300 text-slate-900 font-semibold text-xs font-mono px-2.5 py-1.5 rounded-lg focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none cursor-pointer"
           />
         </div>
 
         {/* Shift Selector */}
-        <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-900 font-semibold shrink-0">
+        <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-900 font-semibold shrink-0">
           <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
           <select
             value={activeShift}
             onChange={(e) => setActiveShift(e.target.value)}
-            className="bg-transparent text-slate-900 font-semibold outline-none cursor-pointer text-xs"
+            className="bg-white text-slate-900 font-semibold outline-none cursor-pointer text-xs"
           >
             <option value="Day Shift (Morning 6am - 6pm)" className="bg-white text-slate-900 font-medium">Day Shift (6:00 AM – 6:00 PM)</option>
             <option value="Night Shift (Evening 6pm - 6am)" className="bg-white text-slate-900 font-medium">Night Shift (6:00 PM – 6:00 AM)</option>
@@ -95,10 +95,10 @@ export default function Header() {
           <div className="flex items-center gap-2 shrink-0">
             {hasUnsavedChanges && (
               <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold animate-fadeIn"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/50 text-amber-300 text-[11px] font-bold animate-fadeIn"
                 title="You have unsaved edits. Press Ctrl+S or click Save."
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-pulse" />
                 <span>Unsaved Changes •</span>
               </span>
             )}
@@ -116,11 +116,7 @@ export default function Header() {
                   setIsSavingHeader(false);
                 }
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-2xs ${
-                hasUnsavedChanges
-                  ? 'bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white shadow-sm shadow-orange-500/20'
-                  : 'bg-blue-600 hover:bg-blue-700 text-white'
-              } disabled:opacity-60`}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white disabled:opacity-60"
               title="Save All Changes (Ctrl+S)"
             >
               {isSavingHeader ? (
@@ -139,17 +135,17 @@ export default function Header() {
             <button
               type="button"
               onClick={() => openAuthModal('login')}
-              className="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-bold text-xs px-3 py-1.5 rounded-xl shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+              className="bg-[#27272F] hover:bg-[#32323C] text-white border border-[#3A3A44] font-semibold text-xs px-3 py-1.5 rounded-xl shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
               title="Open Login Screen"
             >
-              <LogIn className="w-3.5 h-3.5 text-blue-600" />
+              <LogIn className="w-3.5 h-3.5 text-[#F59E0B]" />
               <span>Login</span>
             </button>
 
             <button
               type="button"
               onClick={() => openAuthModal('signup')}
-              className="bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-extrabold text-xs px-3 py-1.5 rounded-xl shadow-sm transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+              className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white font-semibold text-xs px-3 py-1.5 rounded-xl shadow-sm transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
               title="Open Sign Up / Petrol Pump Registration Screen"
             >
               <UserPlus className="w-3.5 h-3.5 text-white" />
@@ -164,15 +160,15 @@ export default function Header() {
             <div className="flex items-center gap-2">
               <button type="button"
                 onClick={() => setShowProfileMenu(!showProfileMenu)}
-                className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl px-2.5 py-1 transition-all cursor-pointer shadow-2xs"
+                className="flex items-center gap-2 bg-[#27272F] hover:bg-[#32323C] border border-[#3A3A44] rounded-xl px-2.5 py-1 transition-all cursor-pointer shadow-2xs"
               >
-                <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-[#F59E0B] to-[#EA580C] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
                   {userInitial}
                 </div>
-                <span className="text-xs font-bold text-slate-800 hidden sm:inline truncate max-w-[120px]">
+                <span className="text-xs font-semibold text-white hidden sm:inline truncate max-w-[120px]">
                   {ownerName}
                 </span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA]" />
               </button>
             </div>
           )}
