@@ -673,7 +673,7 @@ export default function StockManagement() {
 
               <button type="button"
                 onClick={handleSaveSheet}
-                className="bg-[#059669] hover:bg-[#047857] text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Save (Ctrl+S)</span>

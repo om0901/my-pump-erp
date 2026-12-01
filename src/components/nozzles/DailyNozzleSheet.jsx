@@ -232,7 +232,7 @@ export default function DailyNozzleSheet() {
 
           <button type="button"
             onClick={handleSaveAll}
-            className="bg-[#059669] hover:bg-[#047857] text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
+            className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             <span>Save (Ctrl+S)</span>
@@ -255,7 +255,7 @@ export default function DailyNozzleSheet() {
             </div>
             <button type="button"
               onClick={handleAddNozzle}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-semibold tracking-wide transition-all active:scale-95 cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white text-xs font-semibold tracking-wide transition-all active:scale-95 cursor-pointer shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>+ Pehla Nozzle Add Karein</span>

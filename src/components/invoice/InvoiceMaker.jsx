@@ -29,30 +29,30 @@ export default function InvoiceMaker() {
   return (
     <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text text-slate-200 font-sans">
       {/* Sleek Top Action Toolbar */}
-      <div className="card-header-dark flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[#0E3A2C] p-3.5 rounded-2xl border border-[#1B5C47] shadow-lg print:hidden text-white">
+      <div className="card-header-dark flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[#1E1E24] p-3 rounded-xl border border-[#2E2E36] shadow-lg print:hidden text-white">
         <div className="flex items-center gap-2">
-          <FileText className="w-4 h-4 text-emerald-400" />
+          <FileText className="w-4 h-4 text-[#F59E0B]" />
           <span className="font-bold text-xs text-white tracking-wide">Retail & Credit Invoice Maker</span>
         </div>
 
         <div className="flex items-center gap-2">
           {/* Format Selector */}
-          <div className="flex items-center gap-1 bg-[#144D3B] border border-[#236B53] rounded-lg p-1 text-xs font-semibold">
+          <div className="flex items-center gap-1 bg-[#27272F] border border-[#3A3A44] rounded-lg p-1 text-xs font-semibold">
             <button type="button"
               onClick={() => setPrintFormat('A4')}
-              className={`px-2.5 py-1 rounded text-xs transition-all cursor-pointer ${printFormat === 'A4' ? 'bg-[#059669] text-white shadow-xs' : 'text-[#A7C4B8] hover:text-white'}`}
+              className={`px-2.5 py-1 rounded text-xs transition-all cursor-pointer ${printFormat === 'A4' ? 'bg-gradient-to-r from-[#F59E0B] to-[#EA580C] text-white shadow-xs' : 'text-[#A1A1AA] hover:text-white'}`}
             >
               A4 Standard
             </button>
             <button type="button"
               onClick={() => setPrintFormat('Thermal-80mm')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${printFormat === 'Thermal-80mm' ? 'bg-[#059669] text-white shadow-xs' : 'text-[#A7C4B8] hover:text-white'}`}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${printFormat === 'Thermal-80mm' ? 'bg-gradient-to-r from-[#F59E0B] to-[#EA580C] text-white shadow-xs' : 'text-[#A1A1AA] hover:text-white'}`}
             >
               Thermal 80mm
             </button>
             <button type="button"
               onClick={() => setPrintFormat('Thermal-58mm')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${printFormat === 'Thermal-58mm' ? 'bg-[#059669] text-white shadow-xs' : 'text-[#A7C4B8] hover:text-white'}`}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${printFormat === 'Thermal-58mm' ? 'bg-gradient-to-r from-[#F59E0B] to-[#EA580C] text-white shadow-xs' : 'text-[#A1A1AA] hover:text-white'}`}
             >
               Thermal 58mm
             </button>
@@ -60,7 +60,7 @@ export default function InvoiceMaker() {
 
           <button type="button"
             onClick={handlePrint}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-semibold text-xs shadow-sm transition-all active:scale-95 cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white font-semibold text-xs shadow-sm transition-all active:scale-95 cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>Print Invoice</span>
