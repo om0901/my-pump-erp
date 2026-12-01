@@ -75,10 +75,10 @@ export default function ExpenseTracker() {
     stationProfile,
     ushinaDirectory = [],
     ushinaDirectoryList = ushinaDirectory,
-    updateUshinaDirectory = () => {},
+    updateUshinaDirectory = () => { },
     updateUshinaDirectoryList = updateUshinaDirectory,
     pumpExpenseCategories = [],
-    updatePumpExpenseCategories = () => {},
+    updatePumpExpenseCategories = () => { },
     expenseEntries = [],
     otherIncomeEntries = []
   } = useApp();
@@ -95,7 +95,7 @@ export default function ExpenseTracker() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return sanitizeUshinaList(parsed);
       }
-    } catch (e) {}
+    } catch (e) { }
     const list = Array.isArray(ushinaDirectoryList) ? ushinaDirectoryList : ushinaDirectory;
     return sanitizeUshinaList(list);
   });
@@ -106,7 +106,7 @@ export default function ExpenseTracker() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed[0]?.id || null;
       }
-    } catch (e) {}
+    } catch (e) { }
     const list = Array.isArray(ushinaDirectoryList) ? ushinaDirectoryList : ushinaDirectory;
     if (Array.isArray(list) && list.length > 0) return list[0]?.id || null;
     return null;
@@ -121,7 +121,7 @@ export default function ExpenseTracker() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return sanitizeExpenseCategoryList(parsed);
       }
-    } catch (e) {}
+    } catch (e) { }
     if (Array.isArray(pumpExpenseCategories)) return sanitizeExpenseCategoryList(pumpExpenseCategories);
     return sanitizeExpenseCategoryList(DEFAULT_EXPENSE_CATEGORIES);
   });
@@ -132,7 +132,7 @@ export default function ExpenseTracker() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed[0]?.id || null;
       }
-    } catch (e) {}
+    } catch (e) { }
     if (Array.isArray(pumpExpenseCategories) && pumpExpenseCategories.length > 0) return pumpExpenseCategories[0]?.id || null;
     return null;
   });
@@ -146,7 +146,7 @@ export default function ExpenseTracker() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed;
       }
-    } catch (e) {}
+    } catch (e) { }
     return [];
   });
   const [otherExpSearch, setOtherExpSearch] = useState('');
@@ -196,7 +196,7 @@ export default function ExpenseTracker() {
             const p = JSON.parse(s);
             if (Array.isArray(p)) savedList = p;
           }
-        } catch (e) {}
+        } catch (e) { }
 
         const merged = activeList.map(activeAcc => {
           const activeCleanName = (activeAcc.name || '').trim().toLowerCase();
@@ -260,7 +260,7 @@ export default function ExpenseTracker() {
           const parsedUsh = JSON.parse(savedUsh);
           if (Array.isArray(parsedUsh)) setUshinaAccounts(sanitizeUshinaList(parsedUsh));
         }
-      } catch (e) {}
+      } catch (e) { }
     };
     window.addEventListener('pump_oa_sync', handleOaSync);
     return () => window.removeEventListener('pump_oa_sync', handleOaSync);
@@ -425,7 +425,7 @@ export default function ExpenseTracker() {
         try {
           const parsedOther = JSON.parse(savedOtherExp);
           if (Array.isArray(parsedOther)) setOtherExpenses(parsedOther);
-        } catch (e) {}
+        } catch (e) { }
       }
     } catch (err) {
       console.error('Error loading other accounts modules:', err);
@@ -1009,25 +1009,27 @@ export default function ExpenseTracker() {
       udharBody.push(['TOTAL UDHAR', '', `Rs. ${ushinaStats.totalUdhar.toLocaleString('en-IN')}`, '']);
 
       doc.setFont('helvetica', 'bold');
-      doc.text('🟢 JAMA (CREDIT / RECEIVED):', 14, 28);
+      doc.setTextColor(4, 120, 87);
+      doc.text('JAMA (CREDIT / RECEIVED):', 14, 28);
       autoTable(doc, {
         startY: 30,
         head: [['#', 'DATE', 'AMOUNT (Rs.)', 'REMARKS']],
         body: jamaBody,
         theme: 'grid',
-        headStyles: { fillColor: [4, 120, 87], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
-        styles: { fontSize: 8 }
+        headStyles: { fillColor: [30, 30, 36], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak' }
       });
 
       const nextY = doc.lastAutoTable.finalY + 8;
-      doc.text('🔴 UDHAR (DEBIT / EXPENSES):', 14, nextY);
+      doc.setTextColor(190, 18, 60);
+      doc.text('UDHAR (DEBIT / EXPENSES):', 14, nextY);
       autoTable(doc, {
         startY: nextY + 2,
         head: [['#', 'DATE', 'AMOUNT (Rs.)', 'DESCRIPTION']],
         body: udharBody,
         theme: 'grid',
-        headStyles: { fillColor: [190, 18, 60], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
-        styles: { fontSize: 8 }
+        headStyles: { fillColor: [30, 30, 36], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak' }
       });
 
       const finalY = doc.lastAutoTable.finalY + 10;
@@ -1112,11 +1114,10 @@ export default function ExpenseTracker() {
       <div className="flex items-center gap-2 border-b border-[#1e293b] pb-2.5">
         <button type="button"
           onClick={() => setActiveSubTab('ushina')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${
-            activeSubTab === 'ushina'
-              ? 'bg-[#192438] text-white border-l-2 border-blue-500 shadow-sm'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-[#131b29]'
-          }`}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeSubTab === 'ushina'
+            ? 'bg-[#192438] text-white border-l-2 border-blue-500 shadow-sm'
+            : 'text-slate-400 hover:text-slate-200 hover:bg-[#131b29]'
+            }`}
         >
           <span>🤝 Ushina Khata (Dual Jama-Udhar)</span>
           <span className="text-[10px] bg-[#0e1420] text-amber-300 font-mono font-bold px-1.5 py-0.5 rounded border border-[#1b2537]">
@@ -1126,11 +1127,10 @@ export default function ExpenseTracker() {
 
         <button type="button"
           onClick={() => setActiveSubTab('expenses')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${
-            activeSubTab === 'expenses'
-              ? 'bg-[#192438] text-white border-l-2 border-blue-500 shadow-sm'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-[#131b29]'
-          }`}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeSubTab === 'expenses'
+            ? 'bg-[#192438] text-white border-l-2 border-blue-500 shadow-sm'
+            : 'text-slate-400 hover:text-slate-200 hover:bg-[#131b29]'
+            }`}
         >
           <span>💸 Daily Pump Expenses (Kharach Khata)</span>
           <span className="text-[10px] bg-[#0e1420] text-rose-300 font-mono font-bold px-1.5 py-0.5 rounded border border-[#1b2537]">
@@ -1140,11 +1140,10 @@ export default function ExpenseTracker() {
 
         <button type="button"
           onClick={() => setActiveSubTab('other_expenses')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${
-            activeSubTab === 'other_expenses'
-              ? 'bg-[#192438] text-white border-l-2 border-purple-500 shadow-sm'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-[#131b29]'
-          }`}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeSubTab === 'other_expenses'
+            ? 'bg-[#192438] text-white border-l-2 border-purple-500 shadow-sm'
+            : 'text-slate-400 hover:text-slate-200 hover:bg-[#131b29]'
+            }`}
         >
           <span>📑 Other Expenses</span>
           <span className="text-[10px] bg-[#0e1420] text-purple-300 font-mono font-bold px-1.5 py-0.5 rounded border border-[#1b2537]">
@@ -1207,11 +1206,10 @@ export default function ExpenseTracker() {
                     <div
                       key={acc.id}
                       onClick={() => setSelectedUshinaId(acc.id)}
-                      className={`p-3 rounded-xl border transition-all cursor-pointer select-none space-y-2 ${
-                        isSelected
-                          ? 'border-2 border-blue-500 bg-blue-50/40 shadow-xs ring-1 ring-blue-500'
-                          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
-                      }`}
+                      className={`p-3 rounded-xl border transition-all cursor-pointer select-none space-y-2 ${isSelected
+                        ? 'border-2 border-blue-500 bg-blue-50/40 shadow-xs ring-1 ring-blue-500'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                        }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="space-y-0.5 overflow-hidden">
@@ -1225,11 +1223,10 @@ export default function ExpenseTracker() {
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <span className={`font-mono font-black text-xs px-2 py-0.5 rounded-full border ${
-                            bal >= 0
-                              ? 'bg-emerald-100/80 text-emerald-900 border-emerald-300'
-                              : 'bg-rose-100/80 text-rose-900 border-rose-300'
-                          }`}>
+                          <span className={`font-mono font-black text-xs px-2 py-0.5 rounded-full border ${bal >= 0
+                            ? 'bg-emerald-100/80 text-emerald-900 border-emerald-300'
+                            : 'bg-rose-100/80 text-rose-900 border-rose-300'
+                            }`}>
                             ₹ {Math.abs(bal).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                             <span className="text-[9px] ml-0.5">{bal >= 0 ? 'Cr' : 'Dr'}</span>
                           </span>
@@ -1303,9 +1300,8 @@ export default function ExpenseTracker() {
                   </div>
                 </div>
 
-                <div className={`p-3 rounded-2xl border-2 space-y-1 ${
-                  ushinaStats.netBalance >= 0 ? 'bg-emerald-100/60 border-emerald-400 text-emerald-950' : 'bg-rose-100/60 border-rose-400 text-rose-950'
-                }`}>
+                <div className={`p-3 rounded-2xl border-2 space-y-1 ${ushinaStats.netBalance >= 0 ? 'bg-emerald-100/60 border-emerald-400 text-emerald-950' : 'bg-rose-100/60 border-rose-400 text-rose-950'
+                  }`}>
                   <div className="text-[11px] font-black uppercase tracking-wider">
                     ⚖️ NET BALANCE
                   </div>
@@ -1499,11 +1495,10 @@ export default function ExpenseTracker() {
                     <div
                       key={cat.id}
                       onClick={() => setSelectedExpenseCatId(cat.id)}
-                      className={`p-3 rounded-xl border transition-all cursor-pointer select-none space-y-2 ${
-                        isSelected
-                          ? 'border-2 border-rose-500 bg-rose-50/40 shadow-xs ring-1 ring-rose-500'
-                          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
-                      }`}
+                      className={`p-3 rounded-xl border transition-all cursor-pointer select-none space-y-2 ${isSelected
+                        ? 'border-2 border-rose-500 bg-rose-50/40 shadow-xs ring-1 ring-rose-500'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                        }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="space-y-0.5 overflow-hidden">
@@ -1540,7 +1535,7 @@ export default function ExpenseTracker() {
           {/* 🔴 RIGHT PANEL: SINGLE-SIDED EXPENSE REGISTER WORKSPACE (Flex-1) */}
           {selectedExpenseCat && expenseCategories.length > 0 ? (
             <div className="flex-1 flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4 min-w-0">
-              
+
               {/* Expense Category Top Header Bar */}
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
                 <div>

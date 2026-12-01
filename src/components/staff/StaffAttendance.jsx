@@ -125,7 +125,7 @@ export default function StaffAttendance() {
       const curYearMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const savedAdv = localStorage.getItem(`staff_advances_${curYearMonth}`);
       if (savedAdv) return JSON.parse(savedAdv) || {};
-    } catch (e) {}
+    } catch (e) { }
     return {};
   });
 
@@ -164,14 +164,14 @@ export default function StaffAttendance() {
       try {
         const saved = localStorage.getItem('pump_attendance_records');
         if (saved) masterRecords = JSON.parse(saved) || {};
-      } catch (e) {}
+      } catch (e) { }
 
       try {
         const dbAll = await db.settings.get('pump_attendance_records');
         if (dbAll && dbAll.data && typeof dbAll.data === 'object') {
           masterRecords = { ...dbAll.data, ...masterRecords };
         }
-      } catch (e) {}
+      } catch (e) { }
 
       Object.keys(updatedMap).forEach(empId => {
         if (!masterRecords[empId]) masterRecords[empId] = {};
@@ -274,14 +274,14 @@ export default function StaffAttendance() {
       try {
         const lsAll = localStorage.getItem('pump_attendance_records');
         if (lsAll) allRecords = JSON.parse(lsAll) || {};
-      } catch (e) {}
+      } catch (e) { }
 
       try {
         const dbAll = await db.settings.get('pump_attendance_records');
         if (dbAll && dbAll.data && typeof dbAll.data === 'object') {
           allRecords = { ...dbAll.data, ...allRecords };
         }
-      } catch (e) {}
+      } catch (e) { }
 
       // Hydrate month days from allRecords
       Object.keys(allRecords).forEach(empId => {
@@ -315,17 +315,17 @@ export default function StaffAttendance() {
             });
           }
         }
-      } catch (e) {}
+      } catch (e) { }
 
       try {
         const attRec = (await db.settings.get(`staff_monthly_attendance_${selectedYearMonth}`)) ||
-                       (await db.settings.get(`staff_attendance_map_${selectedYearMonth}`));
+          (await db.settings.get(`staff_attendance_map_${selectedYearMonth}`));
         if (attRec && attRec.data && typeof attRec.data === 'object') {
           Object.keys(attRec.data).forEach(empId => {
             resolvedMap[empId] = { ...(resolvedMap[empId] || {}), ...(attRec.data[empId] || {}) };
           });
         }
-      } catch (e) {}
+      } catch (e) { }
 
       setAttendanceMap(resolvedMap);
 
@@ -334,13 +334,13 @@ export default function StaffAttendance() {
       try {
         const lsAdv = localStorage.getItem(`staff_advances_${selectedYearMonth}`);
         if (lsAdv) resolvedAdv = JSON.parse(lsAdv) || {};
-      } catch (e) {}
+      } catch (e) { }
       try {
         const advRec = await db.settings.get(`staff_advances_${selectedYearMonth}`);
         if (advRec && advRec.data && typeof advRec.data === 'object') {
           resolvedAdv = { ...advRec.data, ...resolvedAdv };
         }
-      } catch (e) {}
+      } catch (e) { }
       setAdvancesMap(resolvedAdv);
     } catch (err) {
       console.error('Error loading staff attendance sheet:', err);
@@ -774,25 +774,27 @@ export default function StaffAttendance() {
       udharBody.push(['TOTAL UDHAR (ADVANCE)', '', `Rs. ${stats.totalAdvance.toLocaleString('en-IN')}`, '']);
 
       doc.setFont('helvetica', 'bold');
-      doc.text('🟢 JAMA (EARNED SALARY CREDIT):', 14, 33);
+      doc.setTextColor(4, 120, 87);
+      doc.text('JAMA (EARNED SALARY CREDIT):', 14, 33);
       autoTable(doc, {
         startY: 35,
         head: [['PARTICULARS (MONTHLY SHIFTS)', 'TOTAL UNITS', 'RATE (Rs.)', 'EARNED (Rs.)']],
         body: jamaBody,
         theme: 'grid',
-        headStyles: { fillColor: [4, 120, 87], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
-        styles: { fontSize: 8 }
+        headStyles: { fillColor: [30, 30, 36], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak' }
       });
 
       const nextY = doc.lastAutoTable.finalY + 8;
-      doc.text('🔴 UDHAR (ADVANCE DEBIT):', 14, nextY);
+      doc.setTextColor(190, 18, 60);
+      doc.text('UDHAR (ADVANCE DEBIT):', 14, nextY);
       autoTable(doc, {
         startY: nextY + 2,
         head: [['#', 'DATE', 'AMOUNT (Rs.)', 'REASON']],
         body: udharBody,
         theme: 'grid',
-        headStyles: { fillColor: [190, 18, 60], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
-        styles: { fontSize: 8 }
+        headStyles: { fillColor: [30, 30, 36], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak' }
       });
 
       const finalY = doc.lastAutoTable.finalY + 10;
@@ -930,9 +932,8 @@ export default function StaffAttendance() {
                   return (
                     <th
                       key={dayNum}
-                      className={`px-1 py-2 w-10 min-w-[40px] border-r border-slate-200 text-center ${
-                        isSunday ? 'bg-rose-50 text-rose-700 font-bold' : 'bg-slate-50 text-slate-700'
-                      }`}
+                      className={`px-1 py-2 w-10 min-w-[40px] border-r border-slate-200 text-center ${isSunday ? 'bg-rose-50 text-rose-700 font-bold' : 'bg-slate-50 text-slate-700'
+                        }`}
                     >
                       <div className="flex items-center justify-between px-0.5">
                         <span className="font-mono text-xs font-black">{dayNum}</span>
@@ -1078,7 +1079,7 @@ export default function StaffAttendance() {
                       <td className="px-3 py-2 text-center font-bold text-slate-800 border-r border-slate-200 min-w-[80px]">
                         {stats.totalShiftsWorked.toFixed(1)}
                       </td>
-                      
+
                       {/* 2. JAMA (₹) */}
                       <td className="px-3 py-2 text-right font-semibold text-emerald-600 border-r border-slate-200 min-w-[90px]">
                         ₹{stats.grossSalary.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
@@ -1150,7 +1151,7 @@ export default function StaffAttendance() {
         return (
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 animate-fadeIn select-text">
             <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 w-full max-w-5xl space-y-4 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-              
+
               {/* Modal Top Header Bar */}
               <div className="flex items-center justify-between border-b border-slate-200 pb-3 shrink-0">
                 <div className="flex items-center gap-3">
@@ -1201,7 +1202,7 @@ export default function StaffAttendance() {
 
               {/* 2-COLUMN SPLIT SCREEN: LEFT = 🟢 JAMA (CREDIT) | RIGHT = 🔴 UDHAR (DEBIT) */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 overflow-y-auto min-h-0">
-                
+
                 {/* 🟢 LEFT SIDE: JAMA (EARNED SALARY / CREDIT) CONSOLIDATED SHIFT TABLE */}
                 <div className="bg-emerald-50/30 border border-emerald-200/80 rounded-2xl p-3.5 space-y-3 flex flex-col min-h-0">
                   <div className="flex items-center justify-between bg-emerald-100/70 p-2.5 rounded-xl border border-emerald-200 shrink-0">
@@ -1414,20 +1415,18 @@ export default function StaffAttendance() {
               </div>
 
               {/* 🧮 BOTTOM FINAL SETTLEMENT BANNER (NET BALANCE HISAAB) */}
-              <div className={`p-4 rounded-2xl border-2 transition-all shrink-0 ${
-                netBalance >= 0 
-                  ? 'bg-emerald-50/90 border-emerald-400 text-emerald-950 shadow-xs' 
-                  : 'bg-rose-50/90 border-rose-400 text-rose-950 shadow-xs'
-              }`}>
+              <div className={`p-4 rounded-2xl border-2 transition-all shrink-0 ${netBalance >= 0
+                ? 'bg-emerald-50/90 border-emerald-400 text-emerald-950 shadow-xs'
+                : 'bg-rose-50/90 border-rose-400 text-rose-950 shadow-xs'
+                }`}>
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="font-black text-xs uppercase tracking-wide font-sans">
                         {netBalance >= 0 ? '🟢 NET PAYABLE TO STAFF (CHUKTI RAKAM):' : '🔴 EXCESS ADVANCE OWED BY STAFF (BAKI UDHAR):'}
                       </span>
-                      <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                        netBalance >= 0 ? 'bg-emerald-200/80 text-emerald-900 border border-emerald-300' : 'bg-rose-200/80 text-rose-900 border border-rose-300'
-                      }`}>
+                      <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${netBalance >= 0 ? 'bg-emerald-200/80 text-emerald-900 border border-emerald-300' : 'bg-rose-200/80 text-rose-900 border border-rose-300'
+                        }`}>
                         {netBalance >= 0 ? 'Pump will pay employee' : 'Staff owes money to pump'}
                       </span>
                     </div>
@@ -1438,9 +1437,8 @@ export default function StaffAttendance() {
                   </div>
 
                   <div className="text-right shrink-0">
-                    <div className={`font-mono text-2xl font-black ${
-                      netBalance >= 0 ? 'text-emerald-900' : 'text-rose-700'
-                    }`}>
+                    <div className={`font-mono text-2xl font-black ${netBalance >= 0 ? 'text-emerald-900' : 'text-rose-700'
+                      }`}>
                       ₹ {Math.abs(netBalance).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                     </div>
                     <div className="text-[10px] font-bold text-slate-500 uppercase font-sans">
@@ -1577,22 +1575,20 @@ export default function StaffAttendance() {
                   <button
                     type="button"
                     onClick={() => setNewEmployee({ ...newEmployee, salaryType: 'daily' })}
-                    className={`p-2.5 rounded-xl border text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      newEmployee.salaryType === 'daily'
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                        : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
-                    }`}
+                    className={`p-2.5 rounded-xl border text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${newEmployee.salaryType === 'daily'
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                      : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                      }`}
                   >
                     📅 Daily Wage (₹ / Day)
                   </button>
                   <button
                     type="button"
                     onClick={() => setNewEmployee({ ...newEmployee, salaryType: 'monthly' })}
-                    className={`p-2.5 rounded-xl border text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      newEmployee.salaryType === 'monthly'
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                        : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
-                    }`}
+                    className={`p-2.5 rounded-xl border text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${newEmployee.salaryType === 'monthly'
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                      : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                      }`}
                   >
                     🏢 Fixed Monthly (₹ / Month)
                   </button>

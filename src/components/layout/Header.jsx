@@ -73,20 +73,20 @@ export default function Header() {
             value={selectedDate}
             max={todayStr}
             onChange={(e) => handleDateChange(e.target.value)}
-            className="bg-white border border-slate-300 text-slate-900 font-semibold text-xs font-mono px-2.5 py-1.5 rounded-lg focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none cursor-pointer"
+            className="bg-[#27272F] border border-[#3A3A44] text-white font-semibold text-xs font-mono px-2.5 py-1.5 rounded-lg focus:border-[#F59E0B] focus:ring-1 focus:ring-[#F59E0B] outline-none cursor-pointer"
           />
         </div>
 
         {/* Shift Selector */}
-        <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-900 font-semibold shrink-0">
-          <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+        <div className="flex items-center gap-1.5 bg-[#27272F] border border-[#3A3A44] rounded-lg px-2.5 py-1 text-xs text-white font-semibold shrink-0">
+          <Clock className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
           <select
             value={activeShift}
             onChange={(e) => setActiveShift(e.target.value)}
-            className="bg-white text-slate-900 font-semibold outline-none cursor-pointer text-xs"
+            className="bg-[#27272F] text-white font-semibold outline-none cursor-pointer text-xs border-none"
           >
-            <option value="Day Shift (Morning 6am - 6pm)" className="bg-white text-slate-900 font-medium">Day Shift (6:00 AM – 6:00 PM)</option>
-            <option value="Night Shift (Evening 6pm - 6am)" className="bg-white text-slate-900 font-medium">Night Shift (6:00 PM – 6:00 AM)</option>
+            <option value="Day Shift (Morning 6am - 6pm)" className="bg-[#1E1E24] text-white font-medium">Day Shift (6:00 AM – 6:00 PM)</option>
+            <option value="Night Shift (Evening 6pm - 6am)" className="bg-[#1E1E24] text-white font-medium">Night Shift (6:00 PM – 6:00 AM)</option>
           </select>
         </div>
 

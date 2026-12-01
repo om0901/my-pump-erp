@@ -74,7 +74,7 @@ export default function BackupSettings() {
     <div className="p-6 space-y-6 animate-fadeIn bg-[#0c121d] min-h-screen select-text text-slate-100">
       {/* Centered Max-Width Container */}
       <div className="max-w-3xl mx-auto space-y-5">
-        
+
         {/* Header Banner */}
         <div className="card-header-dark bg-[#1E1E24] p-4 rounded-xl border border-[#2E2E36] shadow-lg text-white">
           <div className="flex items-center gap-3">

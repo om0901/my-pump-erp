@@ -1,19 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabaseClient';
-import { 
-  Fuel, 
-  Lock, 
-  Mail, 
-  User, 
-  Building2, 
-  Phone, 
-  ArrowRight, 
-  ShieldCheck, 
-  Sparkles, 
-  Receipt, 
-  AlertCircle, 
-  CheckCircle2, 
+import {
+  Fuel,
+  Lock,
+  Mail,
+  User,
+  Building2,
+  Phone,
+  ArrowRight,
+  ShieldCheck,
+  Sparkles,
+  Receipt,
+  AlertCircle,
+  CheckCircle2,
   RotateCcw,
   Eye,
   EyeOff,
@@ -51,7 +51,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
 
   // Check if env variables are defined in Vite
   const isEnvConfigured = Boolean(
-    import.meta.env.VITE_SUPABASE_URL && 
+    import.meta.env.VITE_SUPABASE_URL &&
     import.meta.env.VITE_SUPABASE_ANON_KEY &&
     !import.meta.env.VITE_SUPABASE_URL.includes('your-project-id')
   );
@@ -241,7 +241,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#F4F5F7] text-slate-900 overflow-y-auto p-4 sm:p-6 select-none font-sans">
       {/* Main Container Card */}
       <div className="relative w-full max-w-4xl bg-white border border-slate-200 rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[580px]">
-        
+
         {/* Left Feature Showcase Banner (Obsidian Charcoal + Warm Amber Theme) */}
         <div className="hidden md:flex md:col-span-5 bg-[#1E1E24] p-8 flex-col justify-between border-r border-[#2E2E36] relative overflow-hidden text-white">
           <div
@@ -305,7 +305,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
 
         {/* Right Authentication Form Area - Crisp Clean Pure White Background */}
         <div className="md:col-span-7 bg-white text-slate-900 p-6 sm:p-10 flex flex-col justify-center">
-          
+
           {/* Supabase API Key Configuration Warning (if env keys missing) */}
           {!isEnvConfigured && !isSupabaseConfigured && (
             <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-300 text-red-800 text-xs flex items-start gap-2.5 shadow-xs">

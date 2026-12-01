@@ -417,32 +417,32 @@ thead th .text-amber-400 {
   color: #F59E0B !important;
 }
 
-/* Clean White Input Fields Everywhere */
-html:not(.dark) input:not([type="button"]):not([type="submit"]),
-html:not(.dark) select,
-html:not(.dark) textarea,
-html:not(.dark) .input-cell {
+/* Clean White Input Fields Everywhere Inside Workspace Forms & Tables */
+html:not(.dark) main input:not([type="button"]):not([type="submit"]),
+html:not(.dark) main select,
+html:not(.dark) main textarea,
+html:not(.dark) main .input-cell {
   background-color: #FFFFFF !important;
   color: #0F172A !important;
   font-weight: 600 !important;
   border-color: #CBD5E1 !important;
 }
 
-html:not(.dark) input::placeholder,
-html:not(.dark) textarea::placeholder {
+html:not(.dark) main input::placeholder,
+html:not(.dark) main textarea::placeholder {
   color: #94A3B8 !important;
   font-weight: normal !important;
 }
 
-html:not(.dark) select option {
+html:not(.dark) main select option {
   background-color: #FFFFFF !important;
   color: #0F172A !important;
 }
 
-html:not(.dark) input:focus,
-html:not(.dark) select:focus,
-html:not(.dark) textarea:focus,
-html:not(.dark) .input-cell:focus {
+html:not(.dark) main input:focus,
+html:not(.dark) main select:focus,
+html:not(.dark) main textarea:focus,
+html:not(.dark) main .input-cell:focus {
   border-color: #F59E0B !important;
   box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22) !important;
   outline: none !important;
@@ -571,13 +571,16 @@ html:not(.dark) header .text-muted-warm {
 }
 html:not(.dark) header input[type="date"],
 html:not(.dark) header select {
-  background-color: #FFFFFF !important;
-  border-color: #CBD5E1 !important;
-  color: #0F172A !important;
+  background-color: #27272F !important;
+  border-color: #3A3A44 !important;
+  color: #FFFFFF !important;
+}
+html:not(.dark) header input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(1) opacity(0.85);
 }
 html:not(.dark) header option {
-  background-color: #FFFFFF !important;
-  color: #0F172A !important;
+  background-color: #1E1E24 !important;
+  color: #FFFFFF !important;
 }
 
 html:not(.dark) aside {

@@ -935,7 +935,7 @@ export default function TaxManagement() {
       let body = [];
 
       if (activeSection === 'vat') {
-        head = [['DAY / DATE', 'PETROL (MS ₹)', 'DIESEL (HSD ₹)', 'CNG (CNG ₹)', 'SMART FUEL (₹)', 'DAILY TOTAL (₹)']];
+        head = [['DAY / DATE', 'PETROL (MS Rs.)', 'DIESEL (HSD Rs.)', 'CNG (Rs.)', 'SMART FUEL (Rs.)', 'DAILY TOTAL (Rs.)']];
         body = vatList.map((r) => [r.dateFormatted, r.petrol || 0, r.diesel || 0, r.cng || 0, r.smartFuel || 0, r.dailyTotal || 0]);
         body.push(['MONTHLY GRAND TOTAL:', totalVatPetrol, totalVatDiesel, totalVatCng, totalVatSmart, grandTotalVat]);
 
@@ -944,8 +944,8 @@ export default function TaxManagement() {
           head: head,
           body: body,
           theme: 'grid',
-          headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 8, fontStyle: 'bold' },
-          styles: { fontSize: 8, cellPadding: 1.5 },
+          headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+          styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2, overflow: 'linebreak' },
         });
 
         // Add Month-End VAT Settlement Summary Table to PDF
@@ -954,7 +954,7 @@ export default function TaxManagement() {
         doc.setFont('helvetica', 'bold');
         doc.text('MONTH-END VAT RECONCILIATION & SETTLEMENT ASSESSMENT', 14, finalY);
 
-        const settHead = [['PRODUCT', 'TOTAL SALES (₹)', 'VAT RATE (%)', 'TURNOVER (31-DAY)', 'NET VAT PAYABLE (₹)']];
+        const settHead = [['PRODUCT', 'TOTAL SALES (Rs.)', 'VAT RATE (%)', 'TURNOVER (31-DAY)', 'NET VAT PAYABLE (Rs.)']];
         const settBody = [
           ['PETROL', vatPetrolCalc.X.toFixed(2), `${vatPetrolCalc.A}%`, vatPetrolCalc.baseTurnover.toFixed(2), vatPetrolCalc.netVatPayable.toFixed(2)],
           ['DIESEL', vatDieselCalc.X.toFixed(2), `${vatDieselCalc.A}%`, vatDieselCalc.baseTurnover.toFixed(2), vatDieselCalc.netVatPayable.toFixed(2)],
@@ -968,8 +968,8 @@ export default function TaxManagement() {
           head: settHead,
           body: settBody,
           theme: 'grid',
-          headStyles: { fillColor: [245, 158, 11], textColor: 255, fontSize: 8, fontStyle: 'bold' },
-          styles: { fontSize: 8, cellPadding: 2 },
+          headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
+          styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2, overflow: 'linebreak' },
         });
 
         doc.save(`VAT_SETTLEMENT_ASSESSMENT_${selectedYearMonth}.pdf`);
@@ -985,9 +985,9 @@ export default function TaxManagement() {
             { content: 'DIESEL', colSpan: 2 },
             { content: 'CNG', colSpan: 2 },
             { content: 'SMART FUEL', colSpan: 2 },
-            { content: 'DAILY TDS (₹)', rowSpan: 2 }
+            { content: 'DAILY TDS (Rs.)', rowSpan: 2 }
           ],
-          ['AMOUNT (₹)', 'TDS (₹)', 'AMOUNT (₹)', 'TDS (₹)', 'AMOUNT (₹)', 'TDS (₹)', 'AMOUNT (₹)', 'TDS (₹)']
+          ['AMOUNT (Rs.)', 'TDS (Rs.)', 'AMOUNT (Rs.)', 'TDS (Rs.)', 'AMOUNT (Rs.)', 'TDS (Rs.)', 'AMOUNT (Rs.)', 'TDS (Rs.)']
         ];
 
         body = tdsList.map((r) => [
@@ -1013,14 +1013,14 @@ export default function TaxManagement() {
           head: head,
           body: body,
           theme: 'grid',
-          headStyles: { fillColor: [234, 88, 12], textColor: 255, fontSize: 7, fontStyle: 'bold' },
-          styles: { fontSize: 7, cellPadding: 1.5 },
+          headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 7.5, fontStyle: 'bold' },
+          styles: { font: 'helvetica', fontSize: 7.5, cellPadding: 1.8, overflow: 'linebreak' },
         });
 
         const finalY = (doc).lastAutoTable.finalY + 8;
         doc.setFontSize(10);
         doc.setFont('helvetica', 'bold');
-        doc.text(`CNG TDS RECONCILIATION (0.10% RATE): Total CNG Turnover ₹ ${totalTdsCngAmt.toFixed(2)} | Reconciled CNG TDS: ₹ ${(totalTdsCngAmt * 0.001).toFixed(2)}`, 14, finalY);
+        doc.text(`CNG TDS RECONCILIATION (0.10% RATE): Total CNG Turnover Rs. ${totalTdsCngAmt.toFixed(2)} | Reconciled CNG TDS: Rs. ${(totalTdsCngAmt * 0.001).toFixed(2)}`, 14, finalY);
 
         doc.save(`TDS_REGISTER_${selectedYearMonth}.pdf`);
         showToast(`Generated TDS Register PDF Report!`, 'success');
@@ -1028,7 +1028,7 @@ export default function TaxManagement() {
       }
 
       if (activeSection === 'purchasing') {
-        head = [['#', 'DATE', 'SUPPLIER', 'PRODUCT', 'RATE (₹)', 'LITRE / QTY', 'GST%', 'GST (₹)', 'VAT%', 'VAT (₹)', 'TDS%', 'TDS (₹)', 'TOT TAX (₹)', 'FINAL AMT (₹)']];
+        head = [['#', 'DATE', 'SUPPLIER', 'PRODUCT', 'RATE (Rs.)', 'LITRE / QTY', 'GST%', 'GST (Rs.)', 'VAT%', 'VAT (Rs.)', 'TDS%', 'TDS (Rs.)', 'TOT TAX (Rs.)', 'FINAL AMT (Rs.)']];
         body = currentList.map((r, i) => {
           const vol = r.volumeOrQty !== undefined ? r.volumeOrQty : (r.liters || r.quantity || 0);
           const unit = isFuelProduct(r.product) ? 'L' : 'Pcs';
@@ -1059,7 +1059,7 @@ export default function TaxManagement() {
           grandTotalPurchasingFinal.toFixed(2)
         ]);
       } else if (activeSection === 'gst') {
-        head = [['#', 'DATE', 'SUPPLIER NAME', 'GSTIN', 'INV NO', 'TAXABLE (₹)', 'CGST (%)', 'SGST (%)', 'IGST (%)', 'TOTAL TAX (₹)', 'NET TOTAL (₹)']];
+        head = [['#', 'DATE', 'SUPPLIER NAME', 'GSTIN', 'INV NO', 'TAXABLE (Rs.)', 'CGST (%)', 'SGST (%)', 'IGST (%)', 'TOTAL TAX (Rs.)', 'NET TOTAL (Rs.)']];
         body = currentList.map((r, i) => [
           i + 1,
           r.date,
@@ -1067,9 +1067,9 @@ export default function TaxManagement() {
           r.gstin,
           r.invoiceNo,
           r.taxableValue,
-          `${r.cgstRate || 0}% (₹${r.cgstAmount || 0})`,
-          `${r.sgstRate || 0}% (₹${r.sgstAmount || 0})`,
-          `${r.igstRate || 0}% (₹${r.igstAmount || 0})`,
+          `${r.cgstRate || 0}% (Rs. ${r.cgstAmount || 0})`,
+          `${r.sgstRate || 0}% (Rs. ${r.sgstAmount || 0})`,
+          `${r.igstRate || 0}% (Rs. ${r.igstAmount || 0})`,
           r.totalTax || 0,
           r.netInvoice || 0
         ]);
@@ -1083,8 +1083,8 @@ export default function TaxManagement() {
         head: head,
         body: body,
         theme: 'grid',
-        headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 8, fontStyle: 'bold' },
-        styles: { fontSize: 8, cellPadding: 2 },
+        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+        styles: { font: 'helvetica', fontSize: 8, cellPadding: 2, overflow: 'linebreak' },
       });
 
       doc.save(`TAX_${activeSection.toUpperCase()}_${selectedYearMonth}.pdf`);

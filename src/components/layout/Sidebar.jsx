@@ -105,19 +105,32 @@ export default function Sidebar({ width = 260 }) {
         })}
       </nav>
 
-      {/* Bottom Footer + Subtle Curved Warm Orange-Amber Decorative Wave */}
-      <div className="relative pt-3 pb-1 border-t border-[#2E2E36] space-y-1.5 px-1 overflow-hidden rounded-b-xl">
-        {/* Decorative Wave Accent */}
-        <div
+      {/* Bottom Footer + Curved Warm Orange-Amber Decorative Wave */}
+      <div className="relative pt-10 pb-2 border-t border-[#2E2E36] space-y-1.5 px-1 overflow-hidden">
+        {/* Crisp Curved SVG Wave Accent */}
+        <svg
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-8 -left-10 w-48 h-24 rounded-[100%] opacity-25 blur-[1px]"
-          style={{ background: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)' }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-10 left-8 w-52 h-20 rounded-[100%] opacity-15"
-          style={{ background: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)' }}
-        />
+          viewBox="0 0 260 90"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute -bottom-2 -left-3 w-[112%] h-24 opacity-95"
+        >
+          <defs>
+            <linearGradient id="sidebarAmberWave" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#F59E0B" />
+              <stop offset="100%" stopColor="#EA580C" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M0,18 C65,0 95,62 175,58 C215,56 240,68 260,82 L260,90 L0,90 Z"
+            fill="url(#sidebarAmberWave)"
+            opacity="0.28"
+          />
+          <path
+            d="M0,36 C55,14 95,70 168,72 C205,73 230,80 260,90 L0,90 Z"
+            fill="url(#sidebarAmberWave)"
+            opacity="0.88"
+          />
+        </svg>
 
         {!isAuthenticated ? (
           !isCompact ? (

@@ -1792,112 +1792,137 @@ export default function MasterDailySheet() {
         format: 'a4'
       });
 
+      const formatRs = (val) => `Rs. ${(parseFloat(val) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
       const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
       const stationName = stationProfile?.fuelStationName || 'SHITAL PETROL PUMP';
       const cleanName = stationName.replace(/[^\w-]/g, '_');
       const cleanDate = (selectedDate || '').replace(/\//g, '-');
       const cleanShift = (activeShift || 'Shift').replace(/[^\w-]/g, '_');
       const filename = `DSR_${cleanName}_${cleanDate}_${cleanShift}.pdf`;
 
-      // Header Banner
-      doc.setFillColor(15, 23, 42); // slate-900
-      doc.rect(0, 0, pageWidth, 24, 'F');
+      // Header Banner (Obsidian Charcoal + Warm Amber Accent)
+      doc.setFillColor(30, 30, 36); // #1E1E24
+      doc.rect(0, 0, pageWidth, 25, 'F');
+      doc.setFillColor(245, 158, 11); // #F59E0B
+      doc.rect(0, 23.5, pageWidth, 1.5, 'F');
 
       doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(12);
-      doc.text(`${stationName.toUpperCase()} - DAILY SALES REGISTER (DSR)`, 14, 10);
+      doc.setFontSize(14);
+      doc.text(`${stationName.toUpperCase()} - DAILY SALES REGISTER (DSR)`, 14, 10.5);
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
-      doc.setTextColor(203, 213, 225);
+      doc.setFontSize(8);
+      doc.setTextColor(228, 228, 231);
       doc.text(`Shift Date: ${selectedDate}   |   Shift: ${activeShift}   |   GSTIN: ${stationProfile?.gstin || '24AAAAA0000A1Z5'}`, 14, 16);
+      doc.setTextColor(161, 161, 170);
       doc.text(`Address: ${stationProfile?.address || 'State Highway, Kheralu'}`, 14, 21);
 
-      let startY = 29;
+      let startY = 30;
+
+      const drawSectionHeader = (title) => {
+        if (startY + 18 > pageHeight - 18) {
+          doc.addPage();
+          startY = 15;
+        }
+        doc.setFillColor(30, 30, 36); // #1E1E24
+        doc.rect(14, startY, 182, 6.5, 'F');
+        doc.setFillColor(245, 158, 11); // #F59E0B
+        doc.rect(14, startY, 2, 6.5, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.setTextColor(255, 255, 255);
+        doc.text(title, 18.5, startY + 4.5);
+        startY += 8;
+      };
 
       // Section 1: Underground Tank Dips & Station Fuel Rates
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(15, 23, 42);
-      doc.text('1. UNDERGROUND TANK DIPS & STATION FUEL RATES', 14, startY);
-      startY += 3;
+      drawSectionHeader('1. UNDERGROUND TANK DIPS & STATION FUEL RATES');
 
       const tankRows = [
-        ['MS Petrol Tank', `${dips.msDipCm || 0} cm`, `${msEffectiveLitres.toLocaleString()} L`, `₹${rates['Motor Spirit (Petrol)'] ?? 0}`],
-        ['HSD Diesel Tank', `${dips.hsdDipCm || 0} cm`, `${hsdEffectiveLitres.toLocaleString()} L`, `₹${rates['High Speed Diesel'] ?? 0}`],
-        ['Speed Petrol Tank', `${dips.speedDipCm || 0} cm`, `${speedEffectiveLitres.toLocaleString()} L`, `₹${rates['Speed Petrol'] ?? rates['XP Premium Petrol'] ?? 0}`],
-        ['CNG Rate Matrix', 'N/A', 'N/A', `₹${rates['CNG'] ?? 0}`]
+        ['MS Petrol Tank', `${dips.msDipCm || 0} cm`, `${msEffectiveLitres.toLocaleString('en-IN')} L`, formatRs(rates['Motor Spirit (Petrol)'] ?? 0)],
+        ['HSD Diesel Tank', `${dips.hsdDipCm || 0} cm`, `${hsdEffectiveLitres.toLocaleString('en-IN')} L`, formatRs(rates['High Speed Diesel'] ?? 0)],
+        ['Speed Petrol Tank', `${dips.speedDipCm || 0} cm`, `${speedEffectiveLitres.toLocaleString('en-IN')} L`, formatRs(rates['Speed Petrol'] ?? rates['XP Premium Petrol'] ?? 0)],
+        ['CNG Rate Matrix', 'N/A', 'N/A', formatRs(rates['CNG'] ?? 0)]
       ];
 
       autoTable(doc, {
         startY: startY,
-        head: [['Fuel Tank / Product', 'Dip Reading', 'Calculated Volume', 'Active Rate (₹/Unit)']],
+        head: [['Fuel Tank / Product', 'Dip Reading', 'Calculated Volume', 'Active Rate (Rs.)']],
         body: tankRows,
         theme: 'grid',
-        headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 7.5, fontStyle: 'bold' },
-        bodyStyles: { fontSize: 7 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
+        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', cellPadding: 2.5 },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: {
+          0: { cellWidth: 56 },
+          1: { cellWidth: 42, halign: 'right' },
+          2: { cellWidth: 46, halign: 'right' },
+          3: { cellWidth: 38, halign: 'right' }
+        },
         margin: { left: 14, right: 14 }
       });
 
-      startY = doc.lastAutoTable.finalY + 5;
+      startY = doc.lastAutoTable.finalY + 6;
 
       // Section 2: Nozzle Readings & Fuel Sales (MPDs)
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(15, 23, 42);
-      doc.text(`2. SECTION A: NOZZLE READINGS (${activeMpdIds.length} MPDs | ${nozzles.length} Nozzles)`, 14, startY);
-      startY += 3;
+      drawSectionHeader(`2. SECTION A: NOZZLE READINGS (${activeMpdIds.length} MPDs | ${nozzles.length} Nozzles)`);
 
       const nozzleRows = nozzles.map(n => {
         const mpdId = getMpdIdForNozzle(n, nozzles.indexOf(n));
         return [
-          mpdId,
-          n.nozzleId || '-',
+          `${mpdId} / ${n.nozzleId || '-'}`,
           getNormalizedProductName(n.productName),
-          (n.openingReading || 0).toLocaleString(),
-          (n.closingReading || 0).toLocaleString(),
+          (n.openingReading || 0).toLocaleString('en-IN'),
+          (n.closingReading || 0).toLocaleString('en-IN'),
           (n.testingLitres || 0).toString(),
           (n.salesLitres || 0).toFixed(2),
-          `₹${(n.rate || 0).toFixed(2)}`,
-          `₹${(n.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+          formatRs(n.rate || 0),
+          formatRs(n.totalAmount || 0)
         ];
       });
 
       nozzleRows.push([
-        { content: `MS Petrol: ${nozzleTotals.petrolLitres.toFixed(2)}L (₹${nozzleTotals.petrolAmount.toLocaleString()})  |  HSD Diesel: ${nozzleTotals.dieselLitres.toFixed(2)}L (₹${nozzleTotals.dieselAmount.toLocaleString()})  |  Speed: ${nozzleTotals.speedLitres.toFixed(2)}L (₹${nozzleTotals.speedAmount.toLocaleString()})  |  CNG: ${totalCngKgCombined.toFixed(2)}Kg (₹${totalCngAmtCombined.toLocaleString()})`, colSpan: 9, styles: { fillColor: [240, 253, 244], textColor: [4, 120, 87], fontStyle: 'bold', halign: 'center', fontSize: 7 } }
+        {
+          content: `MS Petrol: ${nozzleTotals.petrolLitres.toFixed(2)} L (${formatRs(nozzleTotals.petrolAmount)})  |  HSD Diesel: ${nozzleTotals.dieselLitres.toFixed(2)} L (${formatRs(nozzleTotals.dieselAmount)})  |  Speed: ${nozzleTotals.speedLitres.toFixed(2)} L (${formatRs(nozzleTotals.speedAmount)})  |  CNG: ${totalCngKgCombined.toFixed(2)} Kg (${formatRs(totalCngAmtCombined)})`,
+          colSpan: 8,
+          styles: { fillColor: [241, 245, 249], textColor: [30, 30, 36], fontStyle: 'bold', halign: 'left', fontSize: 8 }
+        }
       ]);
 
       autoTable(doc, {
         startY: startY,
-        head: [['MPD', 'Nozzle ID', 'Fuel Product', 'Opening', 'Closing', 'Testing', 'Net Sale (L)', 'Rate (₹)', 'Total Amount (₹)']],
+        head: [['MPD / Nozzle', 'Fuel Product', 'Opening', 'Closing', 'Testing', 'Net Sale (L)', 'Rate (Rs.)', 'Total (Rs.)']],
         body: nozzleRows,
         theme: 'grid',
-        headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 7, fontStyle: 'bold' },
-        bodyStyles: { fontSize: 6.5 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
+        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', cellPadding: 2.5 },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: {
+          0: { cellWidth: 24 },
+          1: { cellWidth: 28 },
+          2: { cellWidth: 26, halign: 'right' },
+          3: { cellWidth: 26, halign: 'right' },
+          4: { cellWidth: 18, halign: 'right' },
+          5: { cellWidth: 22, halign: 'right' },
+          6: { cellWidth: 16, halign: 'right' },
+          7: { cellWidth: 22, halign: 'right' }
+        },
         margin: { left: 14, right: 14 }
       });
 
-      startY = doc.lastAutoTable.finalY + 5;
-
-      if (startY > 230) {
-        doc.addPage();
-        startY = 15;
-      }
+      startY = doc.lastAutoTable.finalY + 6;
 
       // Section 3: Lubricants & Inventory
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(15, 23, 42);
-      doc.text('3. SECTION B: LUBRICANTS & OIL INVENTORY SALES', 14, startY);
-      startY += 3;
+      drawSectionHeader('3. SECTION B: LUBRICANTS & OIL INVENTORY SALES');
 
       const lubeRows = lubricants.filter(l => (parseFloat(l.soldQty ?? l.soldCount ?? 0)) > 0).map(l => [
         l.productName,
         `${parseFloat(l.litreVolume ?? l.volume) || 0} L`,
         (l.soldQty ?? l.soldCount ?? 0).toString(),
-        `₹${(l.unitPrice || l.rate || 0).toFixed(2)}`,
-        `₹${calculateLubricantRowTotal(l).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+        formatRs(l.unitPrice || l.rate || 0),
+        formatRs(calculateLubricantRowTotal(l))
       ]);
 
       if (lubeRows.length === 0) {
@@ -1906,47 +1931,52 @@ export default function MasterDailySheet() {
 
       autoTable(doc, {
         startY: startY,
-        head: [['Product Name', 'Volume/Pack', 'Sold Qty', 'Unit Price (₹)', 'Total Sale (₹)']],
+        head: [['Product Name', 'Volume/Pack', 'Sold Qty', 'Unit Price (Rs.)', 'Total Sale (Rs.)']],
         body: lubeRows,
         theme: 'grid',
-        headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 7, fontStyle: 'bold' },
-        bodyStyles: { fontSize: 6.5 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
+        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', cellPadding: 2.5 },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        columnStyles: {
+          0: { cellWidth: 66 },
+          1: { cellWidth: 28, halign: 'right' },
+          2: { cellWidth: 24, halign: 'right' },
+          3: { cellWidth: 32, halign: 'right' },
+          4: { cellWidth: 32, halign: 'right' }
+        },
         margin: { left: 14, right: 14 }
       });
 
-      startY = doc.lastAutoTable.finalY + 5;
-
-      if (startY > 220) {
-        doc.addPage();
-        startY = 15;
-      }
+      startY = doc.lastAutoTable.finalY + 6;
 
       // Section 4: Side-by-Side Financial Flow
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(15, 23, 42);
-      doc.text('4. TRANSACTION ACCOUNTS & RECONCILIATION SUMMARY', 14, startY);
-      startY += 3;
+      drawSectionHeader('4. TRANSACTION ACCOUNTS & RECONCILIATION SUMMARY');
 
       const summaryRows = [
-        ['1. Opening Shree Silak (Previous Cash)', `+₹${(parseFloat(openingShreeSilak) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, '1. Debiters / Credit Slips (Sec E)', `-₹${totalCustomerDebits.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
-        ['2. Fuel Sales Revenue (Sec A)', `+₹${totalFuelSalesAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, '2. Digital Payments / Smart Money (Sec F)', `-₹${totalSmartBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
-        ['3. Lubricants / Oil Sales (Sec B)', `+₹${totalOilCngAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, '3. Expenses & Kharch Tracker (Sec G)', `-₹${totalExpensesKharch.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
-        ['4. Crediters / Jama Recovery (Sec C)', `+₹${totalJamaRecovered.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, '4. Bank Accounts Deposit (Sec H)', `-₹${totalBankDeposits.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
-        ['5. Other Station Income (Sec D)', `+₹${totalOtherIncome.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 'TOTAL DEDUCTIONS (OUTFLOW)', `-₹${totalOutflowDeductions.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
+        ['1. Opening Shree Silak (Prev. Cash)', `+ ${formatRs(openingShreeSilak)}`, '1. Debiters / Credit Slips (Sec E)', `- ${formatRs(totalCustomerDebits)}`],
+        ['2. Fuel Sales Revenue (Sec A)', `+ ${formatRs(totalFuelSalesAmount)}`, '2. Digital / Smart Money (Sec F)', `- ${formatRs(totalSmartBalance)}`],
+        ['3. Lubricants / Oil Sales (Sec B)', `+ ${formatRs(totalOilCngAmount)}`, '3. Expenses & Kharch (Sec G)', `- ${formatRs(totalExpensesKharch)}`],
+        ['4. Crediters / Jama Recovery (Sec C)', `+ ${formatRs(totalJamaRecovered)}`, '4. Bank Deposits (Sec H)', `- ${formatRs(totalBankDeposits)}`],
+        ['5. Other Station Income (Sec D)', `+ ${formatRs(totalOtherIncome)}`, 'TOTAL DEDUCTIONS (OUTFLOW)', `- ${formatRs(totalOutflowDeductions)}`],
         [
-          { content: `TOTAL GROSS INFLOW: ₹${totalInflowGrossCashIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, colSpan: 2, styles: { fillColor: [240, 253, 244], textColor: [4, 120, 87], fontStyle: 'bold' } },
-          { content: `TOTAL DEDUCTIONS: -₹${totalOutflowDeductions.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, colSpan: 2, styles: { fillColor: [255, 241, 242], textColor: [225, 29, 72], fontStyle: 'bold' } }
+          { content: `TOTAL GROSS INFLOW: ${formatRs(totalInflowGrossCashIn)}`, colSpan: 2, styles: { fillColor: [236, 253, 245], textColor: [4, 120, 87], fontStyle: 'bold' } },
+          { content: `TOTAL DEDUCTIONS: - ${formatRs(totalOutflowDeductions)}`, colSpan: 2, styles: { fillColor: [255, 241, 242], textColor: [190, 18, 60], fontStyle: 'bold', halign: 'right' } }
         ]
       ];
 
       autoTable(doc, {
         startY: startY,
-        head: [['🟢 CASH INFLOW (AAVAJ)', 'AMOUNT (₹)', '🔴 DEDUCTIONS (UDHAR/NIKAS)', 'AMOUNT (₹)']],
+        head: [['CASH INFLOW (AAVAJ / JAMME)', 'AMOUNT (Rs.)', 'DEDUCTIONS (UDHAR / NIKAS)', 'AMOUNT (Rs.)']],
         body: summaryRows,
         theme: 'grid',
-        headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 7, fontStyle: 'bold' },
-        bodyStyles: { fontSize: 6.5 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
+        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', cellPadding: 2.5 },
+        columnStyles: {
+          0: { cellWidth: 58 },
+          1: { cellWidth: 33, halign: 'right' },
+          2: { cellWidth: 58 },
+          3: { cellWidth: 33, halign: 'right' }
+        },
         margin: { left: 14, right: 14 }
       });
 
@@ -1958,25 +1988,27 @@ export default function MasterDailySheet() {
       }
 
       // Section 5: Master Shree Silak Hero Box
-      doc.setFillColor(15, 23, 42);
-      doc.roundedRect(14, startY, pageWidth - 28, 15, 2, 2, 'F');
+      doc.setFillColor(30, 30, 36); // #1E1E24
+      doc.roundedRect(14, startY, 182, 16, 2, 2, 'F');
+      doc.setFillColor(245, 158, 11); // #F59E0B
+      doc.rect(14, startY, 2.5, 16, 'F');
 
       doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
-      doc.text('FINAL CLOSING SHREE SILAK (ACTUAL DRAWER CASH IN-HAND)', 18, startY + 6.5);
+      doc.setFontSize(10);
+      doc.text('FINAL CLOSING SHREE SILAK (ACTUAL DRAWER CASH IN-HAND)', 19, startY + 6.5);
 
-      doc.setFontSize(7.5);
+      doc.setFontSize(8);
       doc.setFont('helvetica', 'normal');
-      doc.setTextColor(148, 163, 184);
-      doc.text(`Math: (Gross Inflow ₹${totalInflowGrossCashIn.toLocaleString()}) - (Total Deductions ₹${totalOutflowDeductions.toLocaleString()})`, 18, startY + 11.5);
+      doc.setTextColor(212, 212, 216);
+      doc.text(`Math: (Gross Inflow ${formatRs(totalInflowGrossCashIn)}) - (Total Deductions ${formatRs(totalOutflowDeductions)})`, 19, startY + 12);
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
+      doc.setFontSize(12);
       doc.setTextColor(52, 211, 153);
-      doc.text(`₹${closingShreeSilak.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, pageWidth - 18, startY + 9.5, { align: 'right' });
+      doc.text(formatRs(closingShreeSilak), pageWidth - 18, startY + 10, { align: 'right' });
 
-      startY += 21;
+      startY += 22;
 
       if (startY > 265) {
         doc.addPage();
@@ -1989,14 +2021,14 @@ export default function MasterDailySheet() {
 
       startY += 8;
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
+      doc.setFontSize(8);
       doc.setTextColor(71, 85, 105);
 
       doc.text('Shift Manager Signature: _______________________', 14, startY);
       doc.text('Cashier Signature: _______________________', pageWidth - 14, startY, { align: 'right' });
 
       startY += 7;
-      doc.setFontSize(7);
+      doc.setFontSize(7.5);
       doc.setTextColor(148, 163, 184);
       doc.text('Developed By OM Raval And Instructed By Shaileshkumar Raval   |   MY PUMP System', 14, startY);
 
@@ -2017,6 +2049,7 @@ export default function MasterDailySheet() {
         format: 'a4'
       });
 
+      const formatRs = (val) => `Rs. ${(parseFloat(val) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
       const pageWidth = doc.internal.pageSize.getWidth();
       const pageHeight = doc.internal.pageSize.getHeight();
       const stationName = data.stationName || stationProfile?.fuelStationName || 'SHITAL PETROL PUMP';
@@ -2024,30 +2057,31 @@ export default function MasterDailySheet() {
       const cleanShift = (data.shiftType || 'Shift').replace(/[^\w-]/g, '_');
       const filename = `Shift_Report_${cleanDate}_${cleanShift}.pdf`;
 
-      // 1. HEADER SECTION (Clean Indigo / Slate Styling)
-      doc.setFillColor(30, 41, 59); // slate-800
-      doc.rect(0, 0, pageWidth, 25, 'F');
+      // 1. HEADER SECTION (Obsidian Charcoal + Warm Amber Accent)
+      doc.setFillColor(30, 30, 36); // #1E1E24
+      doc.rect(0, 0, pageWidth, 26, 'F');
 
-      // Accent strip
-      doc.setFillColor(79, 70, 229); // indigo-600
-      doc.rect(0, 23.5, pageWidth, 1.5, 'F');
+      // Warm Amber Accent strip
+      doc.setFillColor(245, 158, 11); // #F59E0B
+      doc.rect(0, 24.5, pageWidth, 1.5, 'F');
 
       doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(13);
-      doc.text(stationName.toUpperCase(), 14, 9.5);
+      doc.setFontSize(14);
+      doc.text(stationName.toUpperCase(), 14, 10);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(251, 191, 36); // #FBBF24
+      doc.text('DAILY SHIFT CLOSING SUMMARY & SETTLEMENT REPORT', 14, 15.5);
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(226, 232, 240); // slate-200
-      doc.text('DAILY SHIFT CLOSING SUMMARY & SETTLEMENT REPORT', 14, 15);
+      doc.setFontSize(7.5);
+      doc.setTextColor(212, 212, 216);
+      doc.text(`Shift Date: ${data.date}   |   Shift: ${data.shiftType}   |   Generated: ${data.timestamp || new Date().toLocaleTimeString('en-IN')}`, 14, 21);
+      doc.text(`GSTIN: ${data.gstin || '24AAAAA0000A1Z5'}   |   ${data.address || 'State Highway, Kheralu'}`, pageWidth - 14, 21, { align: 'right' });
 
-      doc.setFontSize(7);
-      doc.setTextColor(203, 213, 225); // slate-300
-      doc.text(`Shift Date: ${data.date}   |   Shift: ${data.shiftType}   |   Generated: ${data.timestamp || new Date().toLocaleTimeString('en-IN')}`, 14, 20);
-      doc.text(`GSTIN: ${data.gstin || '24AAAAA0000A1Z5'}   |   ${data.address || 'State Highway, Kheralu'}`, pageWidth - 14, 20, { align: 'right' });
-
-      let currentY = 30;
+      let currentY = 31;
 
       const checkPageBreak = (neededHeight) => {
         if (currentY + neededHeight > pageHeight - 18) {
@@ -2058,13 +2092,21 @@ export default function MasterDailySheet() {
         return false;
       };
 
+      const drawSectionHeader = (title) => {
+        checkPageBreak(24);
+        doc.setFillColor(30, 30, 36); // #1E1E24
+        doc.rect(14, currentY, 182, 6.5, 'F');
+        doc.setFillColor(245, 158, 11); // #F59E0B
+        doc.rect(14, currentY, 2, 6.5, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.setTextColor(255, 255, 255);
+        doc.text(title, 18.5, currentY + 4.5);
+        currentY += 8;
+      };
+
       // 2. TABLE 1: FUEL NOZZLE DISPENSED SUMMARY (SECTION A)
-      checkPageBreak(30);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(30, 41, 59);
-      doc.text('1. FUEL NOZZLE DISPENSED SUMMARY (SECTION A)', 14, currentY);
-      currentY += 3;
+      drawSectionHeader('1. FUEL NOZZLE DISPENSED SUMMARY (SECTION A)');
 
       const nozzleRows = (data.nozzles || []).map((n, idx) => {
         const mpdLabel = n.mpdId || `MPD-${Math.floor(idx / 4) + 1}`;
@@ -2072,12 +2114,12 @@ export default function MasterDailySheet() {
         return [
           `${mpdLabel} / ${nozzleLabel}`,
           n.productName || 'Fuel',
-          (parseFloat(n.openingReading) || 0).toLocaleString(),
-          (parseFloat(n.closingReading) || 0).toLocaleString(),
+          (parseFloat(n.openingReading) || 0).toLocaleString('en-IN'),
+          (parseFloat(n.closingReading) || 0).toLocaleString('en-IN'),
           (parseFloat(n.testingLitres) || 0).toString(),
           (parseFloat(n.salesLitres) || 0).toFixed(2),
-          `₹${(parseFloat(n.rate) || 0).toFixed(2)}`,
-          `₹${(parseFloat(n.totalAmount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          formatRs(n.rate || 0),
+          formatRs(n.totalAmount || 0)
         ];
       });
 
@@ -2091,51 +2133,52 @@ export default function MasterDailySheet() {
       const cngAmt = data.totalCngAmtCombined || data.nozzleTotals?.cngAmount || 0;
       const fuelTotalAmt = data.totalFuelSalesAmount || (pAmt + dAmt + sAmt + cngAmt);
 
+      // Dedicated full-width product-wise summary row + crisp Total row
       nozzleRows.push([
         {
-          content: `MS: ${pLitres.toFixed(2)}L (₹${pAmt.toLocaleString('en-IN')}) | HSD: ${dLitres.toFixed(2)}L (₹${dAmt.toLocaleString('en-IN')}) | Speed: ${sLitres.toFixed(2)}L (₹${sAmt.toLocaleString('en-IN')}) | CNG: ${cngKg.toFixed(2)}Kg (₹${cngAmt.toLocaleString('en-IN')})`,
+          content: `MS Petrol: ${pLitres.toFixed(2)} L (${formatRs(pAmt)})   |   HSD Diesel: ${dLitres.toFixed(2)} L (${formatRs(dAmt)})   |   Speed: ${sLitres.toFixed(2)} L (${formatRs(sAmt)})   |   CNG: ${cngKg.toFixed(2)} Kg (${formatRs(cngAmt)})`,
+          colSpan: 8,
+          styles: { fillColor: [248, 250, 252], textColor: [30, 30, 36], fontStyle: 'bold', fontSize: 8, halign: 'left' }
+        }
+      ]);
+      nozzleRows.push([
+        {
+          content: 'TOTAL FUEL SALES (SECTION A):',
           colSpan: 6,
-          styles: { fillColor: [241, 245, 249], textColor: [30, 41, 59], fontStyle: 'bold', fontSize: 6.5 }
+          styles: { fillColor: [241, 245, 249], textColor: [30, 30, 36], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
         },
         {
-          content: 'TOTAL:',
-          styles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', halign: 'right', fontSize: 7 }
-        },
-        {
-          content: `₹${fuelTotalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-          styles: { fillColor: [224, 231, 255], textColor: [67, 56, 202], fontStyle: 'bold', halign: 'right', fontSize: 7 }
+          content: formatRs(fuelTotalAmt),
+          colSpan: 2,
+          styles: { fillColor: [254, 243, 199], textColor: [180, 83, 9], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
         }
       ]);
 
       autoTable(doc, {
         startY: currentY,
-        head: [['MPD / Nozzle', 'Product', 'Opening', 'Closing', 'Testing (L)', 'Net Sales (L)', 'Rate (₹)', 'Total Amount (₹)']],
+        head: [['MPD / Nozzle', 'Product', 'Opening', 'Closing', 'Test (L)', 'Net Sale (L)', 'Rate (Rs.)', 'Total (Rs.)']],
         body: nozzleRows,
         theme: 'grid',
-        headStyles: { fillColor: [49, 46, 129], textColor: 255, fontSize: 7, fontStyle: 'bold', halign: 'center' },
-        bodyStyles: { fontSize: 6.5 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
+        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', halign: 'center', cellPadding: 2.5 },
+        alternateRowStyles: { fillColor: [250, 250, 250] },
         columnStyles: {
-          0: { cellWidth: 26 },
-          1: { cellWidth: 32 },
-          2: { halign: 'right', cellWidth: 20 },
-          3: { halign: 'right', cellWidth: 20 },
-          4: { halign: 'right', cellWidth: 14 },
-          5: { halign: 'right', cellWidth: 18 },
-          6: { halign: 'right', cellWidth: 18 },
-          7: { halign: 'right', cellWidth: 34 }
+          0: { cellWidth: 24 },
+          1: { cellWidth: 28 },
+          2: { halign: 'right', cellWidth: 26 },
+          3: { halign: 'right', cellWidth: 26 },
+          4: { halign: 'right', cellWidth: 18 },
+          5: { halign: 'right', cellWidth: 22 },
+          6: { halign: 'right', cellWidth: 16 },
+          7: { halign: 'right', cellWidth: 22 }
         },
         margin: { left: 14, right: 14 }
       });
 
-      currentY = doc.lastAutoTable.finalY + 5;
+      currentY = doc.lastAutoTable.finalY + 6;
 
       // 3. TABLE 2: COLLECTIONS & RECOVERIES (SECTIONS B, C, D)
-      checkPageBreak(35);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(30, 41, 59);
-      doc.text('2. COLLECTIONS & RECOVERIES (SECTIONS B, C, D)', 14, currentY);
-      currentY += 3;
+      drawSectionHeader('2. COLLECTIONS & RECOVERIES (SECTIONS B, C, D)');
 
       const collectionsRows = [];
 
@@ -2146,12 +2189,12 @@ export default function MasterDailySheet() {
           collectionsRows.push([
             'Section B: Lubricants',
             `${l.productName} (${parseFloat(l.litreVolume ?? l.volume) || 0}L)`,
-            `Qty: ${l.soldQty ?? l.soldCount ?? 0} @ ₹${l.unitPrice || l.rate || 0}`,
-            `₹${(parseFloat(l.rowTotal ?? l.totalAmount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+            `Qty: ${l.soldQty ?? l.soldCount ?? 0} @ ${formatRs(l.unitPrice || l.rate || 0)}`,
+            formatRs(l.rowTotal ?? l.totalAmount ?? 0)
           ]);
         });
       } else {
-        collectionsRows.push(['Section B: Lubricants', 'No lubricant items sold', '-', '₹0.00']);
+        collectionsRows.push(['Section B: Lubricants', 'No lubricant items sold', '-', 'Rs. 0.00']);
       }
 
       // Section C: Creditors / Jama Recovery
@@ -2162,11 +2205,11 @@ export default function MasterDailySheet() {
             'Section C: Creditor Jama',
             j.customerName || 'Customer Recovery',
             `Mode: ${j.paymentMode || 'Cash'} ${j.notes ? `(${j.notes})` : ''}`,
-            `₹${(parseFloat(j.amount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+            formatRs(j.amount || 0)
           ]);
         });
       } else {
-        collectionsRows.push(['Section C: Creditor Jama', 'No creditor recovery entries', '-', '₹0.00']);
+        collectionsRows.push(['Section C: Creditor Jama', 'No creditor recovery entries', '-', 'Rs. 0.00']);
       }
 
       // Section D: Other Income
@@ -2177,55 +2220,54 @@ export default function MasterDailySheet() {
             'Section D: Other Income',
             i.category || 'Other Source',
             i.description || 'Station Income',
-            `₹${(parseFloat(i.amount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+            formatRs(i.amount || 0)
           ]);
         });
       } else {
-        collectionsRows.push(['Section D: Other Income', 'No other income entries', '-', '₹0.00']);
+        collectionsRows.push(['Section D: Other Income', 'No other income entries', '-', 'Rs. 0.00']);
       }
 
       const totalCollections = (parseFloat(data.totalOilCngAmount) || 0) + (parseFloat(data.totalJamaRecovered) || 0) + (parseFloat(data.totalOtherIncome) || 0);
       collectionsRows.push([
         {
-          content: `Subtotals -> Lubes: ₹${(data.totalOilCngAmount || 0).toLocaleString('en-IN')} | Jama Recovery: ₹${(data.totalJamaRecovered || 0).toLocaleString('en-IN')} | Other Income: ₹${(data.totalOtherIncome || 0).toLocaleString('en-IN')}`,
-          colSpan: 2,
-          styles: { fillColor: [241, 245, 249], textColor: [30, 41, 59], fontStyle: 'bold', fontSize: 6.5 }
+          content: `Subtotals -> Lubes: ${formatRs(data.totalOilCngAmount || 0)}   |   Jama Recovery: ${formatRs(data.totalJamaRecovered || 0)}   |   Other Income: ${formatRs(data.totalOtherIncome || 0)}`,
+          colSpan: 4,
+          styles: { fillColor: [248, 250, 252], textColor: [30, 30, 36], fontStyle: 'bold', fontSize: 8, halign: 'left' }
+        }
+      ]);
+      collectionsRows.push([
+        {
+          content: 'TOTAL COLLECTIONS (SECTIONS B, C, D):',
+          colSpan: 3,
+          styles: { fillColor: [241, 245, 249], textColor: [30, 30, 36], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
         },
         {
-          content: 'TOTAL COLLECTIONS:',
-          styles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', halign: 'right', fontSize: 7 }
-        },
-        {
-          content: `₹${totalCollections.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-          styles: { fillColor: [209, 250, 229], textColor: [4, 120, 87], fontStyle: 'bold', halign: 'right', fontSize: 7 }
+          content: formatRs(totalCollections),
+          styles: { fillColor: [209, 250, 229], textColor: [4, 120, 87], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
         }
       ]);
 
       autoTable(doc, {
         startY: currentY,
-        head: [['Category / Section', 'Source / Party Name', 'Details / Mode / Remarks', 'Amount (₹)']],
+        head: [['Category / Section', 'Source / Party Name', 'Details / Mode / Remarks', 'Amount (Rs.)']],
         body: collectionsRows,
         theme: 'grid',
-        headStyles: { fillColor: [15, 118, 110], textColor: 255, fontSize: 7, fontStyle: 'bold', halign: 'center' },
-        bodyStyles: { fontSize: 6.5 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
+        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', halign: 'center', cellPadding: 2.5 },
+        alternateRowStyles: { fillColor: [250, 250, 250] },
         columnStyles: {
-          0: { cellWidth: 38 },
-          1: { cellWidth: 56 },
-          2: { cellWidth: 54 },
-          3: { halign: 'right', cellWidth: 34 }
+          0: { cellWidth: 42 },
+          1: { cellWidth: 55 },
+          2: { cellWidth: 53 },
+          3: { halign: 'right', cellWidth: 32 }
         },
         margin: { left: 14, right: 14 }
       });
 
-      currentY = doc.lastAutoTable.finalY + 5;
+      currentY = doc.lastAutoTable.finalY + 6;
 
       // 4. TABLE 3: DEDUCTIONS & SETTLEMENTS (SECTIONS E, F, G, H)
-      checkPageBreak(40);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(30, 41, 59);
-      doc.text('3. DEDUCTIONS & SETTLEMENTS (SECTIONS E, F, G, H)', 14, currentY);
-      currentY += 3;
+      drawSectionHeader('3. DEDUCTIONS & SETTLEMENTS (SECTIONS E, F, G, H)');
 
       const deductionsRows = [];
 
@@ -2239,12 +2281,12 @@ export default function MasterDailySheet() {
       if (activeDebits.length > 0) {
         deductionsRows.push([
           'Section E: Customer Debits',
-          `Total ${activeDebits.length} credit slips (MS: ${debitMs.toFixed(1)}L, HSD: ${debitHsd.toFixed(1)}L, Speed: ${debitSpeed.toFixed(1)}L, CNG: ${debitCng.toFixed(1)}Kg)`,
+          `${activeDebits.length} credit slips (MS: ${debitMs.toFixed(1)}L, HSD: ${debitHsd.toFixed(1)}L, Speed: ${debitSpeed.toFixed(1)}L, CNG: ${debitCng.toFixed(1)}Kg)`,
           `Customers: ${activeDebits.slice(0, 3).map(d => d.customerName).join(', ')}${activeDebits.length > 3 ? ` +${activeDebits.length - 3} more` : ''}`,
-          `-₹${(parseFloat(data.totalCustomerDebits) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+          `- ${formatRs(data.totalCustomerDebits || 0)}`
         ]);
       } else {
-        deductionsRows.push(['Section E: Customer Debits', 'No credit slips issued', '-', '₹0.00']);
+        deductionsRows.push(['Section E: Customer Debits', 'No credit slips issued', '-', 'Rs. 0.00']);
       }
 
       // Section F: Digital Settlements
@@ -2255,9 +2297,9 @@ export default function MasterDailySheet() {
 
       deductionsRows.push([
         'Section F: Digital Settlements',
-        `UPI/QR: ₹${upiAmt.toLocaleString('en-IN')} | Card/POS: ₹${cardAmt.toLocaleString('en-IN')}`,
-        `Smart Fleet Cards: ₹${smartAmt.toLocaleString('en-IN')}`,
-        `-₹${totalDigital.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+        `UPI/QR: ${formatRs(upiAmt)} | Card/POS: ${formatRs(cardAmt)}`,
+        `Smart Fleet Cards: ${formatRs(smartAmt)}`,
+        `- ${formatRs(totalDigital)}`
       ]);
 
       // Section G: Daily Expenses
@@ -2268,11 +2310,11 @@ export default function MasterDailySheet() {
             `Section G: ${e.category || 'Expense'}`,
             e.description || 'Daily Expense',
             'Cash / Shift Outflow',
-            `-₹${(parseFloat(e.amount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+            `- ${formatRs(e.amount || 0)}`
           ]);
         });
       } else {
-        deductionsRows.push(['Section G: Daily Expenses', 'No expense kharch entries', '-', '₹0.00']);
+        deductionsRows.push(['Section G: Daily Expenses', 'No expense kharch entries', '-', 'Rs. 0.00']);
       }
 
       // Section H: Bank Deposits
@@ -2283,129 +2325,130 @@ export default function MasterDailySheet() {
             'Section H: Bank Deposit',
             b.bankName || 'Bank',
             `Slip: ${b.slipNo || 'DEP'} | A/C: ${b.accountNumber || '-'}`,
-            `-₹${(parseFloat(b.amount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+            `- ${formatRs(b.amount || 0)}`
           ]);
         });
       } else {
-        deductionsRows.push(['Section H: Bank Deposits', 'No bank deposit slips', '-', '₹0.00']);
+        deductionsRows.push(['Section H: Bank Deposits', 'No bank deposit slips', '-', 'Rs. 0.00']);
       }
 
       deductionsRows.push([
         {
-          content: `Debits: ₹${(data.totalCustomerDebits || 0).toLocaleString('en-IN')} | Digital: ₹${totalDigital.toLocaleString('en-IN')} | Kharch: ₹${(data.totalExpensesKharch || 0).toLocaleString('en-IN')} | Bank: ₹${(data.totalBankDeposits || 0).toLocaleString('en-IN')}`,
-          colSpan: 2,
-          styles: { fillColor: [241, 245, 249], textColor: [30, 41, 59], fontStyle: 'bold', fontSize: 6.5 }
+          content: `Debits: ${formatRs(data.totalCustomerDebits || 0)}   |   Digital: ${formatRs(totalDigital)}   |   Kharch: ${formatRs(data.totalExpensesKharch || 0)}   |   Bank: ${formatRs(data.totalBankDeposits || 0)}`,
+          colSpan: 4,
+          styles: { fillColor: [248, 250, 252], textColor: [30, 30, 36], fontStyle: 'bold', fontSize: 8, halign: 'left' }
+        }
+      ]);
+      deductionsRows.push([
+        {
+          content: 'TOTAL DEDUCTIONS (SECTIONS E, F, G, H):',
+          colSpan: 3,
+          styles: { fillColor: [241, 245, 249], textColor: [30, 30, 36], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
         },
         {
-          content: 'TOTAL DEDUCTIONS:',
-          styles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', halign: 'right', fontSize: 7 }
-        },
-        {
-          content: `-₹${(parseFloat(data.totalOutflowDeductions) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-          styles: { fillColor: [255, 228, 230], textColor: [190, 18, 60], fontStyle: 'bold', halign: 'right', fontSize: 7 }
+          content: `- ${formatRs(data.totalOutflowDeductions || 0)}`,
+          styles: { fillColor: [255, 228, 230], textColor: [190, 18, 60], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
         }
       ]);
 
       autoTable(doc, {
         startY: currentY,
-        head: [['Section / Deduction Type', 'Particulars / Parties', 'Payment Mode / Details', 'Amount (₹)']],
+        head: [['Section / Deduction Type', 'Particulars / Parties', 'Payment Mode / Details', 'Amount (Rs.)']],
         body: deductionsRows,
         theme: 'grid',
-        headStyles: { fillColor: [159, 18, 57], textColor: 255, fontSize: 7, fontStyle: 'bold', halign: 'center' },
-        bodyStyles: { fontSize: 6.5 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
+        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', halign: 'center', cellPadding: 2.5 },
+        alternateRowStyles: { fillColor: [250, 250, 250] },
         columnStyles: {
           0: { cellWidth: 42 },
-          1: { cellWidth: 54 },
-          2: { cellWidth: 52 },
-          3: { halign: 'right', cellWidth: 34 }
+          1: { cellWidth: 55 },
+          2: { cellWidth: 53 },
+          3: { halign: 'right', cellWidth: 32 }
         },
         margin: { left: 14, right: 14 }
       });
 
-      currentY = doc.lastAutoTable.finalY + 5;
+      currentY = doc.lastAutoTable.finalY + 6;
 
       // 5. FOOTER BALANCE SHEET (FINAL SHREE SILAK SUMMARY)
-      checkPageBreak(45);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(30, 41, 59);
-      doc.text('4. FINAL SHREE SILAK (DRAWER CASH BALANCE SHEET)', 14, currentY);
-      currentY += 3;
+      drawSectionHeader('4. FINAL SHREE SILAK (DRAWER CASH BALANCE SHEET)');
 
       const balanceSheetRows = [
-        ['1. Opening Shree Silak (Previous Drawer Cash)', `+₹${(parseFloat(data.openingShreeSilak) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, '1. Customer Debits (Sec E)', `-₹${(parseFloat(data.totalCustomerDebits) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
-        ['2. Fuel Sales Revenue (Sec A)', `+₹${(parseFloat(data.totalFuelSalesAmount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, '2. Digital & Smart Money (Sec F)', `-₹${totalDigital.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
-        ['3. Lubricants / Oil Sales (Sec B)', `+₹${(parseFloat(data.totalOilCngAmount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, '3. Expenses Kharch (Sec G)', `-₹${(parseFloat(data.totalExpensesKharch) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
-        ['4. Creditor Jama Recovery (Sec C)', `+₹${(parseFloat(data.totalJamaRecovered) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, '4. Bank Deposits (Sec H)', `-₹${(parseFloat(data.totalBankDeposits) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
-        ['5. Other Station Income (Sec D)', `+₹${(parseFloat(data.totalOtherIncome) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 'TOTAL OPERATIONAL DEDUCTIONS', `-₹${(parseFloat(data.totalOutflowDeductions) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
+        ['1. Opening Shree Silak (Prev. Cash)', `+ ${formatRs(data.openingShreeSilak)}`, '1. Customer Debits (Sec E)', `- ${formatRs(data.totalCustomerDebits)}`],
+        ['2. Fuel Sales Revenue (Sec A)', `+ ${formatRs(data.totalFuelSalesAmount)}`, '2. Digital & Smart Money (Sec F)', `- ${formatRs(totalDigital)}`],
+        ['3. Lubricants / Oil Sales (Sec B)', `+ ${formatRs(data.totalOilCngAmount)}`, '3. Expenses Kharch (Sec G)', `- ${formatRs(data.totalExpensesKharch)}`],
+        ['4. Creditor Jama Recovery (Sec C)', `+ ${formatRs(data.totalJamaRecovered)}`, '4. Bank Deposits (Sec H)', `- ${formatRs(data.totalBankDeposits)}`],
+        ['5. Other Station Income (Sec D)', `+ ${formatRs(data.totalOtherIncome)}`, 'TOTAL OPERATIONAL DEDUCTIONS', `- ${formatRs(data.totalOutflowDeductions)}`],
         [
           {
-            content: `TOTAL GROSS INFLOW: ₹${(parseFloat(data.totalInflowGrossCashIn) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            content: `TOTAL GROSS INFLOW: ${formatRs(data.totalInflowGrossCashIn)}`,
             colSpan: 2,
-            styles: { fillColor: [236, 253, 245], textColor: [4, 120, 87], fontStyle: 'bold', fontSize: 6.5 }
+            styles: { fillColor: [236, 253, 245], textColor: [4, 120, 87], fontStyle: 'bold', fontSize: 8.5 }
           },
           {
-            content: `TOTAL DEDUCTIONS: -₹${(parseFloat(data.totalOutflowDeductions) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            content: `TOTAL DEDUCTIONS: - ${formatRs(data.totalOutflowDeductions)}`,
             colSpan: 2,
-            styles: { fillColor: [255, 241, 242], textColor: [225, 29, 72], fontStyle: 'bold', fontSize: 6.5 }
+            styles: { fillColor: [255, 241, 242], textColor: [190, 18, 60], fontStyle: 'bold', fontSize: 8.5, halign: 'right' }
           }
         ]
       ];
 
       autoTable(doc, {
         startY: currentY,
-        head: [['🟢 CASH INFLOW (AAVAJ)', 'AMOUNT (₹)', '🔴 DEDUCTIONS (UDHAR / NIKAS)', 'AMOUNT (₹)']],
+        head: [['CASH INFLOW (AAVAJ / JAMME)', 'AMOUNT (Rs.)', 'DEDUCTIONS (UDHAR / NIKAS)', 'AMOUNT (Rs.)']],
         body: balanceSheetRows,
         theme: 'grid',
-        headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 7, fontStyle: 'bold', halign: 'center' },
-        bodyStyles: { fontSize: 6.5 },
+        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
+        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', halign: 'center', cellPadding: 2.5 },
         columnStyles: {
-          0: { cellWidth: 55 },
-          1: { cellWidth: 36, halign: 'right' },
-          2: { cellWidth: 55 },
-          3: { cellWidth: 36, halign: 'right' }
+          0: { cellWidth: 58 },
+          1: { cellWidth: 33, halign: 'right' },
+          2: { cellWidth: 58 },
+          3: { cellWidth: 33, halign: 'right' }
         },
         margin: { left: 14, right: 14 }
       });
 
-      currentY = doc.lastAutoTable.finalY + 4;
+      currentY = doc.lastAutoTable.finalY + 5;
 
       // Closing Shree Silak Hero Box
       checkPageBreak(25);
-      doc.setFillColor(30, 41, 59); // slate-800
-      doc.roundedRect(14, currentY, pageWidth - 28, 13, 2, 2, 'F');
+      doc.setFillColor(30, 30, 36); // #1E1E24
+      doc.roundedRect(14, currentY, 182, 15, 2, 2, 'F');
+      doc.setFillColor(245, 158, 11); // #F59E0B
+      doc.rect(14, currentY, 2.5, 15, 'F');
 
       doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.text('FINAL CLOSING SHREE SILAK (ACTUAL DRAWER CASH IN-HAND)', 18, currentY + 5);
+      doc.setFontSize(10);
+      doc.text('FINAL CLOSING SHREE SILAK (ACTUAL DRAWER CASH IN-HAND)', 19, currentY + 6);
 
-      doc.setFontSize(6.5);
+      doc.setFontSize(8);
       doc.setFont('helvetica', 'normal');
-      doc.setTextColor(203, 213, 225);
-      doc.text(`Math: (Gross Inflow ₹${(data.totalInflowGrossCashIn || 0).toLocaleString()}) - (Total Deductions ₹${(data.totalOutflowDeductions || 0).toLocaleString()})`, 18, currentY + 9.5);
+      doc.setTextColor(212, 212, 216);
+      doc.text(`Math: (Gross Inflow ${formatRs(data.totalInflowGrossCashIn)}) - (Total Deductions ${formatRs(data.totalOutflowDeductions)})`, 19, currentY + 11.5);
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10.5);
+      doc.setFontSize(12);
       doc.setTextColor(52, 211, 153); // emerald-400
-      doc.text(`₹${(parseFloat(data.closingShreeSilak) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, pageWidth - 18, currentY + 7.5, { align: 'right' });
+      doc.text(formatRs(data.closingShreeSilak), pageWidth - 18, currentY + 9.5, { align: 'right' });
 
-      currentY += 17;
+      currentY += 20;
 
       // Signatures & Footer
       checkPageBreak(15);
       doc.setDrawColor(203, 213, 225);
       doc.line(14, currentY, pageWidth - 14, currentY);
 
-      currentY += 5;
+      currentY += 6;
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
+      doc.setFontSize(8);
       doc.setTextColor(71, 85, 105);
       doc.text('Shift Manager Signature: _______________________', 14, currentY);
       doc.text('Cashier Signature: _______________________', pageWidth - 14, currentY, { align: 'right' });
 
-      currentY += 5;
-      doc.setFontSize(6.5);
+      currentY += 6;
+      doc.setFontSize(7.5);
       doc.setTextColor(148, 163, 184);
       doc.text('MY PUMP ERP - Automated Shift Closing Register   |   Instructed by Shaileshkumar Raval & OM Raval', 14, currentY);
 
@@ -2984,8 +3027,8 @@ export default function MasterDailySheet() {
               {/* 1. MS Dip */}
               <div className="flex flex-col space-y-1.5 bg-white border border-slate-200 p-2.5 rounded-lg shadow-xs">
                 <div className="flex items-center justify-between">
-                  <span className="bg-emerald-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center shadow-2xs">MS (Petrol)</span>
-                  <span className="bg-emerald-600 text-white font-bold px-2 py-0.5 rounded text-xs shadow-sm font-mono">Tank 1</span>
+                  <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">MS (Petrol)</span>
+                  <span className="bg-emerald-600 text-white font-bold px-2.5 py-0.5 rounded text-[11px] shadow-xs">Tank 1</span>
                 </div>
                 
                 <div>
@@ -3018,8 +3061,8 @@ export default function MasterDailySheet() {
               {/* 2. HSD Dip */}
               <div className="flex flex-col space-y-1.5 bg-white border border-slate-200 p-2.5 rounded-lg shadow-xs">
                 <div className="flex items-center justify-between">
-                  <span className="bg-orange-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center shadow-2xs">HSD (Diesel)</span>
-                  <span className="bg-orange-600 text-white font-bold px-2 py-0.5 rounded text-xs shadow-sm font-mono">Tank 2</span>
+                  <span className="bg-amber-50 text-amber-700 border border-amber-200 font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">HSD (Diesel)</span>
+                  <span className="bg-orange-600 text-white font-bold px-2.5 py-0.5 rounded text-[11px] shadow-xs">Tank 2</span>
                 </div>
 
                 <div>
@@ -3052,8 +3095,8 @@ export default function MasterDailySheet() {
               {/* 3. Speed Dip */}
               <div className="flex flex-col space-y-1.5 bg-white border border-slate-200 p-2.5 rounded-lg shadow-xs">
                 <div className="flex items-center justify-between">
-                  <span className="bg-red-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center shadow-2xs">XP (Speed)</span>
-                  <span className="bg-red-600 text-white font-bold px-2 py-0.5 rounded text-xs shadow-sm font-mono">Tank 3</span>
+                  <span className="bg-rose-50 text-rose-700 border border-rose-200 font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">XP (Speed)</span>
+                  <span className="bg-red-600 text-white font-bold px-2.5 py-0.5 rounded text-[11px] shadow-xs">Tank 3</span>
                 </div>
 
                 <div>
@@ -3141,9 +3184,9 @@ export default function MasterDailySheet() {
             <div className="grid grid-cols-2 gap-2">
               {/* MS Petrol Rate */}
               <div className="flex items-center justify-between bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-slate-900 font-medium">
-                <span className="bg-emerald-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">MS Petrol</span>
+                <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">MS Petrol</span>
                 <div className="flex items-center gap-1">
-                  <span className="text-slate-700 text-xs font-mono font-bold">₹</span>
+                  <span className="text-slate-600 text-xs font-mono font-bold">₹</span>
                   <NumericInput
                     step="0.01"
                     min="0"
@@ -3158,9 +3201,9 @@ export default function MasterDailySheet() {
 
               {/* HSD Diesel Rate */}
               <div className="flex items-center justify-between bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-slate-900 font-medium">
-                <span className="bg-orange-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">HSD Diesel</span>
+                <span className="bg-amber-50 text-amber-700 border border-amber-200 font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">HSD Diesel</span>
                 <div className="flex items-center gap-1">
-                  <span className="text-slate-700 text-xs font-mono font-bold">₹</span>
+                  <span className="text-slate-600 text-xs font-mono font-bold">₹</span>
                   <NumericInput
                     step="0.01"
                     min="0"
@@ -3175,9 +3218,9 @@ export default function MasterDailySheet() {
 
               {/* Speed Rate */}
               <div className="flex items-center justify-between bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-slate-900 font-medium">
-                <span className="bg-red-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">XP Speed</span>
+                <span className="bg-rose-50 text-rose-700 border border-rose-200 font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">XP Speed</span>
                 <div className="flex items-center gap-1">
-                  <span className="text-slate-700 text-xs font-mono font-bold">₹</span>
+                  <span className="text-slate-600 text-xs font-mono font-bold">₹</span>
                   <NumericInput
                     step="0.01"
                     min="0"
@@ -3192,9 +3235,9 @@ export default function MasterDailySheet() {
 
               {/* CNG Rate */}
               <div className="flex items-center justify-between bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg text-slate-900 font-medium">
-                <span className="bg-sky-600 text-white font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">CNG (/kg)</span>
+                <span className="bg-sky-50 text-sky-700 border border-sky-200 font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">CNG (Kg)</span>
                 <div className="flex items-center gap-1">
-                  <span className="text-slate-700 text-xs font-mono font-bold">₹</span>
+                  <span className="text-slate-600 text-xs font-mono font-bold">₹</span>
                   <NumericInput
                     step="0.01"
                     min="0"
