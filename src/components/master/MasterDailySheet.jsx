@@ -502,8 +502,8 @@ export default function MasterDailySheet() {
   }, [selectedDate, nozzleTotals.petrolLitres, nozzleTotals.dieselLitres, nozzleTotals.speedLitres]);
 
   const cngLubricantItem = lubricants.find(l => (l.productName || '').toLowerCase().includes('cng'));
-  const cngFromLubricantKg = cngLubricantItem ? (parseFloat(cngLubricantItem.soldCount) || 0) : 0;
-  const cngFromLubricantAmt = cngLubricantItem ? (parseFloat(cngLubricantItem.totalAmount) || 0) : 0;
+  const cngFromLubricantKg = cngLubricantItem ? (parseFloat(cngLubricantItem.soldQty ?? cngLubricantItem.soldCount) || 0) : 0;
+  const cngFromLubricantAmt = cngLubricantItem ? calculateLubricantRowTotal(cngLubricantItem) : 0;
 
   const totalCngKgCombined = nozzleTotals.cngKg + cngFromLubricantKg;
   const totalCngAmtCombined = nozzleTotals.cngAmount + cngFromLubricantAmt;
@@ -522,12 +522,17 @@ export default function MasterDailySheet() {
   }, [totalCngKgCombined, nozzleTotals.cngKg, selectedDate, updateCngDispensedLive]);
 
   const sumOfTotalVolume = lubricants.reduce((acc, l) => {
-    const vol = parseFloat(l.litreVolume ?? l.volume) || 0;
-    const qty = parseFloat(l.soldQty ?? l.soldCount) || 0;
+    const rawVol = l.litreVolume !== undefined && l.litreVolume !== null && l.litreVolume !== '' ? l.litreVolume : l.volume;
+    const rawQty = l.soldQty !== undefined && l.soldQty !== null && l.soldQty !== '' ? l.soldQty : l.soldCount;
+    const vol = parseFloat(rawVol) || 0;
+    const qty = parseFloat(rawQty) || 0;
     return acc + (vol > 0 && qty > 0 ? (vol * qty) : 0);
   }, 0);
 
-  const sumOfSoldQty = lubricants.reduce((acc, l) => acc + (parseFloat(l.soldQty ?? l.soldCount) || 0), 0);
+  const sumOfSoldQty = lubricants.reduce((acc, l) => {
+    const rawQty = l.soldQty !== undefined && l.soldQty !== null && l.soldQty !== '' ? l.soldQty : l.soldCount;
+    return acc + (parseFloat(rawQty) || 0);
+  }, 0);
 
   const grandTotalSellAmount = lubricants.reduce((acc, l) => acc + calculateLubricantRowTotal(l), 0);
 
@@ -2621,7 +2626,7 @@ export default function MasterDailySheet() {
                   date: selectedDate,
                   shiftId: activeShift,
                   amount: parseFloat(inc.amount) || 0,
-                  remarks: inc.description ? `${inc.description} (Daily Entry Other Income)` : `Daily Entry Other Income (${selectedDate})`,
+                  remarks: inc.description ? `${inc.description} (Rojmel Other Income)` : `Rojmel Other Income (${selectedDate})`,
                   fromDailyShift: true
                 }));
 
@@ -2639,7 +2644,7 @@ export default function MasterDailySheet() {
                   date: selectedDate,
                   shiftId: activeShift,
                   amount: parseFloat(exp.amount) || 0,
-                  description: exp.description ? `Daily Entry Shift Expense (${selectedDate}) - ${exp.description}` : `Daily Entry Shift Expense (${selectedDate})`,
+                  description: exp.description ? `Rojmel Shift Expense (${selectedDate}) - ${exp.description}` : `Rojmel Shift Expense (${selectedDate})`,
                   fromDailyShift: true
                 }));
 
@@ -2665,7 +2670,7 @@ export default function MasterDailySheet() {
             window.dispatchEvent(new Event('pump_oa_sync'));
           }
         } catch (err) {
-          console.error('Error syncing Ushina Jama/Udhar from Daily Entry:', err);
+          console.error('Error syncing Ushina Jama/Udhar from Rojmel:', err);
         }
 
         // 6. SECTION F: BANK DEPOSIT
@@ -2751,9 +2756,10 @@ export default function MasterDailySheet() {
         }
 
         const currentMonthKey = selectedDate ? selectedDate.slice(0, 7) : new Date().toISOString().slice(0, 7);
+        const scopedMatrixKey = currentUser?.id ? `mypump_${currentUser.id}_lube_stock_matrix_${currentMonthKey}` : null;
         let currentMatrix = {};
         try {
-          const saved = localStorage.getItem(`lube_stock_matrix_${currentMonthKey}`);
+          const saved = (scopedMatrixKey && localStorage.getItem(scopedMatrixKey)) || localStorage.getItem(`lube_stock_matrix_${currentMonthKey}`);
           currentMatrix = saved ? JSON.parse(saved) : {};
         } catch (err) {}
 
@@ -2783,7 +2789,7 @@ export default function MasterDailySheet() {
               }
 
               if (!currentMatrix[pName]) {
-                currentMatrix[pName] = { openingTins: 0, openingLiters: 0, receiptDate: '', receiptTins: 0 };
+                currentMatrix[pName] = { openingTins: 0, openingLiters: 0, receiptDate: '', receiptTins: 0, receiptLiters: 0 };
                 matrixChanged = true;
               }
             }
@@ -2797,6 +2803,9 @@ export default function MasterDailySheet() {
         if (matrixChanged) {
           try {
             localStorage.setItem(`lube_stock_matrix_${currentMonthKey}`, JSON.stringify(currentMatrix));
+            if (scopedMatrixKey) {
+              localStorage.setItem(scopedMatrixKey, JSON.stringify(currentMatrix));
+            }
           } catch (err) {}
         }
       }
@@ -2875,7 +2884,7 @@ export default function MasterDailySheet() {
     if (setSelectedDate) setSelectedDate(todayStr);
   };
 
-  if (!dbReady) return <div className="p-8 text-center text-sm font-semibold text-slate-300">Loading Shital Petrolium Daily Shift Sheet...</div>;
+  if (!dbReady) return <div className="p-8 text-center text-sm font-semibold text-slate-300">Loading Rojmel Daily Shift Sheet...</div>;
 
   return (
     <div className="p-3.5 space-y-3.5 animate-fadeIn pb-20 bg-[#0c121d] min-h-screen text-slate-200 font-sans">
@@ -2893,10 +2902,13 @@ export default function MasterDailySheet() {
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-[#121927] p-3 rounded-xl border border-[#1e293b] shadow-lg">
         <div className="flex items-center gap-2.5">
           <Fuel className="w-5 h-5 text-orange-400" />
-          <div>
+          <div className="flex items-center gap-2">
             <h2 className="text-[14px] font-semibold text-slate-100 tracking-wide">
               {stationProfile?.fuelStationName || "Shital Petroleum, Kheralu"}
             </h2>
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-orange-500/15 text-orange-300 border border-orange-500/30">
+              Rojmel
+            </span>
           </div>
         </div>
 

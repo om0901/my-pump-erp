@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 import { db } from '../../db/database';
 import { calculateLubricantRowTotal } from '../../db/storageService';
+import { upsertUserStationData } from '../../services/dbStorageService';
 import { useExcelNavigation } from '../../hooks/useExcelNavigation';
 import {
   Droplet,
@@ -21,6 +23,7 @@ import NumericInput from '../common/NumericInput';
 
 export default function LubricantsStock() {
   useExcelNavigation();
+  const { currentUser } = useAuth();
   const {
     selectedDate,
     showToast,
@@ -51,27 +54,86 @@ export default function LubricantsStock() {
     }
   });
 
-  // Stock Matrix Opening & Receipts state (persisted to localStorage)
-  const [stockMatrix, setStockMatrix] = useState(() => {
+  const readSavedMatrixForMonth = (month, userId) => {
     try {
-      const saved = localStorage.getItem(`lube_stock_matrix_${selectedMonth}`);
+      if (userId) {
+        const userMonthSaved = localStorage.getItem(`mypump_${userId}_lube_stock_matrix_${month}`);
+        if (userMonthSaved) {
+          const parsed = JSON.parse(userMonthSaved);
+          if (parsed && typeof parsed === 'object') return parsed;
+        }
+        const userLubesSaved = localStorage.getItem(`mypump_${userId}_lubricants`);
+        if (userLubesSaved) {
+          const parsedLubes = JSON.parse(userLubesSaved);
+          if (parsedLubes?.stockMatrixByMonth?.[month]) {
+            return parsedLubes.stockMatrixByMonth[month];
+          }
+        }
+      }
+      const saved = localStorage.getItem(`lube_stock_matrix_${month}`);
       return saved ? JSON.parse(saved) : {};
     } catch (err) {
       return {};
     }
-  });
+  };
 
-  // Re-load stockMatrix & sales records on month change or event trigger
+  // Stock Matrix Opening & Receipts state (persisted to user-scoped localStorage & Supabase)
+  const [stockMatrix, setStockMatrix] = useState(() => readSavedMatrixForMonth(selectedMonth, currentUser?.id));
+  const stockMatrixRef = useRef(stockMatrix);
+  stockMatrixRef.current = stockMatrix;
+  const cloudSyncTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
+    };
+  }, []);
+
+  const persistStockMatrix = (updatedMatrix, monthToSave = selectedMonth) => {
+    try {
+      localStorage.setItem(`lube_stock_matrix_${monthToSave}`, JSON.stringify(updatedMatrix));
+      if (currentUser?.id) {
+        localStorage.setItem(`mypump_${currentUser.id}_lube_stock_matrix_${monthToSave}`, JSON.stringify(updatedMatrix));
+        let prevStore = {};
+        try {
+          const raw = localStorage.getItem(`mypump_${currentUser.id}_lubricants`);
+          if (raw) prevStore = JSON.parse(raw) || {};
+        } catch (e) {}
+
+        const lubricantsStore = {
+          ...prevStore,
+          stockMatrixByMonth: {
+            ...(prevStore.stockMatrixByMonth || {}),
+            [monthToSave]: updatedMatrix
+          },
+          updatedAt: new Date().toISOString()
+        };
+        localStorage.setItem(`mypump_${currentUser.id}_lubricants`, JSON.stringify(lubricantsStore));
+
+        if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
+        cloudSyncTimerRef.current = setTimeout(() => {
+          upsertUserStationData(currentUser.id, {
+            otherAccounts: { lubricantsStock: lubricantsStore }
+          }).catch(err => console.warn('[LubricantsStock] Cloud sync warning:', err));
+        }, 400);
+      }
+    } catch (err) {
+      console.error('Error saving stock matrix to local storage:', err);
+    }
+  };
+
+  // Re-load stockMatrix & sales records on month/user change or event trigger
   useEffect(() => {
     let isMounted = true;
     const handleRefresh = () => {
       if (!isMounted) return;
       loadLubeSalesRecords(false);
-      try {
-        const saved = localStorage.getItem(`lube_stock_matrix_${selectedMonth}`);
-        const parsed = saved ? JSON.parse(saved) : {};
-        setStockMatrix(prev => (JSON.stringify(prev) === JSON.stringify(parsed) ? prev : parsed));
-      } catch (err) {}
+      const parsed = readSavedMatrixForMonth(selectedMonth, currentUser?.id);
+      setStockMatrix(prev => {
+        if (JSON.stringify(prev) === JSON.stringify(parsed)) return prev;
+        stockMatrixRef.current = parsed;
+        return parsed;
+      });
     };
 
     handleRefresh();
@@ -86,23 +148,34 @@ export default function LubricantsStock() {
       window.removeEventListener('pump_product_catalog_updated', handleRefresh);
       window.removeEventListener('storage', handleRefresh);
     };
-  }, [selectedMonth]);
+  }, [selectedMonth, currentUser?.id]);
 
-  // Helper to update stock matrix (opening stock / receipts)
-  const updateStockMatrix = (productName, field, value) => {
+  // Helper to update stock matrix atomically (opening stock / receipts - supports multi-field patch)
+  const updateStockMatrix = (productName, fieldOrPatch, value) => {
+    const patch = typeof fieldOrPatch === 'string'
+      ? { [fieldOrPatch]: value }
+      : (fieldOrPatch || {});
+
+    const currentMatrix = stockMatrixRef.current || {};
+    const currentRow = currentMatrix[productName] || {
+      openingTins: 0,
+      openingLiters: 0,
+      receiptDate: '',
+      receiptTins: 0,
+      receiptLiters: 0
+    };
+
     const updated = {
-      ...stockMatrix,
+      ...currentMatrix,
       [productName]: {
-        ...(stockMatrix[productName] || { openingTins: 0, openingLiters: 0, receiptDate: '', receiptTins: 0 }),
-        [field]: value
+        ...currentRow,
+        ...patch
       }
     };
+
+    stockMatrixRef.current = updated;
     setStockMatrix(updated);
-    try {
-      localStorage.setItem(`lube_stock_matrix_${selectedMonth}`, JSON.stringify(updated));
-    } catch (err) {
-      console.error('Error saving stock matrix to local storage:', err);
-    }
+    persistStockMatrix(updated, selectedMonth);
   };
 
   // Modal State for Add Product Row vs Sales Entry
@@ -166,11 +239,13 @@ export default function LubricantsStock() {
     if (Array.isArray(lubricantProducts) && lubricantProducts.length > 0) {
       lubricantProducts.forEach(item => {
         if (item && item.name) {
+          const vol = parseFloat(item.volume || item.packVolume || item.defaultVolume) || 1.0;
           list.push({
             id: item.id || item.name,
             name: item.name,
             unit: item.unit || item.defaultUnit || 'Liter',
-            volume: item.volume || item.packVolume || item.defaultVolume || 1.0,
+            volume: vol,
+            packVolume: vol,
             price: item.price || item.defaultPrice || 0
           });
         }
@@ -185,11 +260,13 @@ export default function LubricantsStock() {
           if (Array.isArray(group.items)) {
             group.items.forEach(item => {
               if (item && item.name && !list.some(p => p.name.toLowerCase() === item.name.toLowerCase())) {
+                const vol = item.defaultVolume || (item.name.toLowerCase().includes('40ml') ? 0.04 : item.name.toLowerCase().includes('500ml') ? 0.50 : 1.0);
                 list.push({
                   id: item.id || item.name,
                   name: item.name,
                   unit: item.defaultUnit || 'Liter',
-                  volume: item.defaultVolume || (item.name.toLowerCase().includes('40ml') ? 0.04 : item.name.toLowerCase().includes('500ml') ? 0.50 : 1.0),
+                  volume: vol,
+                  packVolume: vol,
                   price: item.defaultPrice || 0
                 });
               }
@@ -201,12 +278,12 @@ export default function LubricantsStock() {
 
     if (list.length === 0) {
       list = [
-        { id: '1', name: '2T Engine Oil (Pouches/Bottles)', unit: 'Liter', volume: 0.04, price: 15 },
-        { id: '2', name: '4T 20W-40 Bike Oil', unit: 'Liter', volume: 1.0, price: 380 },
-        { id: '3', name: '15W-40 Heavy Diesel Engine Oil', unit: 'Liter', volume: 1.0, price: 420 },
-        { id: '4', name: 'Gear Oil EP 90/140', unit: 'Liter', volume: 1.0, price: 350 },
-        { id: '5', name: 'Grease AP3 / MP', unit: 'Kg', volume: 1.0, price: 280 },
-        { id: '6', name: 'DEF / AdBlue (EcoClean)', unit: 'Liter', volume: 1.0, price: 65 }
+        { id: '1', name: '2T Engine Oil (Pouches/Bottles)', unit: 'Liter', volume: 0.04, packVolume: 0.04, price: 15 },
+        { id: '2', name: '4T 20W-40 Bike Oil', unit: 'Liter', volume: 1.0, packVolume: 1.0, price: 380 },
+        { id: '3', name: '15W-40 Heavy Diesel Engine Oil', unit: 'Liter', volume: 1.0, packVolume: 1.0, price: 420 },
+        { id: '4', name: 'Gear Oil EP 90/140', unit: 'Liter', volume: 1.0, packVolume: 1.0, price: 350 },
+        { id: '5', name: 'Grease AP3 / MP', unit: 'Kg', volume: 1.0, packVolume: 1.0, price: 280 },
+        { id: '6', name: 'DEF / AdBlue (EcoClean)', unit: 'Liter', volume: 1.0, packVolume: 1.0, price: 65 }
       ];
     }
     return list.filter(p => !removedProducts.includes(p.id) && !removedProducts.includes(p.name));
@@ -236,10 +313,9 @@ export default function LubricantsStock() {
     return catalogProducts.filter(p => p.name.toLowerCase().includes(q));
   }, [catalogProducts, searchTerm]);
 
-  // Index daily sales from IndexedDB & LIVE sync from MOD DE Section B:
-  // Requirement 2:
-  // Connect "VOLUME" from MOD DE Section B to "TINS" in MOD LUB.
-  // Connect "SOLD QTY" from MOD DE Section B to "LITRE" in MOD LUB.
+  // Index daily sales from IndexedDB & LIVE sync from Rojmel Section B:
+  // TINS = Total number of tins/packs sold (Sold Qty)
+  // LITER = Total litres sold (Sold Qty * Volume per Tin)
   const dailySalesMap = useMemo(() => {
     const map = {};
 
@@ -251,52 +327,69 @@ export default function LubricantsStock() {
       if (isNaN(day)) return;
 
       const pName = rec.productName;
+      if (!pName) return;
       if (!map[pName]) map[pName] = {};
       if (!map[pName][day]) {
         map[pName][day] = { tins: 0, liters: 0, soldQty: 0, totalVolume: 0, totalAmount: 0 };
       }
 
-      const qty = parseFloat(rec.soldQty) || 0;
-      const vol = parseFloat(rec.litreVolume) || 0;
-      const amt = parseFloat(rec.totalSaleAmount) || calculateLubricantRowTotal(rec);
+      const matchedProd = catalogProducts.find(p => p.name.toLowerCase() === pName.toLowerCase());
+      const rawQty = rec.soldQty !== undefined && rec.soldQty !== null && rec.soldQty !== '' ? rec.soldQty : rec.soldCount;
+      const rawVol = rec.litreVolume !== undefined && rec.litreVolume !== null && rec.litreVolume !== '' ? rec.litreVolume : rec.volume;
+      const qty = parseFloat(rawQty) || 0;
+      const packVol = parseFloat(rawVol) || matchedProd?.packVolume || matchedProd?.volume || 1;
+      const totalLitres = Number((qty * packVol).toFixed(2));
+      const amt = calculateLubricantRowTotal(rec);
 
-      map[pName][day].tins += vol;
-      map[pName][day].liters += qty;
-      map[pName][day].soldQty += vol;
-      map[pName][day].totalVolume += qty;
+      map[pName][day].tins += qty;
+      map[pName][day].liters += totalLitres;
+      map[pName][day].soldQty += qty;
+      map[pName][day].totalVolume += totalLitres;
       map[pName][day].totalAmount += amt;
     });
 
-    // 2. LIVE OVERLAY from MOD DE Section B (lubricants state in AppContext)
+    // 2. LIVE OVERLAY from Rojmel Section B (lubricants state in AppContext)
     if (selectedDate && selectedDate.startsWith(selectedMonth) && Array.isArray(lubricants)) {
       const parts = selectedDate.split('-');
       const activeDay = parseInt(parts[2], 10);
       if (!isNaN(activeDay)) {
+        const liveClearedProducts = new Set();
         lubricants.forEach(item => {
           if (!item || !item.productName) return;
           const pName = item.productName;
           if (!map[pName]) map[pName] = {};
 
-          const vol = parseFloat(item.litreVolume !== undefined && item.litreVolume !== null && item.litreVolume !== '' ? item.litreVolume : item.volume) || 0;
-          const sold = parseFloat(item.soldQty !== undefined && item.soldQty !== null && item.soldQty !== '' ? item.soldQty : item.soldCount) || 0;
-          const amt = parseFloat(item.totalAmount) || (vol * (parseFloat(item.unitPrice) || 0));
+          if (!liveClearedProducts.has(pName)) {
+            map[pName][activeDay] = {
+              tins: 0,
+              liters: 0,
+              soldQty: 0,
+              totalVolume: 0,
+              totalAmount: 0,
+              isLiveSynced: true
+            };
+            liveClearedProducts.add(pName);
+          }
 
-          // Connect "VOLUME" from MOD DE Section B to "TINS" in MOD LUB
-          // Connect "SOLD QTY" from MOD DE Section B to "LITRE" in MOD LUB
-          map[pName][activeDay] = {
-            tins: vol,
-            liters: sold,
-            soldQty: vol,
-            totalVolume: sold,
-            totalAmount: amt,
-            isLiveSynced: true
-          };
+          const matchedProd = catalogProducts.find(p => p.name.toLowerCase() === pName.toLowerCase());
+          const rawVol = item.litreVolume !== undefined && item.litreVolume !== null && item.litreVolume !== '' ? item.litreVolume : item.volume;
+          const rawSold = item.soldQty !== undefined && item.soldQty !== null && item.soldQty !== '' ? item.soldQty : item.soldCount;
+          const packVol = parseFloat(rawVol) || matchedProd?.packVolume || matchedProd?.volume || 0;
+          const sold = parseFloat(rawSold) || 0;
+          const totalLitres = Number((sold * packVol).toFixed(2));
+          const amt = calculateLubricantRowTotal(item);
+
+          map[pName][activeDay].tins += sold;
+          map[pName][activeDay].liters = Number((map[pName][activeDay].liters + totalLitres).toFixed(2));
+          map[pName][activeDay].soldQty += sold;
+          map[pName][activeDay].totalVolume = Number((map[pName][activeDay].totalVolume + totalLitres).toFixed(2));
+          map[pName][activeDay].totalAmount = Number((map[pName][activeDay].totalAmount + amt).toFixed(2));
         });
       }
     }
 
     return map;
-  }, [lubeSalesRecords, selectedMonth, selectedDate, lubricants]);
+  }, [lubeSalesRecords, selectedMonth, selectedDate, lubricants, catalogProducts]);
 
   // Compute Grand Metrics Across All Products for the Month
   const { totalMonthDispensedVolume, totalMonthSoldQty, totalMonthRevenue } = useMemo(() => {
@@ -338,13 +431,20 @@ export default function LubricantsStock() {
     let purchaseTinsTotal = 0;
 
     filteredProducts.forEach(prod => {
-      const openTins = stockMatrix[prod.name]?.openingTins ?? 0;
-      const openLiters = openTins * (prod.volume || 1);
+      const rowStock = stockMatrix[prod.name] || {};
+      const packVol = parseFloat(prod.packVolume ?? prod.volume) || 1;
+
+      const openTins = parseFloat(rowStock.openingTins) || 0;
+      const openLiters = (rowStock.openingLiters !== undefined && rowStock.openingLiters !== null && rowStock.openingLiters !== '')
+        ? (parseFloat(rowStock.openingLiters) || 0)
+        : Number((openTins * packVol).toFixed(2));
       openingTinsTotal += openTins;
       openingLitersTotal += openLiters;
 
-      const recTins = stockMatrix[prod.name]?.receiptTins ?? 0;
-      const recLiters = recTins * (prod.volume || 1);
+      const recTins = parseFloat(rowStock.receiptTins) || 0;
+      const recLiters = (rowStock.receiptLiters !== undefined && rowStock.receiptLiters !== null && rowStock.receiptLiters !== '')
+        ? (parseFloat(rowStock.receiptLiters) || 0)
+        : Number((recTins * packVol).toFixed(2));
       receiptTinsTotal += recTins;
       receiptLitersTotal += recLiters;
       purchaseTinsTotal += recTins;
@@ -355,7 +455,7 @@ export default function LubricantsStock() {
       daysArray.forEach(d => {
         const daySales = dailySalesMap[prod.name]?.[d];
         const tins = daySales?.tins !== undefined ? daySales.tins : (daySales?.soldQty || 0);
-        const liters = daySales?.liters !== undefined ? daySales.liters : (daySales?.totalVolume || (tins * (prod.volume || 1)));
+        const liters = daySales?.liters !== undefined ? daySales.liters : (daySales?.totalVolume || (tins * packVol));
         prodRowTins += tins;
         prodRowLiters += liters;
         if (dayTotals[d]) {
@@ -438,8 +538,10 @@ export default function LubricantsStock() {
     });
 
     // 2. Set opening stock in matrix for current month
-    updateStockMatrix(prodName, 'openingTins', openTins);
-    updateStockMatrix(prodName, 'openingLiters', openLiters);
+    updateStockMatrix(prodName, {
+      openingTins: openTins,
+      openingLiters: openLiters
+    });
 
     // Un-remove if previously deleted
     if (removedProducts.includes(prodName)) {
@@ -497,15 +599,12 @@ export default function LubricantsStock() {
       }
 
       // 3. Clean up month stockMatrix for target product
-      const updatedMatrix = { ...stockMatrix };
+      const updatedMatrix = { ...(stockMatrixRef.current || stockMatrix) };
       if (updatedMatrix[targetName]) {
         delete updatedMatrix[targetName];
+        stockMatrixRef.current = updatedMatrix;
         setStockMatrix(updatedMatrix);
-        try {
-          localStorage.setItem(`lube_stock_matrix_${selectedMonth}`, JSON.stringify(updatedMatrix));
-        } catch (err) {
-          console.error('Error saving updated stock matrix:', err);
-        }
+        persistStockMatrix(updatedMatrix, selectedMonth);
       }
 
       // 4. Remove from shared Lubricants master in AppContext
@@ -535,29 +634,40 @@ export default function LubricantsStock() {
     ];
 
     const rows = catalogProducts.map(prod => {
-      const openingTins = stockMatrix[prod.name]?.openingTins ?? 0;
-      const openingLiter = (openingTins * (prod.volume || 1)).toFixed(2);
-      const receiptDate = stockMatrix[prod.name]?.receiptDate || '';
-      const receiptTins = stockMatrix[prod.name]?.receiptTins ?? 0;
-      const receiptLiter = (receiptTins * (prod.volume || 1)).toFixed(2);
+      const rowStock = stockMatrix[prod.name] || {};
+      const packVol = parseFloat(prod.packVolume ?? prod.volume) || 1;
+      const openingTins = parseFloat(rowStock.openingTins) || 0;
+      const openingLiterNum = (rowStock.openingLiters !== undefined && rowStock.openingLiters !== null && rowStock.openingLiters !== '')
+        ? (parseFloat(rowStock.openingLiters) || 0)
+        : (openingTins * packVol);
+      const openingLiter = openingLiterNum.toFixed(2);
+      const receiptDate = rowStock.receiptDate || '';
+      const receiptTins = parseFloat(rowStock.receiptTins) || 0;
+      const receiptLiterNum = (rowStock.receiptLiters !== undefined && rowStock.receiptLiters !== null && rowStock.receiptLiters !== '')
+        ? (parseFloat(rowStock.receiptLiters) || 0)
+        : (receiptTins * packVol);
+      const receiptLiter = receiptLiterNum.toFixed(2);
 
       let rowTins = 0;
       let rowLiter = 0;
 
       const dayTinsCols = daysArray.map(d => {
-        const tins = dailySalesMap[prod.name]?.[d]?.soldQty || 0;
+        const cell = dailySalesMap[prod.name]?.[d];
+        const tins = cell?.tins !== undefined ? cell.tins : (cell?.soldQty || 0);
         rowTins += tins;
         return tins;
       });
 
       const dayLiterCols = daysArray.map(d => {
-        const liters = dailySalesMap[prod.name]?.[d]?.totalVolume || ((dailySalesMap[prod.name]?.[d]?.soldQty || 0) * (prod.volume || 1));
+        const cell = dailySalesMap[prod.name]?.[d];
+        const tins = cell?.tins !== undefined ? cell.tins : (cell?.soldQty || 0);
+        const liters = cell?.liters !== undefined ? cell.liters : (cell?.totalVolume || (tins * packVol));
         rowLiter += liters;
         return liters.toFixed(2);
       });
 
       const closingTins = openingTins + receiptTins - rowTins;
-      const closingLiter = (parseFloat(openingLiter) + parseFloat(receiptLiter) - rowLiter).toFixed(2);
+      const closingLiter = (openingLiterNum + receiptLiterNum - rowLiter).toFixed(2);
 
       return [
         `"${prod.name.replace(/"/g, '""')}"`,
@@ -780,12 +890,21 @@ export default function LubricantsStock() {
                 </tr>
               ) : (
                 filteredProducts.map((prod) => {
-                  const openingTins = stockMatrix[prod.name]?.openingTins ?? 0;
-                  const openingLiter = Number((openingTins * (prod.volume || 1)).toFixed(2));
+                  const rowStock = stockMatrix[prod.name] || {};
+                  const packVol = parseFloat(prod.packVolume ?? prod.volume) || 1;
 
-                  const receiptDate = stockMatrix[prod.name]?.receiptDate || '';
-                  const receiptTins = stockMatrix[prod.name]?.receiptTins ?? 0;
-                  const receiptLiter = Number((receiptTins * (prod.volume || 1)).toFixed(2));
+                  const rawOpeningTins = rowStock.openingTins;
+                  const openingTinsNum = parseFloat(rawOpeningTins) || 0;
+                  const openingLiterNum = (rowStock.openingLiters !== undefined && rowStock.openingLiters !== null && rowStock.openingLiters !== '')
+                    ? (parseFloat(rowStock.openingLiters) || 0)
+                    : Number((openingTinsNum * packVol).toFixed(2));
+
+                  const receiptDate = rowStock.receiptDate || '';
+                  const rawReceiptTins = rowStock.receiptTins;
+                  const receiptTinsNum = parseFloat(rawReceiptTins) || 0;
+                  const receiptLiterNum = (rowStock.receiptLiters !== undefined && rowStock.receiptLiters !== null && rowStock.receiptLiters !== '')
+                    ? (parseFloat(rowStock.receiptLiters) || 0)
+                    : Number((receiptTinsNum * packVol).toFixed(2));
 
                   let rowTotalTins = 0;
                   let rowTotalLiter = 0;
@@ -800,7 +919,7 @@ export default function LubricantsStock() {
                               {prod.name}
                             </span>
                             <span className="text-[10px] text-blue-700 font-mono font-bold bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 shrink-0">
-                              {prod.volume}L
+                              {packVol}L
                             </span>
                           </div>
 
@@ -820,18 +939,56 @@ export default function LubricantsStock() {
                       <td className="grid-cell p-1 text-center border border-slate-300 bg-amber-50/30">
                         <input
                           type="number"
-                          value={openingTins || ''}
+                          step="any"
+                          min="0"
+                          value={rawOpeningTins === 0 || rawOpeningTins === undefined || rawOpeningTins === null ? '' : rawOpeningTins}
                           onChange={(e) => {
-                            const tins = parseFloat(e.target.value) || 0;
-                            updateStockMatrix(prod.name, 'openingTins', tins);
-                            updateStockMatrix(prod.name, 'openingLiters', Number((tins * (prod.volume || 1)).toFixed(2)));
+                            const raw = e.target.value;
+                            const tins = parseFloat(raw) || 0;
+                            updateStockMatrix(prod.name, {
+                              openingTins: raw === '' ? '' : raw,
+                              openingLiters: Number((tins * packVol).toFixed(2))
+                            });
                           }}
-                          className="w-14 text-center bg-white border border-slate-300 rounded px-1 py-0.5 font-mono text-xs font-bold text-amber-900 outline-none focus:border-amber-500"
+                          onBlur={(e) => {
+                            const tins = parseFloat(e.target.value) || 0;
+                            updateStockMatrix(prod.name, {
+                              openingTins: tins
+                            });
+                          }}
+                          className="w-16 text-center bg-white border border-amber-300 rounded px-1 py-0.5 font-mono text-xs font-bold text-amber-900 outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-400"
                           placeholder="0"
                         />
                       </td>
                       <td className="grid-cell p-1 text-right border border-slate-300 font-bold text-amber-800 bg-amber-50/30 tabular-nums">
-                        {openingLiter} L
+                        <div className="flex items-center justify-end gap-0.5">
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={
+                              rowStock.openingLiters === 0 || rowStock.openingLiters === '' || rowStock.openingLiters === undefined || rowStock.openingLiters === null
+                                ? (openingTinsNum > 0 ? openingLiterNum : '')
+                                : rowStock.openingLiters
+                            }
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              updateStockMatrix(prod.name, {
+                                openingLiters: raw === '' ? '' : raw
+                              });
+                            }}
+                            onBlur={(e) => {
+                              const raw = e.target.value;
+                              const lit = raw === '' ? Number((openingTinsNum * packVol).toFixed(2)) : (parseFloat(raw) || 0);
+                              updateStockMatrix(prod.name, {
+                                openingLiters: Number(lit.toFixed(2))
+                              });
+                            }}
+                            className="w-16 text-right bg-white border border-amber-200 rounded px-1 py-0.5 font-mono text-xs font-bold text-amber-800 outline-none focus:border-amber-500 tabular-nums"
+                            placeholder="0.00"
+                          />
+                          <span className="text-[10px] text-amber-700 font-bold">L</span>
+                        </div>
                       </td>
 
                       {/* Receipt Stock (Editable Inputs) */}
@@ -847,25 +1004,67 @@ export default function LubricantsStock() {
                       <td className="grid-cell p-1 text-center border border-slate-300 bg-blue-50/30">
                         <input
                           type="number"
-                          value={receiptTins || ''}
-                          onChange={(e) => updateStockMatrix(prod.name, 'receiptTins', parseFloat(e.target.value) || 0)}
-                          className="w-14 text-center bg-white border border-slate-300 rounded px-1 py-0.5 font-mono text-xs font-bold text-blue-900 outline-none focus:border-blue-500"
+                          step="any"
+                          min="0"
+                          value={rawReceiptTins === 0 || rawReceiptTins === undefined || rawReceiptTins === null ? '' : rawReceiptTins}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            const tins = parseFloat(raw) || 0;
+                            updateStockMatrix(prod.name, {
+                              receiptTins: raw === '' ? '' : raw,
+                              receiptLiters: Number((tins * packVol).toFixed(2))
+                            });
+                          }}
+                          onBlur={(e) => {
+                            const tins = parseFloat(e.target.value) || 0;
+                            updateStockMatrix(prod.name, {
+                              receiptTins: tins
+                            });
+                          }}
+                          className="w-16 text-center bg-white border border-blue-300 rounded px-1 py-0.5 font-mono text-xs font-bold text-blue-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-400"
                           placeholder="0"
                         />
                       </td>
                       <td className="grid-cell p-1 text-right border border-slate-300 font-bold text-blue-800 bg-blue-50/30 tabular-nums">
-                        {receiptLiter} L
+                        <div className="flex items-center justify-end gap-0.5">
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={
+                              rowStock.receiptLiters === 0 || rowStock.receiptLiters === '' || rowStock.receiptLiters === undefined || rowStock.receiptLiters === null
+                                ? (receiptTinsNum > 0 ? receiptLiterNum : '')
+                                : rowStock.receiptLiters
+                            }
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              updateStockMatrix(prod.name, {
+                                receiptLiters: raw === '' ? '' : raw
+                              });
+                            }}
+                            onBlur={(e) => {
+                              const raw = e.target.value;
+                              const lit = raw === '' ? Number((receiptTinsNum * packVol).toFixed(2)) : (parseFloat(raw) || 0);
+                              updateStockMatrix(prod.name, {
+                                receiptLiters: Number(lit.toFixed(2))
+                              });
+                            }}
+                            className="w-16 text-right bg-white border border-blue-200 rounded px-1 py-0.5 font-mono text-xs font-bold text-blue-800 outline-none focus:border-blue-500 tabular-nums"
+                            placeholder="0.00"
+                          />
+                          <span className="text-[10px] text-blue-700 font-bold">L</span>
+                        </div>
                       </td>
 
                       {/* Day-wise Matrix (Days 1 to N) */}
                       {daysArray.map(day => {
                         const daySales = dailySalesMap[prod.name]?.[day];
                         const tins = daySales?.tins !== undefined ? daySales.tins : (daySales?.soldQty || 0);
-                        const liters = daySales?.liters !== undefined ? daySales.liters : (daySales?.totalVolume || (tins * (prod.volume || 1)));
+                        const liters = daySales?.liters !== undefined ? daySales.liters : (daySales?.totalVolume || (tins * packVol));
                         rowTotalTins += tins;
                         rowTotalLiter += liters;
 
-                        const hasSales = tins > 0;
+                        const hasSales = tins > 0 || liters > 0;
 
                         return (
                           <React.Fragment key={day}>
@@ -881,8 +1080,8 @@ export default function LubricantsStock() {
 
                       {/* Closing Stock */}
                       {(() => {
-                        const closingTins = openingTins + receiptTins - rowTotalTins;
-                        const closingLiter = Number((openingLiter + receiptLiter - rowTotalLiter).toFixed(2));
+                        const closingTins = Number((openingTinsNum + receiptTinsNum - rowTotalTins).toFixed(2));
+                        const closingLiter = Number((openingLiterNum + receiptLiterNum - rowTotalLiter).toFixed(2));
                         const isNegative = closingTins < 0;
 
                         return (
@@ -899,7 +1098,7 @@ export default function LubricantsStock() {
 
                       {/* Parchej / Total Purchases */}
                       <td className="grid-cell p-1 text-center border border-slate-300 font-black text-slate-900 bg-amber-50/60 tabular-nums">
-                        {receiptTins} Pcs
+                        {receiptTinsNum} Pcs
                       </td>
                     </tr>
                   );

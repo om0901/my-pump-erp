@@ -544,6 +544,18 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       if (row.nozzle_config) setScopedLocalData(userId, 'pump_nozzle_master_config', row.nozzle_config);
       if (row.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', row.dip_levels);
       if (row.other_accounts?.ushinaDirectory) setScopedLocalData(userId, 'pump_ushina_directory', row.other_accounts.ushinaDirectory);
+      if (row.other_accounts?.lubricantsStock) {
+        setScopedLocalData(userId, 'lubricants', row.other_accounts.lubricantsStock);
+        const byMonth = row.other_accounts.lubricantsStock.stockMatrixByMonth || {};
+        Object.entries(byMonth).forEach(([monthKey, matrix]) => {
+          if (monthKey && matrix && typeof matrix === 'object') {
+            setScopedLocalData(userId, `lube_stock_matrix_${monthKey}`, matrix);
+            try {
+              localStorage.setItem(`lube_stock_matrix_${monthKey}`, JSON.stringify(matrix));
+            } catch (e) {}
+          }
+        });
+      }
       if (row.bank_hisab) setScopedLocalData(userId, 'pump_bank_accounts_master', row.bank_hisab);
 
       return { data: row, isNew: false, error: null };
@@ -622,18 +634,33 @@ export async function upsertUserStationData(userId, snapshot = {}) {
   if (!userId) return { success: false, error: 'User ID is required' };
 
   try {
+    const existingCached = getScopedLocalData(userId, 'data', {}) || {};
+    const existingLubeStock = getScopedLocalData(userId, 'lubricants', null);
+    const incomingOther = snapshot.otherAccounts || snapshot.other_accounts || {};
+    const mergedOtherAccounts = {
+      ...(typeof existingCached.other_accounts === 'object' && existingCached.other_accounts !== null ? existingCached.other_accounts : {}),
+      ...(typeof incomingOther === 'object' && incomingOther !== null ? incomingOther : {})
+    };
+    if (!incomingOther?.lubricantsStock && existingLubeStock) {
+      mergedOtherAccounts.lubricantsStock = existingLubeStock;
+    }
+
     const payload = {
       user_id: userId,
-      station_profile: snapshot.stationProfile || snapshot.station_profile || {},
-      nozzle_config: snapshot.nozzles || snapshot.nozzle_config || [],
-      fuel_rates: snapshot.rates || snapshot.fuel_rates || {},
-      dip_levels: snapshot.dips || snapshot.dip_levels || {},
-      daily_shifts: snapshot.dailyShifts || snapshot.daily_shifts || [],
-      other_accounts: snapshot.otherAccounts || snapshot.other_accounts || {},
-      bank_hisab: snapshot.bankEntries || snapshot.bank_hisab || [],
-      staff_attendance: snapshot.staffAttendance || snapshot.staff_attendance || {},
+      station_profile: snapshot.stationProfile || snapshot.station_profile || existingCached.station_profile || {},
+      nozzle_config: snapshot.nozzles || snapshot.nozzle_config || existingCached.nozzle_config || [],
+      fuel_rates: snapshot.rates || snapshot.fuel_rates || existingCached.fuel_rates || {},
+      dip_levels: snapshot.dips || snapshot.dip_levels || existingCached.dip_levels || {},
+      daily_shifts: snapshot.dailyShifts || snapshot.daily_shifts || existingCached.daily_shifts || [],
+      other_accounts: mergedOtherAccounts,
+      bank_hisab: snapshot.bankEntries || snapshot.bank_hisab || existingCached.bank_hisab || [],
+      staff_attendance: snapshot.staffAttendance || snapshot.staff_attendance || existingCached.staff_attendance || {},
       updated_at: new Date().toISOString()
     };
+
+    if (mergedOtherAccounts.lubricantsStock) {
+      setScopedLocalData(userId, 'lubricants', mergedOtherAccounts.lubricantsStock);
+    }
 
     // 1. Immediately update namespaced local cache so UI is instantaneous
     setScopedLocalData(userId, 'data', payload);

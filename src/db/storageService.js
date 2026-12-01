@@ -258,16 +258,14 @@ export async function getDailyFinancialSummary(dateStr) {
   };
 }
 
-// Helper to calculate total sale amount for a lubricant row
+// Helper to calculate total sale amount for a lubricant row: Sold Qty * Unit Price (per tin/pack)
 export function calculateLubricantRowTotal(row) {
   if (!row) return 0;
-  const vol = parseFloat(row.litreVolume !== undefined && row.litreVolume !== null && row.litreVolume !== '' ? row.litreVolume : row.volume) || 0;
-  const qty = parseFloat(row.soldQty !== undefined && row.soldQty !== null && row.soldQty !== '' ? row.soldQty : row.soldCount) || 0;
-  const price = parseFloat(row.unitPrice !== undefined && row.unitPrice !== null && row.unitPrice !== '' ? row.unitPrice : row.rate) || 0;
+  const rawQty = row.soldQty !== undefined && row.soldQty !== null && row.soldQty !== '' ? row.soldQty : row.soldCount;
+  const rawPrice = row.unitPrice !== undefined && row.unitPrice !== null && row.unitPrice !== '' ? row.unitPrice : row.rate;
+  const qty = parseFloat(rawQty) || 0;
+  const price = parseFloat(rawPrice) || 0;
 
-  if (vol > 0) {
-    return Number((vol * qty * price).toFixed(2));
-  }
   return Number((qty * price).toFixed(2));
 }
 
