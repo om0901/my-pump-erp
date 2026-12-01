@@ -756,16 +756,16 @@ export default function LubricantsStock() {
   return (
     <div className="p-4 space-y-3.5 font-sans bg-[#0c121d] min-h-screen text-slate-200">
       {/* MINIMAL TOP CONTROL STRIP */}
-      <div className="card-header-dark bg-[#1E1E24] border border-[#2E2E36] rounded-xl p-3 shadow-lg flex flex-wrap items-center justify-between gap-3 text-white">
+      <div className="card-header-dark bg-[#0E3A2C] border border-[#1B5C47] rounded-2xl p-3.5 shadow-lg flex flex-wrap items-center justify-between gap-3 text-white">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-[#27272F] text-[#F59E0B] border border-[#3A3A44]">
+          <div className="p-2 rounded-lg bg-[#144D3B] text-emerald-400 border border-[#236B53]">
             <Droplet className="w-4 h-4" />
           </div>
           <div>
             <h1 className="text-xs font-bold text-white uppercase tracking-wide flex items-center gap-2">
               <span>Monthly Lubricants Stock & Sales Register Matrix</span>
             </h1>
-            <p className="text-[11px] text-[#A1A1AA] font-medium">
+            <p className="text-[11px] text-[#A7C4B8] font-medium">
               Monthly ledger tracking opening stock, daily sales (Days 1–{daysInMonth}), and closing inventory.
             </p>
           </div>
@@ -787,19 +787,19 @@ export default function LubricantsStock() {
 
           <button type="button"
             onClick={handleExportCSV}
-            className="bg-[#27272F] hover:bg-[#32323C] border border-[#3A3A44] text-white font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
+            className="bg-[#144D3B] hover:bg-[#1B5C47] border border-[#236B53] text-white font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
             title="Export Monthly Register Matrix to CSV"
           >
-            <Download className="w-3.5 h-3.5 text-[#F59E0B]" />
+            <Download className="w-3.5 h-3.5 text-emerald-400" />
             <span>Export CSV</span>
           </button>
 
           <button type="button"
             onClick={handlePrintPDF}
-            className="bg-[#27272F] hover:bg-[#32323C] border border-[#3A3A44] text-white font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
+            className="bg-[#144D3B] hover:bg-[#1B5C47] border border-[#236B53] text-white font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
             title="Print Monthly Spreadsheet Register"
           >
-            <Printer className="w-3.5 h-3.5 text-[#F59E0B]" />
+            <Printer className="w-3.5 h-3.5 text-emerald-400" />
             <span>Print Sheet</span>
           </button>
         </div>
@@ -835,14 +835,14 @@ export default function LubricantsStock() {
 
       {/* EXCEL-STYLE MONTHLY LUBRICANT REGISTER SPREADSHEET MATRIX */}
       <div className="bg-white rounded-2xl border border-slate-300 shadow-sm overflow-hidden" data-grid-container>
-        <div className="card-header-dark p-3 bg-[#1E1E24] border-b border-[#2E2E36] flex items-center justify-between">
+        <div className="card-header-dark p-3 bg-[#0E3A2C] border-b border-[#1B5C47] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-[#F59E0B]" />
+            <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
             <h2 className="text-xs font-black uppercase text-white tracking-wider">
               MONTHLY LUBRICANTS SPREADSHEET MATRIX ({selectedMonth})
             </h2>
           </div>
-          <span className="text-[10px] font-mono font-bold text-[#F59E0B] bg-[#27272F] border border-[#3A3A44] px-2.5 py-0.5 rounded-full">
+          <span className="text-[10px] font-mono font-bold text-emerald-400 bg-[#144D3B] border border-[#236B53] px-2.5 py-0.5 rounded-full">
             {daysInMonth} Days Matrix
           </span>
         </div>

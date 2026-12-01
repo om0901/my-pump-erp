@@ -805,16 +805,16 @@ export default function BankHisab() {
   return (
     <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text font-sans text-slate-200">
       {/* Sleek Top Header Bar */}
-      <div className="card-header-dark bg-[#1E1E24] p-3 rounded-xl border border-[#2E2E36] shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-white">
+      <div className="card-header-dark bg-[#0E3A2C] p-3.5 rounded-2xl border border-[#1B5C47] shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-white">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-[#27272F] text-[#F59E0B] border border-[#3A3A44]">
+          <div className="p-2 rounded-lg bg-[#144D3B] text-emerald-400 border border-[#236B53]">
             <Building2 className="w-4 h-4" />
           </div>
           <div>
             <h1 className="font-bold text-xs text-white flex items-center gap-2 tracking-wide">
               <span>Bank Hisab & Digital Payment Registers</span>
             </h1>
-            <p className="text-[11px] text-[#A1A1AA] font-medium">
+            <p className="text-[11px] text-[#A7C4B8] font-medium">
               Manage bank deposits, UPI QR payments, ATM POS card swipes, & Fleet Smart Money settlements
             </p>
           </div>
@@ -858,7 +858,7 @@ export default function BankHisab() {
                 </span>
                 <button type="button"
                   onClick={() => setShowAddBankModal(true)}
-                  className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white font-semibold text-[11px] px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer shadow-xs"
+                  className="bg-[#059669] hover:bg-[#047857] text-white font-semibold text-[11px] px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer shadow-xs"
                 >
                   <Plus className="w-3 h-3" />
                   <span>+ Add Bank / Party</span>

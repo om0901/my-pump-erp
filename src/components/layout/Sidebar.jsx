@@ -43,16 +43,16 @@ export default function Sidebar({ width = 260 }) {
   return (
     <aside
       style={{ width: `${width}px` }}
-      className="relative bg-[#1E1E24] text-white border-r border-[#2E2E36] flex flex-col h-screen sticky top-0 z-20 transition-all duration-75 overflow-hidden shadow-xl p-3 space-y-1.5"
+      className="relative bg-[#0E3A2C] text-white border-r border-[#1B5C47] flex flex-col h-screen sticky top-0 z-20 transition-all duration-150 overflow-hidden shadow-xl p-3 space-y-1.5"
     >
       {/* Brand Header */}
-      <div className={`pb-3 border-b border-[#2E2E36] flex items-center ${isCompact ? 'justify-center' : 'gap-2.5 px-1'}`}>
+      <div className={`pb-3 border-b border-[#1B5C47] flex items-center ${isCompact ? 'justify-center' : 'gap-2.5 px-1'}`}>
         <div
-          style={{ background: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)' }}
-          className="relative w-8 h-8 rounded-lg flex items-center justify-center text-white shadow-md shadow-orange-500/20 shrink-0"
+          style={{ background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)' }}
+          className="relative w-8 h-8 rounded-lg flex items-center justify-center text-white shadow-md shadow-emerald-500/25 shrink-0"
         >
           <Fuel className="w-4 h-4 text-white" />
-          <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 border border-[#1E1E24] animate-pulse" />
+          <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-300 border border-[#0E3A2C] animate-pulse" />
         </div>
 
         {!isCompact && (
@@ -60,7 +60,7 @@ export default function Sidebar({ width = 260 }) {
             <h1 className="text-[14px] font-bold text-white tracking-tight">
               MY PUMP
             </h1>
-            <p className="text-[10px] text-[#A1A1AA] font-medium tracking-wider uppercase">
+            <p className="text-[10px] text-[#A7C4B8] font-medium tracking-wider uppercase">
               Fuel Station ERP
             </p>
           </div>
@@ -80,34 +80,33 @@ export default function Sidebar({ width = 260 }) {
               title={isCompact ? item.label : undefined}
               className={`w-full flex items-center ${
                 isCompact ? 'justify-center px-0 py-2' : 'justify-between px-3 py-2'
-              } text-xs transition-all duration-150 group cursor-pointer rounded-xl ${
+              } text-xs transition-all duration-200 group cursor-pointer rounded-xl ${
                 isActive
-                  ? 'bg-gradient-to-r from-[#F59E0B] to-[#EA580C] text-white font-semibold shadow-md'
-                  : 'text-[#A1A1AA] hover:text-white hover:bg-[#27272F] font-medium'
+                  ? 'bg-emerald-500/20 border-l-4 border-emerald-400 text-white font-semibold shadow-xs'
+                  : 'text-[#A7C4B8] hover:text-white hover:bg-[#144D3B] font-medium'
               }`}
             >
               <div className={`flex items-center ${isCompact ? 'justify-center' : 'gap-2.5'} shrink-0`}>
                 <Icon
-                  className={`w-4 h-4 transition-transform duration-150 group-hover:scale-105 ${
+                  className={`w-4 h-4 transition-transform duration-200 group-hover:scale-105 ${
                     isActive
-                      ? 'text-white'
-                      : 'text-[#A1A1AA] group-hover:text-[#F59E0B]'
+                      ? 'text-emerald-300'
+                      : 'text-[#A7C4B8] group-hover:text-emerald-300'
                   }`}
                 />
                 {!isCompact && <span className="truncate">{item.label}</span>}
               </div>
 
               {!isCompact && isActive && (
-                <ChevronRight className="w-3.5 h-3.5 text-white shrink-0" />
+                <ChevronRight className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
               )}
             </button>
           );
         })}
       </nav>
 
-      {/* Bottom Footer + Curved Warm Orange-Amber Decorative Wave */}
-      <div className="relative pt-10 pb-2 border-t border-[#2E2E36] space-y-1.5 px-1 overflow-hidden">
-        {/* Crisp Curved SVG Wave Accent */}
+      {/* Bottom Footer + Curved Emerald Mint Decorative Wave */}
+      <div className="relative pt-10 pb-2 border-t border-[#1B5C47] space-y-1.5 px-1 overflow-hidden">
         <svg
           aria-hidden="true"
           viewBox="0 0 260 90"
@@ -115,20 +114,20 @@ export default function Sidebar({ width = 260 }) {
           className="pointer-events-none absolute -bottom-2 -left-3 w-[112%] h-24 opacity-95"
         >
           <defs>
-            <linearGradient id="sidebarAmberWave" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#F59E0B" />
-              <stop offset="100%" stopColor="#EA580C" />
+            <linearGradient id="sidebarEmeraldWave" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#10B981" />
+              <stop offset="100%" stopColor="#059669" />
             </linearGradient>
           </defs>
           <path
             d="M0,18 C65,0 95,62 175,58 C215,56 240,68 260,82 L260,90 L0,90 Z"
-            fill="url(#sidebarAmberWave)"
-            opacity="0.28"
+            fill="url(#sidebarEmeraldWave)"
+            opacity="0.22"
           />
           <path
             d="M0,36 C55,14 95,70 168,72 C205,73 230,80 260,90 L0,90 Z"
-            fill="url(#sidebarAmberWave)"
-            opacity="0.88"
+            fill="url(#sidebarEmeraldWave)"
+            opacity="0.65"
           />
         </svg>
 
@@ -138,16 +137,16 @@ export default function Sidebar({ width = 260 }) {
               <button
                 type="button"
                 onClick={() => openAuthModal('login')}
-                className="px-2 py-1.5 rounded-lg bg-[#27272F] hover:bg-[#32323C] text-white border border-[#3A3A44] font-semibold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                className="px-2 py-1.5 rounded-lg bg-[#144D3B] hover:bg-[#1B5C47] text-white border border-[#236B53] font-semibold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
               >
-                <LogIn className="w-3 h-3 text-[#F59E0B]" />
+                <LogIn className="w-3 h-3 text-emerald-400" />
                 <span>Login</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => openAuthModal('signup')}
-                className="px-2 py-1.5 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white font-semibold text-[11px] flex items-center justify-center gap-1 cursor-pointer shadow-xs"
+                className="px-2 py-1.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white font-semibold text-[11px] flex items-center justify-center gap-1 cursor-pointer shadow-xs"
               >
                 <UserPlus className="w-3 h-3" />
                 <span>Sign Up</span>
@@ -158,7 +157,7 @@ export default function Sidebar({ width = 260 }) {
               <button
                 type="button"
                 onClick={() => openAuthModal('login')}
-                className="p-1.5 rounded-lg bg-[#27272F] text-[#F59E0B] hover:bg-[#32323C]"
+                className="p-1.5 rounded-lg bg-[#144D3B] text-emerald-400 hover:bg-[#1B5C47]"
                 title="Login"
               >
                 <LogIn className="w-4 h-4" />
@@ -166,7 +165,7 @@ export default function Sidebar({ width = 260 }) {
               <button
                 type="button"
                 onClick={() => openAuthModal('signup')}
-                className="p-1.5 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#EA580C] text-white"
+                className="p-1.5 rounded-lg bg-[#059669] text-white"
                 title="Sign Up"
               >
                 <UserPlus className="w-4 h-4" />
@@ -176,11 +175,11 @@ export default function Sidebar({ width = 260 }) {
         ) : null}
 
         {!isCompact ? (
-          <p className="relative z-10 text-[10px] font-normal leading-relaxed tracking-tight text-[#A1A1AA] pt-1 text-center">
+          <p className="relative z-10 text-[10px] font-normal leading-relaxed tracking-tight text-[#A7C4B8] pt-1 text-center">
             Developed By <span className="text-white font-semibold">OM Raval</span>
           </p>
         ) : (
-          <div className="relative z-10 text-center text-[9px] font-bold text-[#A1A1AA] pt-1">
+          <div className="relative z-10 text-center text-[9px] font-bold text-[#A7C4B8] pt-1">
             MY PUMP
           </div>
         )}

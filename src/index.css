@@ -2,42 +2,43 @@
 
 @layer base {
   :root {
-    --bg-primary: #F4F5F7;
+    --bg-primary: #F4F7F5;
     --bg-secondary: #FFFFFF;
     --bg-tertiary: #F8FAFC;
-    --bg-charcoal: #1E1E24;
-    --bg-charcoal-elevated: #27272F;
-    --border-charcoal: #2E2E36;
-    --bg-header: #1E1E24;
-    --bg-sidebar: #1E1E24;
-    --accent-amber: #F59E0B;
-    --accent-orange: #EA580C;
+    --bg-forest: #0E3A2C;
+    --bg-forest-elevated: #144D3B;
+    --border-forest: #1B5C47;
+    --bg-header: #0E3A2C;
+    --bg-sidebar: #0E3A2C;
+    --accent-emerald: #059669;
+    --accent-mint: #10B981;
     --text-primary: #0F172A;
     --text-secondary: #334155;
-    --text-muted: #71717A;
-    --border-color: #E2E8F0;
+    --text-muted: #64748B;
+    --text-sage: #A7C4B8;
+    --border-color: rgba(226, 232, 240, 0.85);
     --border-input: #CBD5E1;
-    --card-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.06);
+    --card-shadow: 0 2px 12px rgba(14, 58, 44, 0.04);
   }
 
   html.dark, [data-theme="dark"] {
-    --bg-primary: #F4F5F7;
+    --bg-primary: #F4F7F5;
     --bg-secondary: #FFFFFF;
     --bg-tertiary: #F8FAFC;
-    --bg-header: #1E1E24;
-    --bg-sidebar: #1E1E24;
+    --bg-header: #0E3A2C;
+    --bg-sidebar: #0E3A2C;
     --text-primary: #0F172A;
     --text-secondary: #334155;
-    --text-muted: #71717A;
-    --border-color: #E2E8F0;
+    --text-muted: #64748B;
+    --border-color: rgba(226, 232, 240, 0.85);
     --border-input: #CBD5E1;
-    --card-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.06);
+    --card-shadow: 0 2px 12px rgba(14, 58, 44, 0.04);
   }
 }
 
 body {
   font-family: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: #F4F5F7;
+  background-color: #F4F7F5;
   color: #0F172A;
   transition: background-color 0.2s ease, color 0.2s ease;
   overflow-x: hidden;
@@ -59,9 +60,53 @@ body, #root, main, table, p, span, h1, h2, h3, h4, h5, h6, input, select, textar
 }
 
 /* ========================================================
-   ENTERPRISE OBSIDIAN CHARCOAL + WARM AMBER UTILITIES
+   SMOOTH BENTO ANIMATIONS & MICRO-INTERACTIONS
    ======================================================== */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 
+@keyframes scaleUp {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.22s ease-out both;
+}
+
+.animate-scaleUp {
+  animation: scaleUp 0.2s ease-out both;
+}
+
+.bento-card {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  border-radius: 1rem;
+  box-shadow: 0 2px 12px rgba(14, 58, 44, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.bento-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(14, 58, 44, 0.08);
+}
+
+/* ========================================================
+   FOREST-EMERALD BADGES & UTILITIES
+   ======================================================== */
 .badge-fuel-ms, .badge-ms {
   background-color: #16A34A;
   color: #FFFFFF;
@@ -124,12 +169,12 @@ body, #root, main, table, p, span, h1, h2, h3, h4, h5, h6, input, select, textar
   font-family: 'JetBrains Mono', 'Roboto Mono', ui-monospace, monospace;
 }
 
-/* Card & Section Containers: Pure White */
+/* Bento Card & Section Containers: Pure White */
 .panel-box, .panel-card {
   background-color: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 0.75rem;
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.06);
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  border-radius: 1rem;
+  box-shadow: 0 2px 12px rgba(14, 58, 44, 0.04);
   padding: 0.875rem;
   display: flex;
   flex-direction: column;
@@ -138,17 +183,17 @@ body, #root, main, table, p, span, h1, h2, h3, h4, h5, h6, input, select, textar
 
 .sub-box {
   background-color: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 0.5rem;
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  border-radius: 0.75rem;
   padding: 0.625rem;
   overflow: hidden;
 }
 
-/* Deep Charcoal Card Header Bar */
+/* Deep Forest Green Card Header Bar */
 .card-header-dark {
-  background-color: #1E1E24 !important;
+  background-color: #0E3A2C !important;
   color: #FFFFFF !important;
-  border-bottom: 1px solid #2E2E36 !important;
+  border-bottom: 1px solid #1B5C47 !important;
 }
 
 .card-header-dark h1,
@@ -159,8 +204,9 @@ body, #root, main, table, p, span, h1, h2, h3, h4, h5, h6, input, select, textar
   color: #FFFFFF !important;
 }
 
-.card-header-dark .text-muted-warm {
-  color: #A1A1AA !important;
+.card-header-dark .text-muted-warm,
+.card-header-dark .text-muted-sage {
+  color: #A7C4B8 !important;
 }
 
 /* Clean White Input Cells */
@@ -170,7 +216,7 @@ body, #root, main, table, p, span, h1, h2, h3, h4, h5, h6, input, select, textar
   color: #0F172A;
   font-size: 0.75rem;
   padding: 0.25rem 0.5rem;
-  border-radius: 0.375rem;
+  border-radius: 0.5rem;
   text-align: right;
   font-family: 'JetBrains Mono', 'Roboto Mono', ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
@@ -178,68 +224,72 @@ body, #root, main, table, p, span, h1, h2, h3, h4, h5, h6, input, select, textar
   transition: all 0.15s ease-in-out;
 }
 .input-cell:focus {
-  border-color: #F59E0B;
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2);
+  border-color: #10B981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
 }
 
 .totalizer-banner {
   background-color: #F8FAFC;
-  border: 1px solid #E2E8F0;
-  border-radius: 0.5rem;
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  border-radius: 0.75rem;
   padding: 0.375rem 0.75rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-/* Primary Golden-Amber Action Button */
+/* Primary Emerald Action Button */
 .btn-save-cta,
+.btn-emerald-cta,
 .btn-amber-cta {
-  background: linear-gradient(135deg, #F59E0B 0%, #EA580C 100%) !important;
+  background: linear-gradient(135deg, #10B981 0%, #059669 100%) !important;
   color: #FFFFFF !important;
   padding: 0.4375rem 0.9375rem;
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   font-size: 0.75rem;
   font-weight: 600;
-  box-shadow: 0 2px 6px -1px rgba(234, 88, 12, 0.35);
+  box-shadow: 0 2px 8px -1px rgba(5, 150, 105, 0.35);
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  transition: all 0.15s ease-in-out;
+  transition: all 0.2s ease-in-out;
   border: none !important;
 }
 .btn-save-cta:hover,
+.btn-emerald-cta:hover,
 .btn-amber-cta:hover {
-  background: linear-gradient(135deg, #D97706 0%, #C2410C 100%) !important;
+  background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+  transform: translateY(-1px);
 }
 
 /* ========================================================
-   ENTERPRISE WORKSPACE THEME NORMALIZATION
+   FOREST-EMERALD WORKSPACE THEME NORMALIZATION
    ======================================================== */
 html:not(.dark) body {
-  background-color: #F4F5F7 !important;
+  background-color: #F4F7F5 !important;
   color: #0F172A !important;
 }
 
-/* Workspace Canvas -> Clean Soft Light Grey (#F4F5F7) */
+/* Workspace Canvas -> Soft Cool Mint-Offwhite (#F4F7F5) */
 html:not(.dark) .bg-\[\#0c121d\] {
-  background-color: #F4F5F7 !important;
+  background-color: #F4F7F5 !important;
 }
 
-/* Cards & Section Containers -> Pure White (#FFFFFF) */
+/* Cards & Section Containers -> Pure White Bento Cards */
 html:not(.dark) .bg-\[\#121927\],
 html:not(.dark) .bg-\[\#16223f\],
 html:not(.dark) .panel-box,
 html:not(.dark) .panel-card {
   background-color: #FFFFFF !important;
-  border-color: #E2E8F0 !important;
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.05) !important;
+  border-color: rgba(226, 232, 240, 0.85) !important;
+  border-radius: 1rem !important;
+  box-shadow: 0 2px 12px rgba(14, 58, 44, 0.04) !important;
 }
 
 html:not(.dark) .bg-\[\#0e1420\],
 html:not(.dark) .sub-box {
   background-color: #FFFFFF !important;
-  border-color: #E2E8F0 !important;
+  border-color: rgba(226, 232, 240, 0.85) !important;
 }
 
 html:not(.dark) .bg-\[\#172033\]:not(aside *):not(header *),
@@ -252,20 +302,20 @@ html:not(.dark) .input-cell {
 html:not(.dark) .bg-\[\#0f1726\],
 html:not(.dark) .totalizer-banner {
   background-color: #F8FAFC !important;
-  border-color: #E2E8F0 !important;
+  border-color: rgba(226, 232, 240, 0.85) !important;
   color: #0F172A !important;
 }
 
 html:not(.dark) .bg-\[\#1a2336\]:not(aside *):not(header *),
 html:not(.dark) .bg-\[\#202f4a\]:not(aside *):not(header *) {
-  background-color: #F4F5F7 !important;
+  background-color: #F4F7F5 !important;
   border-color: #CBD5E1 !important;
   color: #0F172A !important;
 }
 
 html:not(.dark) .bg-\[\#131b29\]:not(aside *):not(header *),
 html:not(.dark) .hover\:bg-\[\#131b29\]:not(aside *):not(header *):hover {
-  background-color: #F4F5F7 !important;
+  background-color: #F4F7F5 !important;
 }
 
 html:not(.dark) .hover\:bg-\[\#1f2b45\]:not(aside *):not(header *):hover {
@@ -273,14 +323,14 @@ html:not(.dark) .hover\:bg-\[\#1f2b45\]:not(aside *):not(header *):hover {
 }
 
 html:not(.dark) .bg-slate-900\/60:not(thead *):not(.card-header-dark *),
-html:not(.dark) .bg-slate-900:not(.bg-\[\#1E1E24\]):not(thead *),
-html:not(.dark) .bg-slate-950:not(.bg-\[\#1E1E24\]) {
-  background-color: #F4F5F7 !important;
+html:not(.dark) .bg-slate-900:not(.bg-\[\#0E3A2C\]):not(.bg-\[\#1E1E24\]):not(thead *),
+html:not(.dark) .bg-slate-950:not(.bg-\[\#0E3A2C\]):not(.bg-\[\#1E1E24\]) {
+  background-color: #F4F7F5 !important;
 }
 
 html:not(.dark) .bg-black\/70,
 html:not(.dark) .bg-black\/60 {
-  background-color: rgba(30, 30, 36, 0.55) !important;
+  background-color: rgba(14, 58, 44, 0.55) !important;
   backdrop-filter: blur(4px) !important;
 }
 
@@ -293,31 +343,31 @@ html:not(.dark) .border-\[\#243663\]:not(aside *):not(header *),
 html:not(.dark) .border-slate-800:not(aside *):not(header *):not(.card-header-dark):not(thead *),
 html:not(.dark) .border-slate-700\/60:not(aside *):not(header *):not(thead *),
 html:not(.dark) .border-slate-700:not(aside *):not(header *):not(thead *) {
-  border-color: #E2E8F0 !important;
+  border-color: rgba(226, 232, 240, 0.85) !important;
 }
 
-/* Active Secondary Pills Inside Content Area -> Warm Amber Tint */
+/* Active Secondary Pills Inside Content Area -> Mint Emerald Tint */
 html:not(.dark) main .bg-\[\#192438\],
 html:not(.dark) main [class*="bg-[#192438]"] {
-  background-color: #FFFBEB !important;
-  color: #B45309 !important;
-  border-color: #FCD34D !important;
-  border-left-color: #F59E0B !important;
+  background-color: #ECFDF5 !important;
+  color: #065F46 !important;
+  border-color: #6EE7B7 !important;
+  border-left-color: #10B981 !important;
 }
 
 html:not(.dark) main .bg-\[\#192438\] span:not([class*="text-amber"]):not([class*="text-emerald"]):not([class*="text-rose"]):not([class*="text-blue"]):not([class*="badge"]),
 html:not(.dark) main [class*="bg-[#192438]"] span:not([class*="text-amber"]):not([class*="text-emerald"]):not([class*="text-rose"]):not([class*="text-blue"]):not([class*="badge"]) {
-  color: #B45309 !important;
+  color: #065F46 !important;
   font-weight: 700 !important;
 }
 
-/* Headings Inside Light Cards (Preserve White Text in Dark Headers, Sidebars & Buttons) */
-html:not(.dark) main h1:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *),
-html:not(.dark) main h2:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *),
-html:not(.dark) main h3:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *),
-html:not(.dark) main h4:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *),
-html:not(.dark) main h5:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *),
-html:not(.dark) main h6:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *) {
+/* Headings Inside Light Cards (Preserve White Text in Forest Headers, Sidebars & Buttons) */
+html:not(.dark) main h1:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *),
+html:not(.dark) main h2:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *),
+html:not(.dark) main h3:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *),
+html:not(.dark) main h4:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *),
+html:not(.dark) main h5:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *),
+html:not(.dark) main h6:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(.bg-gradient-to-r *):not(button *) {
   color: #0F172A !important;
   font-weight: 700 !important;
 }
@@ -327,94 +377,96 @@ html:not(.dark) label {
   font-weight: 600 !important;
 }
 
-/* High-Contrast Text Inside Light Content Cards (Never Override Dark Frame, Dark Headers, Badges, or Solid Buttons) */
-html:not(.dark) main .text-slate-100:not(.text-white):not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *):not(.btn-save-cta *):not(.btn-amber-cta *):not(button.bg-gradient-to-r *):not(button.bg-emerald-600 *):not(button.bg-rose-600 *):not(button.bg-orange-500 *):not(button.bg-orange-600 *):not(button.bg-red-600 *):not(button.bg-indigo-600 *):not(button.bg-blue-600 *),
-html:not(.dark) main .text-slate-200:not(.text-white):not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *):not(.btn-save-cta *):not(.btn-amber-cta *):not(button.bg-gradient-to-r *):not(button.bg-emerald-600 *):not(button.bg-rose-600 *):not(button.bg-orange-500 *):not(button.bg-orange-600 *):not(button.bg-red-600 *):not(button.bg-indigo-600 *):not(button.bg-blue-600 *) {
+/* High-Contrast Text Inside Light Content Cards */
+html:not(.dark) main .text-slate-100:not(.text-white):not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *):not(.btn-save-cta *):not(.btn-emerald-cta *):not(.btn-amber-cta *):not(button.bg-gradient-to-r *):not(button.bg-emerald-600 *):not(button.bg-emerald-500 *):not(button.bg-rose-600 *):not(button.bg-orange-500 *):not(button.bg-orange-600 *):not(button.bg-red-600 *):not(button.bg-indigo-600 *):not(button.bg-blue-600 *),
+html:not(.dark) main .text-slate-200:not(.text-white):not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *):not(.btn-save-cta *):not(.btn-emerald-cta *):not(.btn-amber-cta *):not(button.bg-gradient-to-r *):not(button.bg-emerald-600 *):not(button.bg-emerald-500 *):not(button.bg-rose-600 *):not(button.bg-orange-500 *):not(button.bg-orange-600 *):not(button.bg-red-600 *):not(button.bg-indigo-600 *):not(button.bg-blue-600 *) {
   color: #0F172A !important;
   font-weight: 600 !important;
 }
 
-html:not(.dark) main .text-slate-300:not(.text-white):not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *):not(.btn-save-cta *):not(.btn-amber-cta *):not(button.bg-gradient-to-r *):not(button.bg-emerald-600 *):not(button.bg-rose-600 *):not(button.bg-orange-500 *):not(button.bg-orange-600 *):not(button.bg-red-600 *):not(button.bg-indigo-600 *):not(button.bg-blue-600 *) {
+html:not(.dark) main .text-slate-300:not(.text-white):not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *):not(.btn-save-cta *):not(.btn-emerald-cta *):not(.btn-amber-cta *):not(button.bg-gradient-to-r *):not(button.bg-emerald-600 *):not(button.bg-emerald-500 *):not(button.bg-rose-600 *):not(button.bg-orange-500 *):not(button.bg-orange-600 *):not(button.bg-red-600 *):not(button.bg-indigo-600 *):not(button.bg-blue-600 *) {
   color: #1E293B !important;
   font-weight: 600 !important;
 }
 
-html:not(.dark) main .text-slate-400:not(.text-white):not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *):not(.btn-save-cta *):not(.btn-amber-cta *):not(button.bg-gradient-to-r *):not(button.bg-emerald-600 *):not(button.bg-rose-600 *):not(button.bg-orange-500 *):not(button.bg-orange-600 *):not(button.bg-red-600 *):not(button.bg-indigo-600 *):not(button.bg-blue-600 *) {
+html:not(.dark) main .text-slate-400:not(.text-white):not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *):not(.btn-save-cta *):not(.btn-emerald-cta *):not(.btn-amber-cta *):not(button.bg-gradient-to-r *):not(button.bg-emerald-600 *):not(button.bg-emerald-500 *):not(button.bg-rose-600 *):not(button.bg-orange-500 *):not(button.bg-orange-600 *):not(button.bg-red-600 *):not(button.bg-indigo-600 *):not(button.bg-blue-600 *) {
   color: #475569 !important;
   font-weight: 600 !important;
 }
 
-html:not(.dark) main .text-slate-500:not(.text-white):not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-slate-600:not(.text-white):not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *) {
+html:not(.dark) main .text-slate-500:not(.text-white):not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-slate-600:not(.text-white):not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *) {
   color: #64748B !important;
   font-weight: 600 !important;
 }
 
 /* Custom Accent Colors on Light Cards */
-html:not(.dark) main .text-\[\#34d399\]:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *) {
+html:not(.dark) main .text-\[\#34d399\]:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *) {
   color: #065F46 !important;
   font-weight: 700 !important;
 }
-html:not(.dark) main .text-\[\#fbbf24\]:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *) {
+html:not(.dark) main .text-\[\#fbbf24\]:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *) {
   color: #B45309 !important;
   font-weight: 700 !important;
 }
-html:not(.dark) main .text-\[\#c084fc\]:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *) {
+html:not(.dark) main .text-\[\#c084fc\]:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *) {
   color: #6B21A8 !important;
   font-weight: 700 !important;
 }
-html:not(.dark) main .text-\[\#60a5fa\]:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *) {
+html:not(.dark) main .text-\[\#60a5fa\]:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *) {
   color: #1E40AF !important;
   font-weight: 700 !important;
 }
 
-html:not(.dark) main .text-emerald-400:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-emerald-300:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-emerald-500:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *) {
-  color: #065F46 !important;
+html:not(.dark) main .text-emerald-400:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-emerald-300:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-emerald-500:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *) {
+  color: #047857 !important;
   font-weight: 700 !important;
 }
 
-html:not(.dark) main .text-amber-400:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-amber-300:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-amber-500:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *) {
+html:not(.dark) main .text-amber-400:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-amber-300:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-amber-500:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *) {
   color: #B45309 !important;
   font-weight: 700 !important;
 }
 
-html:not(.dark) main .text-blue-400:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-blue-300:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-blue-500:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *) {
+html:not(.dark) main .text-blue-400:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-blue-300:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-blue-500:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *) {
   color: #1E40AF !important;
   font-weight: 700 !important;
 }
 
-html:not(.dark) main .text-rose-400:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-rose-300:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-rose-500:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *) {
+html:not(.dark) main .text-rose-400:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-rose-300:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-rose-500:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *) {
   color: #9F1239 !important;
   font-weight: 700 !important;
 }
 
-html:not(.dark) main .text-purple-400:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-purple-300:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-purple-500:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *) {
+html:not(.dark) main .text-purple-400:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-purple-300:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-purple-500:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *) {
   color: #6B21A8 !important;
   font-weight: 700 !important;
 }
 
-html:not(.dark) main .text-cyan-400:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-cyan-300:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *),
-html:not(.dark) main .text-cyan-500:not(.card-header-dark *):not(.bg-\[\#1E1E24\] *):not(thead *) {
+html:not(.dark) main .text-cyan-400:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-cyan-300:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *),
+html:not(.dark) main .text-cyan-500:not(.card-header-dark *):not(.bg-\[\#0E3A2C\] *):not(.bg-\[\#1E1E24\] *):not(thead *) {
   color: #0E7490 !important;
   font-weight: 700 !important;
 }
 
-/* Bright Golden-Amber Icons & Accents inside Dark Charcoal Headers / Table Heads */
+/* Crisp Emerald Mint Accents inside Deep Forest Green Headers / Table Heads */
 .card-header-dark .text-amber-400,
-.bg-\[\#1E1E24\] .text-amber-400,
+.bg-\[\#0E3A2C\] .text-emerald-400,
+.bg-\[\#0E3A2C\] .text-amber-400,
+thead th .text-emerald-400,
 thead th .text-amber-400 {
-  color: #F59E0B !important;
+  color: #34D399 !important;
 }
 
 /* Clean White Input Fields Everywhere Inside Workspace Forms & Tables */
@@ -443,8 +495,8 @@ html:not(.dark) main input:focus,
 html:not(.dark) main select:focus,
 html:not(.dark) main textarea:focus,
 html:not(.dark) main .input-cell:focus {
-  border-color: #F59E0B !important;
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22) !important;
+  border-color: #10B981 !important;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22) !important;
   outline: none !important;
 }
 
@@ -455,35 +507,37 @@ html:not(.dark) main button.bg-\[\#0e1420\] {
   color: #0F172A !important;
   font-weight: 600 !important;
   border: 1px solid #CBD5E1 !important;
+  transition: all 0.2s ease !important;
 }
 
 html:not(.dark) main button.bg-\[\#172033\]:hover,
 html:not(.dark) main button.bg-\[\#0e1420\]:hover {
-  background-color: #E2E8F0 !important;
-  color: #0F172A !important;
+  background-color: #ECFDF5 !important;
+  border-color: #A7F3D0 !important;
+  color: #065F46 !important;
 }
 
 /* ========================================================
-   OBSIDIAN CHARCOAL TABLE HEADERS (#1E1E24) GLOBALLY
+   DEEP FOREST GREEN TABLE HEADERS (#0E3A2C) GLOBALLY
    ======================================================== */
 html:not(.dark) thead th,
 html:not(.dark) .table-th {
-  background-color: #1E1E24 !important;
+  background-color: #0E3A2C !important;
   color: #FFFFFF !important;
   font-weight: 700 !important;
-  border-color: #2E2E36 !important;
-  border-bottom: 2px solid #2E2E36 !important;
+  border-color: #1B5C47 !important;
+  border-bottom: 2px solid #1B5C47 !important;
 }
 
 html:not(.dark) thead th.text-amber-400,
 html:not(.dark) thead th .text-amber-400,
 html:not(.dark) thead th.text-amber-900 {
-  color: #FBBF24 !important;
+  color: #6EE7B7 !important;
 }
 html:not(.dark) thead th.text-blue-400,
 html:not(.dark) thead th.text-blue-700,
 html:not(.dark) thead th.text-blue-900 {
-  color: #60A5FA !important;
+  color: #93C5FD !important;
 }
 html:not(.dark) thead th.text-emerald-400,
 html:not(.dark) thead th.text-emerald-700 {
@@ -496,7 +550,14 @@ html:not(.dark) thead th.text-rose-900 {
 html:not(.dark) .table-td,
 html:not(.dark) td {
   color: #0F172A !important;
-  border-color: #E2E8F0 !important;
+  border-color: rgba(226, 232, 240, 0.85) !important;
+}
+
+html:not(.dark) tbody tr {
+  transition: background-color 0.15s ease;
+}
+html:not(.dark) tbody tr:hover {
+  background-color: rgba(244, 247, 245, 0.7);
 }
 
 html:not(.dark) td .tabular-nums,
@@ -520,9 +581,11 @@ html:not(.dark) tfoot td.text-amber-400 { color: #B45309 !important; }
 html:not(.dark) tfoot td.text-blue-400 { color: #1E40AF !important; }
 html:not(.dark) tfoot td.text-rose-400 { color: #9F1239 !important; }
 
-/* Strict Protection for Primary Solid Action Buttons & Status Badges (Crisp White Text) */
+/* Strict Protection for Primary Solid Action Buttons & Status Badges */
 html:not(.dark) .btn-save-cta,
 html:not(.dark) .btn-save-cta *,
+html:not(.dark) .btn-emerald-cta,
+html:not(.dark) .btn-emerald-cta *,
 html:not(.dark) .btn-amber-cta,
 html:not(.dark) .btn-amber-cta *,
 html:not(.dark) button.bg-emerald-600,
@@ -556,36 +619,37 @@ html:not(.dark) .bg-red-600.text-white {
 }
 
 /* ========================================================
-   DARK OBSIDIAN CHARCOAL FRAME: TOP HEADER & SIDEBAR (#1E1E24)
+   DEEP FOREST PINE GREEN FRAME: TOP HEADER & SIDEBAR (#0E3A2C)
    ======================================================== */
 html:not(.dark) header {
-  background-color: #1E1E24 !important;
-  border-bottom-color: #2E2E36 !important;
+  background-color: #0E3A2C !important;
+  border-bottom-color: #1B5C47 !important;
   color: #FFFFFF !important;
 }
 html:not(.dark) header h2 {
   color: #FFFFFF !important;
 }
-html:not(.dark) header .text-muted-warm {
-  color: #A1A1AA !important;
+html:not(.dark) header .text-muted-warm,
+html:not(.dark) header .text-muted-sage {
+  color: #A7C4B8 !important;
 }
 html:not(.dark) header input[type="date"],
 html:not(.dark) header select {
-  background-color: #27272F !important;
-  border-color: #3A3A44 !important;
+  background-color: #144D3B !important;
+  border-color: #236B53 !important;
   color: #FFFFFF !important;
 }
 html:not(.dark) header input[type="date"]::-webkit-calendar-picker-indicator {
   filter: invert(1) opacity(0.85);
 }
 html:not(.dark) header option {
-  background-color: #1E1E24 !important;
+  background-color: #0E3A2C !important;
   color: #FFFFFF !important;
 }
 
 html:not(.dark) aside {
-  background-color: #1E1E24 !important;
-  border-right-color: #2E2E36 !important;
+  background-color: #0E3A2C !important;
+  border-right-color: #1B5C47 !important;
   color: #FFFFFF !important;
 }
 html:not(.dark) aside h1 {
@@ -593,7 +657,7 @@ html:not(.dark) aside h1 {
 }
 html:not(.dark) aside .border-b,
 html:not(.dark) aside .border-t {
-  border-color: #2E2E36 !important;
+  border-color: #1B5C47 !important;
 }
 
 /* Custom Horizontal & Vertical Scrollbars */
@@ -622,7 +686,7 @@ html:not(.dark) aside .border-t {
 ::-webkit-scrollbar-thumb:hover,
 .overflow-x-auto::-webkit-scrollbar-thumb:hover,
 .thick-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #F59E0B !important;
+  background: #10B981 !important;
 }
 
 /* Hide number input spinners */
