@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp, DEFAULT_STATION_PROFILE } from '../../context/AppContext';
 import { Settings, Building2, ShieldCheck, Save, Loader2 } from 'lucide-react';
 
 export default function BackupSettings() {
-  const { showToast, stationProfile, updateStationProfile } = useApp();
+  const { showToast, stationProfile, updateStationProfile, registerModuleHandlers } = useApp();
   const profile = stationProfile || DEFAULT_STATION_PROFILE;
 
   const [formData, setFormData] = useState({
@@ -18,6 +18,30 @@ export default function BackupSettings() {
   });
 
   const [isSaving, setIsSaving] = useState(false);
+  const formDataRef = useRef(formData);
+  formDataRef.current = formData;
+
+  useEffect(() => {
+    if (!registerModuleHandlers) return;
+    return registerModuleHandlers({
+      onSave: async () => {
+        await updateStationProfile(formDataRef.current);
+      },
+      onDiscard: () => {
+        const p = stationProfile || DEFAULT_STATION_PROFILE;
+        setFormData({
+          fuelStationName: p.fuelStationName || DEFAULT_STATION_PROFILE.fuelStationName,
+          gstin: p.gstin || DEFAULT_STATION_PROFILE.gstin,
+          address: p.address || DEFAULT_STATION_PROFILE.address,
+          phone: p.phone || DEFAULT_STATION_PROFILE.phone,
+          email: p.email || DEFAULT_STATION_PROFILE.email,
+          ownerName: p.ownerName || '',
+          managerName: p.managerName || '',
+          openingShreeSilak: p.openingShreeSilak !== undefined ? p.openingShreeSilak : 0
+        });
+      }
+    });
+  }, [registerModuleHandlers, stationProfile, updateStationProfile]);
 
   useEffect(() => {
     if (stationProfile) {

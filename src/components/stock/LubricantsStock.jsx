@@ -32,7 +32,10 @@ export default function LubricantsStock() {
     lubricants = [],
     lubricantProducts = [],
     addLubricantProduct = () => {},
-    deleteLubricantProduct = () => {}
+    deleteLubricantProduct = () => {},
+    markDirty,
+    registerModuleHandlers,
+    commitAllChanges
   } = useApp();
 
   const [loading, setLoading] = useState(true);
@@ -89,7 +92,7 @@ export default function LubricantsStock() {
     };
   }, []);
 
-  const persistStockMatrix = (updatedMatrix, monthToSave = selectedMonth) => {
+  const persistStockMatrix = async (updatedMatrix, monthToSave = selectedMonth) => {
     try {
       localStorage.setItem(`lube_stock_matrix_${monthToSave}`, JSON.stringify(updatedMatrix));
       if (currentUser?.id) {
@@ -111,16 +114,35 @@ export default function LubricantsStock() {
         localStorage.setItem(`mypump_${currentUser.id}_lubricants`, JSON.stringify(lubricantsStore));
 
         if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
-        cloudSyncTimerRef.current = setTimeout(() => {
-          upsertUserStationData(currentUser.id, {
-            otherAccounts: { lubricantsStock: lubricantsStore }
-          }).catch(err => console.warn('[LubricantsStock] Cloud sync warning:', err));
-        }, 400);
+        await upsertUserStationData(currentUser.id, {
+          otherAccounts: { lubricantsStock: lubricantsStore }
+        }).catch(err => console.warn('[LubricantsStock] Cloud sync warning:', err));
       }
     } catch (err) {
       console.error('Error saving stock matrix to local storage:', err);
     }
   };
+
+  // Register explicit Save & Discard handlers with Excel Unsaved Changes Guard
+  const selectedMonthRef = useRef(selectedMonth);
+  selectedMonthRef.current = selectedMonth;
+  const userIdRef = useRef(currentUser?.id);
+  userIdRef.current = currentUser?.id;
+
+  useEffect(() => {
+    if (!registerModuleHandlers) return;
+    return registerModuleHandlers({
+      onSave: async () => {
+        await persistStockMatrix(stockMatrixRef.current, selectedMonthRef.current);
+        showToast('Saved Lubricants Stock Matrix to your account!', 'success');
+      },
+      onDiscard: () => {
+        const saved = readSavedMatrixForMonth(selectedMonthRef.current, userIdRef.current);
+        stockMatrixRef.current = saved;
+        setStockMatrix(saved);
+      }
+    });
+  }, [registerModuleHandlers]);
 
   // Re-load stockMatrix & sales records on month/user change or event trigger
   useEffect(() => {
@@ -150,7 +172,7 @@ export default function LubricantsStock() {
     };
   }, [selectedMonth, currentUser?.id]);
 
-  // Helper to update stock matrix atomically (opening stock / receipts - supports multi-field patch)
+  // Helper to update working draft stock matrix atomically (persisted on explicit Save / Yes prompt)
   const updateStockMatrix = (productName, fieldOrPatch, value) => {
     const patch = typeof fieldOrPatch === 'string'
       ? { [fieldOrPatch]: value }
@@ -175,7 +197,7 @@ export default function LubricantsStock() {
 
     stockMatrixRef.current = updated;
     setStockMatrix(updated);
-    persistStockMatrix(updated, selectedMonth);
+    if (markDirty) markDirty();
   };
 
   // Modal State for Add Product Row vs Sales Entry
@@ -785,12 +807,13 @@ export default function LubricantsStock() {
 
 
       {/* FILTER STRIP: Month Picker & Search */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs" data-ignore-dirty="true">
         <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
           <Calendar className="w-4 h-4 text-blue-600" />
           <span>Select Month:</span>
           <input
             type="month"
+            data-ignore-dirty="true"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
             className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-900 outline-none focus:border-blue-500 cursor-pointer"
@@ -801,6 +824,7 @@ export default function LubricantsStock() {
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
+            data-ignore-dirty="true"
             placeholder="Search product name..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}

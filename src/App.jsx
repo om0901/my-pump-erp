@@ -19,12 +19,25 @@ import StaffAttendance from './components/staff/StaffAttendance';
 import BankHisab from './components/banking/BankHisab';
 import BackupSettings from './components/settings/BackupSettings';
 import OnboardingModal from './components/onboarding/OnboardingModal';
+import UnsavedChangesModal from './components/common/UnsavedChangesModal';
 
 import { CheckCircle2, AlertCircle, ChevronLeft, ChevronRight, Fuel, Loader2 } from 'lucide-react';
 import { useExcelNavigation } from './hooks/useExcelNavigation';
 
 function AppContent() {
-  const { activeTab, dbReady, toastMessage, stationProfile } = useApp();
+  const {
+    activeTab,
+    dbReady,
+    toastMessage,
+    stationProfile,
+    hasUnsavedChanges,
+    markDirty,
+    commitAllChanges,
+    pendingTransition,
+    confirmSaveAndProceed,
+    discardAndProceed,
+    cancelPendingTransition
+  } = useApp();
   const { authLoading, isAuthenticated, session, currentUser, authModalMode } = useAuth();
 
   // Onboarding modal lock: If user is onboarded, NEVER open the modal
@@ -52,12 +65,12 @@ function AppContent() {
   });
   const isResizingRef = useRef(false);
 
-  // Strictly block keyboard reload shortcuts (F5, Ctrl+R) and form navigations,
-  // while ensuring window close and app termination are never intercepted.
+  // Strictly block keyboard reload shortcuts (F5, Ctrl+R), intercept Ctrl+S globally,
+  // and guard browser tab close / reload when unsaved changes exist.
   useEffect(() => {
     window.onbeforeunload = null;
 
-    const handleKeyDownReloadGuard = (e) => {
+    const handleKeyDownShortcuts = (e) => {
       if (e.key === 'F5') {
         e.preventDefault();
         return;
@@ -66,20 +79,38 @@ function AppContent() {
         e.preventDefault();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        if (isAuthenticated && session) {
+          commitAllChanges();
+        }
+      }
     };
 
     const handleFormSubmitGuard = (e) => {
       e.preventDefault();
     };
 
-    window.addEventListener('keydown', handleKeyDownReloadGuard, false);
+    window.addEventListener('keydown', handleKeyDownShortcuts, false);
     document.addEventListener('submit', handleFormSubmitGuard, true);
 
     return () => {
-      window.removeEventListener('keydown', handleKeyDownReloadGuard, false);
+      window.removeEventListener('keydown', handleKeyDownShortcuts, false);
       document.removeEventListener('submit', handleFormSubmitGuard, true);
     };
-  }, []);
+  }, [isAuthenticated, session, commitAllChanges]);
+
+  // Browser Tab Close (X) & Refresh Protection (beforeunload)
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (!hasUnsavedChanges) return;
+      e.preventDefault();
+      e.returnValue = 'You have unsaved changes. Are you sure you want to leave without saving?';
+      return e.returnValue;
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
 
   // One-time clean-slate migration for zero production state
   useEffect(() => {
@@ -249,10 +280,30 @@ function AppContent() {
       {/* 3. Right Workspace / Main Content Area (Clean Light Theme) */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[var(--bg-primary)]">
         <Header />
-        <main className="flex-1 overflow-y-auto relative">
+        <main
+          className="flex-1 overflow-y-auto relative"
+          onInputCapture={(e) => {
+            if (e.target && !e.target.closest?.('[data-ignore-dirty="true"]')) {
+              markDirty();
+            }
+          }}
+          onChangeCapture={(e) => {
+            if (e.target && !e.target.closest?.('[data-ignore-dirty="true"]')) {
+              markDirty();
+            }
+          }}
+        >
           {renderActiveModule()}
         </main>
       </div>
+
+      {/* Excel-Style Unsaved Changes Confirmation Modal */}
+      <UnsavedChangesModal
+        isOpen={Boolean(pendingTransition)}
+        onSaveAndProceed={confirmSaveAndProceed}
+        onDiscardAndProceed={discardAndProceed}
+        onCancel={cancelPendingTransition}
+      />
 
       {/* First-Time User Onboarding Modal (Appears Strictly Once Ever Per User) */}
       {isAuthenticated && session && !isOnboarded && showOnboarding && (

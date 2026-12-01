@@ -50,8 +50,8 @@ export const DEFAULT_PUMP_EXPENSE_CATEGORIES = [];
 
 export function AppProvider({ children }) {
   // AuthContext is available here because AppProvider is nested inside AuthProvider
-  const { currentUser, setCurrentUser } = useAuth();
-  const [activeTab, setActiveTab] = useState('master-sheet');
+  const { currentUser, setCurrentUser, logout } = useAuth();
+  const [activeTab, setActiveTabState] = useState('master-sheet');
   const isDarkMode = false;
   const getTodayDateStr = () => {
     const d = new Date();
@@ -60,11 +60,26 @@ export function AppProvider({ children }) {
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
   };
-  const [selectedDate, setSelectedDate] = useState(getTodayDateStr);
-  const [activeShift, setActiveShift] = useState('Day Shift (Morning 6am - 6pm)');
+  const [selectedDate, setSelectedDateState] = useState(getTodayDateStr);
+  const [activeShift, setActiveShiftState] = useState('Day Shift (Morning 6am - 6pm)');
   const [dbReady, setDbReady] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
   const [isLocked, setIsLocked] = useState(false);
+
+  // --- EXCEL-STYLE UNSAVED CHANGES GUARD STATE ---
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [lastSavedSnapshot, setLastSavedSnapshot] = useState(null);
+  const [pendingTransition, setPendingTransition] = useState(null);
+
+  const hasUnsavedChangesRef = useRef(false);
+  hasUnsavedChangesRef.current = hasUnsavedChanges;
+  const lastSavedSnapshotRef = useRef(null);
+  const isHydratingRef = useRef(true);
+  const isDirtyCheckReadyRef = useRef(false);
+  const moduleDirtyRef = useRef(false);
+  const moduleHandlersRef = useRef({ onSave: null, onDiscard: null });
+  const hydrateSettleTimerRef = useRef(null);
+  const workingStateRef = useRef({});
 
   // --- IN-MEMORY FUEL STOCK PATRAK STATE & ADVANCEMENT SIMULATION ---
   const [fuelStockState, setFuelStockState] = useState(() => ({
@@ -663,9 +678,12 @@ export function AppProvider({ children }) {
         }
       } catch (err) {
         console.error('Error loading settings from DB:', err);
+      } finally {
+        scheduleHydrationSettle(150);
       }
     };
     if (dbReady) {
+      isHydratingRef.current = true;
       loadDbSettings();
     }
   }, [dbReady]);
@@ -697,6 +715,7 @@ export function AppProvider({ children }) {
   // Enterprise Supabase Cloud Data Hydration on Sign-In
   useEffect(() => {
     if (!currentUser?.id) return;
+    isHydratingRef.current = true;
 
     // 1. First check user-scoped local cache to avoid overwriting with stale signup metadata
     let hasLocalUserConfig = false;
@@ -843,11 +862,13 @@ export function AppProvider({ children }) {
         }
       } catch (err) {
         console.warn('Could not hydrate cloud data:', err);
+      } finally {
+        scheduleHydrationSettle(200);
       }
     };
 
     loadCloudSnapshot();
-  }, [currentUser]);
+  }, [currentUser?.id]);
 
   const updateStationProfile = async (newProfile) => {
     const isNowOnboarded = Boolean(
@@ -933,6 +954,7 @@ export function AppProvider({ children }) {
         }
       } catch (e) {}
     }
+    markWorkspaceClean({ stationProfile: updated });
     showToast('Fuel Station Profile saved & synced to cloud!', 'success');
     return updated;
   };
@@ -1034,6 +1056,7 @@ export function AppProvider({ children }) {
         console.warn('[lockFuelRates] Cloud upsert error:', err);
       }
     }
+    markWorkspaceClean({ rates: cleanRates });
     return cleanRates;
   };
 
@@ -1053,53 +1076,7 @@ export function AppProvider({ children }) {
     return [];
   });
 
-  // Automatically keep pump_last_fuel_rates and pump_nozzle_master_config synchronized
-  useEffect(() => {
-    if (rates && typeof rates === 'object') {
-      try {
-        localStorage.setItem('pump_last_fuel_rates', JSON.stringify(rates));
-        if (currentUser?.id) {
-          localStorage.setItem(`mypump_${currentUser.id}_pump_last_fuel_rates`, JSON.stringify(rates));
-        }
-        if (dbReady) {
-          db.settings.put({
-            key: 'pump_last_fuel_rates',
-            data: rates,
-            updatedAt: new Date().toISOString()
-          }).catch(() => {});
-        }
-      } catch (e) {}
-    }
-  }, [rates, dbReady, currentUser]);
-
-  useEffect(() => {
-    if (Array.isArray(nozzles) && nozzles.length > 0) {
-      try {
-        localStorage.setItem('pump_nozzle_master_config', JSON.stringify(nozzles));
-        if (currentUser?.id) {
-          localStorage.setItem(`mypump_${currentUser.id}_pump_nozzle_master_config`, JSON.stringify(nozzles));
-        }
-        if (dbReady) {
-          db.settings.put({
-            key: 'pump_nozzle_master_config',
-            data: nozzles,
-            updatedAt: new Date().toISOString()
-          }).catch(() => {});
-        }
-      } catch (e) {}
-    }
-  }, [nozzles, dbReady, currentUser]);
-
-  useEffect(() => {
-    if (dips && typeof dips === 'object') {
-      try {
-        localStorage.setItem('pump_last_dip_levels', JSON.stringify(dips));
-        if (currentUser?.id) {
-          localStorage.setItem(`mypump_${currentUser.id}_pump_last_dip_levels`, JSON.stringify(dips));
-        }
-      } catch (e) {}
-    }
-  }, [dips, currentUser]);
+  // Working draft state for nozzles/rates/dips: only persisted upon explicit Save (Ctrl+S) / Apply Rates / Yes prompt.
 
   const [lubricants, setLubricants] = useState([]);
 
@@ -1190,6 +1167,7 @@ export function AppProvider({ children }) {
   // --- DATE-BASED HISTORICAL RETRIEVAL & CARRY-FORWARD ENGINE ---
   const loadDateSnapshot = useCallback(async (targetDate, targetShift) => {
     if (!dbReady) return;
+    isHydratingRef.current = true;
 
     try {
       // 1. Check if archived snapshot exists for targetDate
@@ -1467,6 +1445,8 @@ export function AppProvider({ children }) {
 
     } catch (err) {
       console.error('Error loading date snapshot:', err);
+    } finally {
+      scheduleHydrationSettle(150);
     }
   }, [dbReady]);
 
@@ -1480,171 +1460,460 @@ export function AppProvider({ children }) {
     loadDateSnapshot(selectedDate, activeShift);
   }, [dbReady, selectedDate, activeShift, loadDateSnapshot]);
 
-  // --- AUTO-SAVE DEBOUNCER TO INDEXEDDB (0ms UI Latency) ---
-  const saveTimeoutRef = useRef(null);
+  // --- EXCEL-STYLE SNAPSHOT, DIRTY CHECK, EXPLICIT COMMIT & GUARDED NAVIGATION ---
+  const cloneSafe = (val) => {
+    try {
+      return JSON.parse(JSON.stringify(val));
+    } catch {
+      return val;
+    }
+  };
 
-  const triggerAutoSave = useCallback(() => {
-    if (!dbReady) return;
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+  workingStateRef.current = {
+    selectedDate,
+    activeShift,
+    dips,
+    rates,
+    nozzles,
+    lubricants,
+    expenseEntries,
+    otherIncomeEntries,
+    debitEntries,
+    jamaEntries,
+    bankEntries,
+    smartBalanceEntries,
+    digitalPayEntries,
+    smartMoneyEntries,
+    denominations,
+    stationProfile,
+    ushinaDirectory,
+    pumpExpenseCategories,
+    bankAccountsMaster,
+    fuelStockState,
+    stockLedgerHistory
+  };
 
-    saveTimeoutRef.current = setTimeout(async () => {
-      try {
-        await db.transaction('rw', [
-          db.nozzleReadings,
-          db.expenses,
-          db.bankDeposits,
-          db.jamaEntries,
-          db.cashDenominations,
-          db.tankDips,
-          db.lubricants
-        ], async () => {
-          // Auto-sync nozzles
-          const oldN = await db.nozzleReadings.where('date').equals(selectedDate).toArray();
-          for (const o of oldN) await db.nozzleReadings.delete(o.id);
-          for (const n of nozzles) {
-            const { id, _localId, ...clean } = n;
-            await db.nozzleReadings.add({ ...clean, date: selectedDate, shiftId: activeShift });
-          }
+  const buildWorkspaceSnapshot = useCallback((overrides = {}) => {
+    const s = { ...workingStateRef.current, ...overrides };
+    return {
+      selectedDate: s.selectedDate,
+      activeShift: s.activeShift,
+      dips: cloneSafe(s.dips),
+      rates: cloneSafe(s.rates),
+      nozzles: cloneSafe(s.nozzles),
+      lubricants: cloneSafe(s.lubricants),
+      expenseEntries: cloneSafe(s.expenseEntries),
+      otherIncomeEntries: cloneSafe(s.otherIncomeEntries),
+      debitEntries: cloneSafe(s.debitEntries),
+      jamaEntries: cloneSafe(s.jamaEntries),
+      bankEntries: cloneSafe(s.bankEntries),
+      smartBalanceEntries: cloneSafe(s.smartBalanceEntries),
+      digitalPayEntries: cloneSafe(s.digitalPayEntries),
+      smartMoneyEntries: cloneSafe(s.smartMoneyEntries),
+      denominations: cloneSafe(s.denominations),
+      stationProfile: cloneSafe(s.stationProfile),
+      ushinaDirectory: cloneSafe(s.ushinaDirectory),
+      pumpExpenseCategories: cloneSafe(s.pumpExpenseCategories),
+      bankAccountsMaster: cloneSafe(s.bankAccountsMaster),
+      fuelStockState: cloneSafe(s.fuelStockState),
+      stockLedgerHistory: cloneSafe(s.stockLedgerHistory)
+    };
+  }, []);
 
-          // Auto-sync tank dips
-          if (dips) {
-            const oldD = await db.tankDips.where('date').equals(selectedDate).toArray();
-            for (const od of oldD) await db.tankDips.delete(od.id);
-            await db.tankDips.add({ date: selectedDate, shiftId: activeShift, ...dips });
-          }
+  const markWorkspaceClean = useCallback((overrides = {}) => {
+    if (hydrateSettleTimerRef.current) {
+      clearTimeout(hydrateSettleTimerRef.current);
+      hydrateSettleTimerRef.current = null;
+    }
+    const snap = buildWorkspaceSnapshot(overrides);
+    lastSavedSnapshotRef.current = snap;
+    setLastSavedSnapshot(snap);
+    moduleDirtyRef.current = false;
+    setHasUnsavedChanges(false);
+    isDirtyCheckReadyRef.current = true;
+    isHydratingRef.current = false;
+    return snap;
+  }, [buildWorkspaceSnapshot]);
 
-          // Auto-sync expenses
-          const oldE = await db.expenses.where('date').equals(selectedDate).toArray();
-          for (const oe of oldE) await db.expenses.delete(oe.id);
-          for (const e of expenseEntries) {
-            if (parseFloat(e.amount) > 0) {
-              await db.expenses.add({
-                date: selectedDate,
-                shiftId: activeShift,
-                category: e.category,
-                description: e.description || e.category,
-                amount: parseFloat(e.amount) || 0,
-                paymentMode: 'Cash Drawer',
-                recordedBy: 'Shift Manager'
-              });
-            }
-          }
+  function scheduleHydrationSettle(delayMs = 150) {
+    if (hydrateSettleTimerRef.current) clearTimeout(hydrateSettleTimerRef.current);
+    hydrateSettleTimerRef.current = setTimeout(() => {
+      markWorkspaceClean();
+    }, delayMs);
+  }
 
-          // Auto-sync other income (Section D - Ushina / Misc Income)
-          const oldInc = await db.otherIncome.where('date').equals(selectedDate).toArray();
-          for (const oi of oldInc) await db.otherIncome.delete(oi.id);
-          for (const inc of (otherIncomeEntries || [])) {
-            if (parseFloat(inc.amount) > 0) {
-              await db.otherIncome.add({
-                date: selectedDate,
-                shiftId: activeShift,
-                category: inc.category || inc.partyName || '',
-                description: inc.description || 'Other Income',
-                amount: parseFloat(inc.amount) || 0
-              });
-            }
-          }
-
-          // Auto-sync bank deposits
-          const oldB = await db.bankDeposits.where('date').equals(selectedDate).toArray();
-          for (const ob of oldB) await db.bankDeposits.delete(ob.id);
-          for (const b of bankEntries) {
-            if (parseFloat(b.amount) > 0) {
-              await db.bankDeposits.add({
-                date: selectedDate,
-                bankName: b.bankName,
-                accountNumber: b.accountNumber || '13495',
-                slipNo: b.slipNo || 'DEP-AUTO',
-                amount: parseFloat(b.amount) || 0,
-                depositedBy: b.depositedBy || 'Shift Manager'
-              });
-            }
-          }
-
-          // Auto-sync lubricants to central lubricants register
-          await syncSectionBToLubricants(selectedDate, lubricants);
-        });
-
-        // Auto-save shift snapshot to Day-Wise Shift Archive
-        await saveShiftSnapshotToArchive({
-          date: selectedDate,
-          shiftType: activeShift,
-          status: isLocked ? 'LOCKED' : 'DRAFT',
-          dips,
-          rates,
-          nozzles,
-          lubricants,
-          expenseEntries,
-          otherIncomeEntries,
-          debitEntries,
-          jamaEntries,
-          bankEntries,
-          smartBalanceEntries,
-          digitalPayEntries,
-          smartMoneyEntries,
-          denominations,
-          savedAt: new Date().toISOString()
-        });
-
-        // Auto-trigger cross-module calculation pipelines (Stock Patrak, Sell Patrak & Ledger)
-        await syncDailyEntryToModules(selectedDate, activeShift, {
-          lubricants,
-          nozzles,
-          debitEntries,
-          jamaEntries,
-          otherIncomeEntries,
-          expenseEntries,
-          smartBalanceEntries,
-          digitalPayEntries,
-          smartMoneyEntries,
-          bankEntries,
-          customerList,
-          rates
-        });
-
-        // Supabase Cloud Sync (Account-isolated background sync into pump_station_data)
-        if (currentUser?.id) {
-          upsertUserStationData(currentUser.id, {
-            stationProfile,
-            nozzles,
-            rates,
-            dips,
-            dailyShifts: [
-              {
-                date: selectedDate,
-                shiftType: activeShift,
-                status: isLocked ? 'LOCKED' : 'DRAFT',
-                savedAt: new Date().toISOString()
-              }
-            ],
-            otherAccounts: {
-              ushinaDirectory,
-              pumpExpenses: pumpExpenseCategories
-            },
-            bankEntries,
-            staffAttendance: {}
-          }).catch(err => console.warn('[AutoSave] Cloud upsert skipped/failed:', err));
-
-          syncStationDataToCloud(currentUser.id, {
-            date: selectedDate,
-            shiftId: activeShift,
-            fuelRates: rates,
-            nozzles,
-            dips,
-            stationProfile,
-            lastSavedAt: new Date().toISOString()
-          }).catch(() => {});
-        }
-      } catch (err) {
-        console.error('Auto-save error:', err);
-      }
-    }, 400); // 400ms debounce
-  }, [dbReady, selectedDate, activeShift, nozzles, lubricants, expenseEntries, bankEntries, dips, debitEntries, jamaEntries, digitalPayEntries, smartMoneyEntries, otherIncomeEntries, customerList, rates, currentUser, stationProfile]);
-
-  // Trigger auto-save whenever core arrays update
   useEffect(() => {
-    triggerAutoSave();
-  }, [nozzles, lubricants, expenseEntries, bankEntries, dips, debitEntries, jamaEntries, digitalPayEntries, smartMoneyEntries, otherIncomeEntries, triggerAutoSave]);
+    return () => {
+      if (hydrateSettleTimerRef.current) clearTimeout(hydrateSettleTimerRef.current);
+    };
+  }, []);
+
+  const markDirty = useCallback(() => {
+    if (isHydratingRef.current || !isDirtyCheckReadyRef.current) return;
+    moduleDirtyRef.current = true;
+    setHasUnsavedChanges(true);
+  }, []);
+
+  const registerModuleHandlers = useCallback(({ onSave = null, onDiscard = null } = {}) => {
+    moduleHandlersRef.current = { onSave, onDiscard };
+    return () => {
+      if (moduleHandlersRef.current.onSave === onSave && moduleHandlersRef.current.onDiscard === onDiscard) {
+        moduleHandlersRef.current = { onSave: null, onDiscard: null };
+      }
+    };
+  }, []);
+
+  // Automatically compare working shift state against lastSavedSnapshot (after initial hydration settles)
+  useEffect(() => {
+    if (isHydratingRef.current || !isDirtyCheckReadyRef.current || !lastSavedSnapshotRef.current) return;
+
+    const saved = lastSavedSnapshotRef.current;
+    const comparableKeys = [
+      'dips',
+      'rates',
+      'nozzles',
+      'lubricants',
+      'expenseEntries',
+      'otherIncomeEntries',
+      'debitEntries',
+      'jamaEntries',
+      'bankEntries',
+      'smartBalanceEntries',
+      'digitalPayEntries',
+      'smartMoneyEntries',
+      'denominations'
+    ];
+
+    let changed = false;
+    for (const k of comparableKeys) {
+      if (JSON.stringify(workingStateRef.current[k]) !== JSON.stringify(saved[k])) {
+        changed = true;
+        break;
+      }
+    }
+
+    if (changed) {
+      setHasUnsavedChanges(true);
+    } else if (!moduleDirtyRef.current) {
+      setHasUnsavedChanges(false);
+    }
+  }, [
+    dips,
+    rates,
+    nozzles,
+    lubricants,
+    expenseEntries,
+    otherIncomeEntries,
+    debitEntries,
+    jamaEntries,
+    bankEntries,
+    smartBalanceEntries,
+    digitalPayEntries,
+    smartMoneyEntries,
+    denominations
+  ]);
+
+  const persistWorkspaceSnapshotToStorage = useCallback(async () => {
+    const s = workingStateRef.current;
+    try {
+      await db.transaction('rw', [
+        db.nozzleReadings,
+        db.expenses,
+        db.bankDeposits,
+        db.jamaEntries,
+        db.cashDenominations,
+        db.tankDips,
+        db.lubricants,
+        db.otherIncome,
+        db.settings
+      ].filter(Boolean), async () => {
+        const oldN = await db.nozzleReadings.where('date').equals(s.selectedDate).toArray();
+        for (const o of oldN) await db.nozzleReadings.delete(o.id);
+        for (const n of (s.nozzles || [])) {
+          const { id, _localId, ...clean } = n;
+          await db.nozzleReadings.add({ ...clean, date: s.selectedDate, shiftId: s.activeShift });
+        }
+
+        if (s.dips) {
+          const oldD = await db.tankDips.where('date').equals(s.selectedDate).toArray();
+          for (const od of oldD) await db.tankDips.delete(od.id);
+          await db.tankDips.add({ date: s.selectedDate, shiftId: s.activeShift, ...s.dips });
+        }
+
+        const oldE = await db.expenses.where('date').equals(s.selectedDate).toArray();
+        for (const oe of oldE) await db.expenses.delete(oe.id);
+        for (const e of (s.expenseEntries || [])) {
+          if (parseFloat(e.amount) > 0) {
+            await db.expenses.add({
+              date: s.selectedDate,
+              shiftId: s.activeShift,
+              category: e.category,
+              description: e.description || e.category,
+              amount: parseFloat(e.amount) || 0,
+              paymentMode: 'Cash Drawer',
+              recordedBy: 'Shift Manager'
+            });
+          }
+        }
+
+        const oldInc = await db.otherIncome.where('date').equals(s.selectedDate).toArray();
+        for (const oi of oldInc) await db.otherIncome.delete(oi.id);
+        for (const inc of (s.otherIncomeEntries || [])) {
+          if (parseFloat(inc.amount) > 0) {
+            await db.otherIncome.add({
+              date: s.selectedDate,
+              shiftId: s.activeShift,
+              category: inc.category || inc.partyName || '',
+              description: inc.description || 'Other Income',
+              amount: parseFloat(inc.amount) || 0
+            });
+          }
+        }
+
+        const oldB = await db.bankDeposits.where('date').equals(s.selectedDate).toArray();
+        for (const ob of oldB) await db.bankDeposits.delete(ob.id);
+        for (const b of (s.bankEntries || [])) {
+          if (parseFloat(b.amount) > 0) {
+            await db.bankDeposits.add({
+              date: s.selectedDate,
+              bankName: b.bankName,
+              accountNumber: b.accountNumber || '13495',
+              slipNo: b.slipNo || 'DEP-AUTO',
+              amount: parseFloat(b.amount) || 0,
+              depositedBy: b.depositedBy || 'Shift Manager'
+            });
+          }
+        }
+
+        await syncSectionBToLubricants(s.selectedDate, s.lubricants || []);
+      });
+
+      if (s.rates && typeof s.rates === 'object') {
+        localStorage.setItem('pump_last_fuel_rates', JSON.stringify(s.rates));
+        if (currentUser?.id) {
+          localStorage.setItem(`mypump_${currentUser.id}_pump_last_fuel_rates`, JSON.stringify(s.rates));
+        }
+        await db.settings.put({ key: 'pump_last_fuel_rates', data: s.rates, updatedAt: new Date().toISOString() });
+      }
+      if (Array.isArray(s.nozzles) && s.nozzles.length > 0) {
+        localStorage.setItem('pump_nozzle_master_config', JSON.stringify(s.nozzles));
+        if (currentUser?.id) {
+          localStorage.setItem(`mypump_${currentUser.id}_pump_nozzle_master_config`, JSON.stringify(s.nozzles));
+        }
+        await db.settings.put({ key: 'pump_nozzle_master_config', data: s.nozzles, updatedAt: new Date().toISOString() });
+      }
+      if (s.dips && typeof s.dips === 'object') {
+        localStorage.setItem('pump_last_dip_levels', JSON.stringify(s.dips));
+        if (currentUser?.id) {
+          localStorage.setItem(`mypump_${currentUser.id}_pump_last_dip_levels`, JSON.stringify(s.dips));
+        }
+      }
+
+      await saveShiftSnapshotToArchive({
+        date: s.selectedDate,
+        shiftType: s.activeShift,
+        status: isLocked ? 'LOCKED' : 'DRAFT',
+        dips: s.dips,
+        rates: s.rates,
+        nozzles: s.nozzles,
+        lubricants: s.lubricants,
+        expenseEntries: s.expenseEntries,
+        otherIncomeEntries: s.otherIncomeEntries,
+        debitEntries: s.debitEntries,
+        jamaEntries: s.jamaEntries,
+        bankEntries: s.bankEntries,
+        smartBalanceEntries: s.smartBalanceEntries,
+        digitalPayEntries: s.digitalPayEntries,
+        smartMoneyEntries: s.smartMoneyEntries,
+        denominations: s.denominations,
+        savedAt: new Date().toISOString()
+      });
+
+      await syncDailyEntryToModules(s.selectedDate, s.activeShift, {
+        lubricants: s.lubricants,
+        nozzles: s.nozzles,
+        debitEntries: s.debitEntries,
+        jamaEntries: s.jamaEntries,
+        otherIncomeEntries: s.otherIncomeEntries,
+        expenseEntries: s.expenseEntries,
+        smartBalanceEntries: s.smartBalanceEntries,
+        digitalPayEntries: s.digitalPayEntries,
+        smartMoneyEntries: s.smartMoneyEntries,
+        bankEntries: s.bankEntries,
+        customerList,
+        rates: s.rates
+      });
+
+      if (currentUser?.id) {
+        await upsertUserStationData(currentUser.id, {
+          stationProfile: s.stationProfile,
+          nozzles: s.nozzles,
+          rates: s.rates,
+          dips: s.dips,
+          dailyShifts: [
+            {
+              date: s.selectedDate,
+              shiftType: s.activeShift,
+              status: isLocked ? 'LOCKED' : 'DRAFT',
+              savedAt: new Date().toISOString()
+            }
+          ],
+          otherAccounts: {
+            ushinaDirectory: s.ushinaDirectory,
+            pumpExpenses: s.pumpExpenseCategories
+          },
+          bankEntries: s.bankEntries,
+          staffAttendance: {}
+        });
+
+        syncStationDataToCloud(currentUser.id, {
+          date: s.selectedDate,
+          shiftId: s.activeShift,
+          fuelRates: s.rates,
+          nozzles: s.nozzles,
+          dips: s.dips,
+          stationProfile: s.stationProfile,
+          lastSavedAt: new Date().toISOString()
+        }).catch(() => {});
+      }
+    } catch (err) {
+      console.error('Explicit save error:', err);
+      throw err;
+    }
+  }, [currentUser?.id, customerList, isLocked]);
+
+  const commitAllChanges = useCallback(async ({ silent = false } = {}) => {
+    try {
+      if (typeof moduleHandlersRef.current?.onSave === 'function') {
+        await moduleHandlersRef.current.onSave({ fromGlobalSave: true });
+      } else {
+        await persistWorkspaceSnapshotToStorage();
+        if (!silent) {
+          showToast('All changes saved!', 'success');
+        }
+      }
+      markWorkspaceClean();
+      return { success: true };
+    } catch (err) {
+      console.error('[commitAllChanges] Failed:', err);
+      if (!silent) {
+        showToast('Error saving changes: ' + (err?.message || String(err)), 'error');
+      }
+      return { success: false, error: err };
+    }
+  }, [persistWorkspaceSnapshotToStorage, markWorkspaceClean]);
+
+  const discardAllChanges = useCallback(async () => {
+    isHydratingRef.current = true;
+    const snap = lastSavedSnapshotRef.current;
+    if (snap) {
+      if (snap.dips) setDips(cloneSafe(snap.dips));
+      if (snap.rates) setRates(cloneSafe(snap.rates));
+      if (snap.nozzles) setNozzles(cloneSafe(snap.nozzles));
+      if (snap.lubricants) setLubricants(cloneSafe(snap.lubricants));
+      if (snap.expenseEntries) setExpenseEntries(cloneSafe(snap.expenseEntries));
+      if (snap.otherIncomeEntries) setOtherIncomeEntries(cloneSafe(snap.otherIncomeEntries));
+      if (snap.debitEntries) setDebitEntries(cloneSafe(snap.debitEntries));
+      if (snap.jamaEntries) setJamaEntries(cloneSafe(snap.jamaEntries));
+      if (snap.bankEntries) setBankEntries(cloneSafe(snap.bankEntries));
+      if (snap.smartBalanceEntries) setSmartBalanceEntries(cloneSafe(snap.smartBalanceEntries));
+      if (snap.digitalPayEntries) setDigitalPayEntries(cloneSafe(snap.digitalPayEntries));
+      if (snap.smartMoneyEntries) setSmartMoneyEntries(cloneSafe(snap.smartMoneyEntries));
+      if (snap.denominations) setDenominations(cloneSafe(snap.denominations));
+      if (snap.stationProfile) setStationProfile(cloneSafe(snap.stationProfile));
+      if (snap.ushinaDirectory) setUshinaDirectory(cloneSafe(snap.ushinaDirectory));
+      if (snap.pumpExpenseCategories) setPumpExpenseCategories(cloneSafe(snap.pumpExpenseCategories));
+      if (snap.bankAccountsMaster) setBankAccountsMaster(cloneSafe(snap.bankAccountsMaster));
+      if (snap.fuelStockState) setFuelStockState(cloneSafe(snap.fuelStockState));
+      if (snap.stockLedgerHistory) setStockLedgerHistory(cloneSafe(snap.stockLedgerHistory));
+    }
+
+    if (typeof moduleHandlersRef.current?.onDiscard === 'function') {
+      try {
+        await moduleHandlersRef.current.onDiscard(snap);
+      } catch (err) {
+        console.warn('[discardAllChanges] Module discard warning:', err);
+      }
+    }
+
+    moduleDirtyRef.current = false;
+    setHasUnsavedChanges(false);
+    setTimeout(() => {
+      isHydratingRef.current = false;
+    }, 100);
+  }, []);
+
+  const executeTransition = useCallback(async (transition) => {
+    if (!transition) return;
+    if (transition.type === 'tab') {
+      setActiveTabState(transition.targetTab);
+    } else if (transition.type === 'logout') {
+      if (typeof logout === 'function') {
+        await logout(transition.targetMode || 'signin');
+      }
+    } else if (transition.type === 'date') {
+      setSelectedDateState(transition.targetDate);
+    } else if (transition.type === 'shift') {
+      setActiveShiftState(transition.targetShift);
+    }
+  }, [logout]);
+
+  const setActiveTab = useCallback((nextTab) => {
+    if (!nextTab || nextTab === workingStateRef.current.activeTab && nextTab === activeTab) return;
+    if (hasUnsavedChangesRef.current) {
+      setPendingTransition({ type: 'tab', targetTab: nextTab });
+      return;
+    }
+    setActiveTabState(nextTab);
+  }, [activeTab]);
+
+  const setSelectedDate = useCallback((nextDate) => {
+    if (!nextDate || nextDate === selectedDate) return;
+    if (hasUnsavedChangesRef.current) {
+      setPendingTransition({ type: 'date', targetDate: nextDate });
+      return;
+    }
+    setSelectedDateState(nextDate);
+  }, [selectedDate]);
+
+  const setActiveShift = useCallback((nextShift) => {
+    if (!nextShift || nextShift === activeShift) return;
+    if (hasUnsavedChangesRef.current) {
+      setPendingTransition({ type: 'shift', targetShift: nextShift });
+      return;
+    }
+    setActiveShiftState(nextShift);
+  }, [activeShift]);
+
+  const requestProtectedLogout = useCallback(async (targetMode = 'signin') => {
+    if (hasUnsavedChangesRef.current) {
+      setPendingTransition({ type: 'logout', targetMode });
+      return;
+    }
+    if (typeof logout === 'function') {
+      await logout(targetMode);
+    }
+  }, [logout]);
+
+  const confirmSaveAndProceed = useCallback(async () => {
+    const result = await commitAllChanges();
+    if (result?.success !== false) {
+      const next = pendingTransition;
+      setPendingTransition(null);
+      await executeTransition(next);
+    }
+  }, [commitAllChanges, pendingTransition, executeTransition]);
+
+  const discardAndProceed = useCallback(async () => {
+    await discardAllChanges();
+    const next = pendingTransition;
+    setPendingTransition(null);
+    await executeTransition(next);
+  }, [discardAllChanges, pendingTransition, executeTransition]);
+
+  const cancelPendingTransition = useCallback(() => {
+    setPendingTransition(null);
+  }, []);
 
   // --- PURE IN-MEMORY SHIFT ADVANCEMENT SIMULATION ---
   const simulateSaveToNextShift = useCallback(() => {
@@ -1754,8 +2023,10 @@ export function AppProvider({ children }) {
     setBankEntries([]);
     setDenominations({ n2000: 0, n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0, coins: 0 });
 
-    // 3. Visually advance the date
-    setSelectedDate(nextDate);
+    // 3. Visually advance the date without triggering unsaved prompt
+    isHydratingRef.current = true;
+    setSelectedDateState(nextDate);
+    scheduleHydrationSettle(150);
 
     // 4. Show confirmation toast
     showToast(`Shift Saved Successfully! Data committed for ${currentDate}.`, 'success');
@@ -1775,6 +2046,20 @@ export function AppProvider({ children }) {
       value={{
         activeTab,
         setActiveTab,
+        // Excel-Style Unsaved Changes Guard
+        hasUnsavedChanges,
+        setHasUnsavedChanges,
+        lastSavedSnapshot,
+        markDirty,
+        markWorkspaceClean,
+        registerModuleHandlers,
+        commitAllChanges,
+        discardAllChanges,
+        pendingTransition,
+        requestProtectedLogout,
+        confirmSaveAndProceed,
+        discardAndProceed,
+        cancelPendingTransition,
         isDarkMode,
         toggleTheme,
         selectedDate,
@@ -1955,7 +2240,20 @@ export function useApp() {
       setDenominations: () => {},
       customerList: [],
       setCustomerList: () => {},
-      loadDateSnapshot: async () => {}
+      loadDateSnapshot: async () => {},
+      hasUnsavedChanges: false,
+      setHasUnsavedChanges: () => {},
+      lastSavedSnapshot: null,
+      markDirty: () => {},
+      markWorkspaceClean: () => {},
+      registerModuleHandlers: () => () => {},
+      commitAllChanges: async () => ({ success: true }),
+      discardAllChanges: async () => {},
+      pendingTransition: null,
+      requestProtectedLogout: async () => {},
+      confirmSaveAndProceed: async () => {},
+      discardAndProceed: async () => {},
+      cancelPendingTransition: () => {}
     };
   }
   return context;

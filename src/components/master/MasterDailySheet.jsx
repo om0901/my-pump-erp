@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useApp } from '../../context/AppContext';
@@ -90,7 +90,10 @@ export default function MasterDailySheet() {
     updateCngDispensedLive = () => {},
     ushinaDirectory = [],
     ushinaDirectoryList = ushinaDirectory,
-    pumpExpenseCategories = []
+    pumpExpenseCategories = [],
+    hasUnsavedChanges,
+    markWorkspaceClean,
+    registerModuleHandlers
   } = useApp();
 
   const [isArchivedView, setIsArchivedView] = useState(false);
@@ -1056,6 +1059,9 @@ export default function MasterDailySheet() {
             localStorage.setItem(`mypump_${userId}_pump_nozzle_master_config`, JSON.stringify(updated));
           }
         } catch (err) {}
+        if (markWorkspaceClean) {
+          markWorkspaceClean({ rates: lockedRates, nozzles: updated });
+        }
       }
       showToast('Fuel Rates Locked & Applied to All Nozzles!', 'success');
     } catch (err) {
@@ -2861,24 +2867,26 @@ export default function MasterDailySheet() {
       } else {
         showToast('All Station Data Saved to Your Account!', 'success');
       }
+      if (markWorkspaceClean) {
+        markWorkspaceClean();
+      }
     } catch (err) {
       console.error('Handled action error without reloading:', err);
       showToast('Error saving Daily Shift: ' + (err?.message || String(err)), 'error');
+      throw err;
     }
   };
 
   const handleSaveAllSections = handleSaveMasterShift;
+  const saveMasterShiftRef = useRef(handleSaveMasterShift);
+  saveMasterShiftRef.current = handleSaveMasterShift;
 
   useEffect(() => {
-    const handleGlobalKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
-        e.preventDefault();
-        handleSaveMasterShift();
-      }
-    };
-    window.addEventListener('keydown', handleGlobalKeyDown);
-    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [selectedDate, activeShift, dips, rates, nozzles, lubricants, expenseEntries, otherIncomeEntries, debitEntries, jamaEntries, bankEntries, denominations]);
+    if (!registerModuleHandlers) return;
+    return registerModuleHandlers({
+      onSave: () => saveMasterShiftRef.current?.()
+    });
+  }, [registerModuleHandlers]);
 
   const goToToday = () => {
     if (setSelectedDate) setSelectedDate(todayStr);
@@ -2939,6 +2947,13 @@ export default function MasterDailySheet() {
             <Calculator className="w-3.5 h-3.5 text-emerald-400" />
             <span>💵 Cash Denomination (Kupan)</span>
           </button>
+
+          {hasUnsavedChanges && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              <span>Unsaved Changes •</span>
+            </span>
+          )}
 
           <button type="button"
             onClick={handleSaveMasterShift}

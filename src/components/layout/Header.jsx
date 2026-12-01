@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { Clock, User, LogOut, ChevronDown, Building, ShieldCheck, UserCheck, KeyRound, LogIn, UserPlus, Power } from 'lucide-react';
+import { Clock, LogOut, ChevronDown, UserCheck, LogIn, UserPlus, Power, Save, Loader2 } from 'lucide-react';
 
 export default function Header() {
   const {
@@ -9,11 +9,15 @@ export default function Header() {
     setSelectedDate,
     activeShift,
     setActiveShift,
-    stationProfile
+    stationProfile,
+    hasUnsavedChanges,
+    commitAllChanges,
+    requestProtectedLogout
   } = useApp();
 
-  const { currentUser, isAuthenticated, logout, openAuthModal } = useAuth();
+  const { currentUser, isAuthenticated } = useAuth();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [isSavingHeader, setIsSavingHeader] = useState(false);
   const menuRef = useRef(null);
 
   const getTodayDateStr = () => {
@@ -86,6 +90,49 @@ export default function Header() {
           </select>
         </div>
 
+        {/* Unsaved Changes Indicator Pill & Global Save (Ctrl+S) */}
+        {isAuthenticated && (
+          <div className="flex items-center gap-2 shrink-0">
+            {hasUnsavedChanges && (
+              <span
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold animate-fadeIn"
+                title="You have unsaved edits. Press Ctrl+S or click Save."
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-pulse" />
+                <span>Unsaved Changes •</span>
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={isSavingHeader}
+              onClick={async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (isSavingHeader) return;
+                setIsSavingHeader(true);
+                try {
+                  await commitAllChanges();
+                } finally {
+                  setIsSavingHeader(false);
+                }
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-2xs ${
+                hasUnsavedChanges
+                  ? 'bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white shadow-sm shadow-orange-500/20'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white'
+              } disabled:opacity-60`}
+              title="Save All Changes (Ctrl+S)"
+            >
+              {isSavingHeader ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">{isSavingHeader ? 'Saving...' : 'Save (Ctrl+S)'}</span>
+            </button>
+          </div>
+        )}
+
         {/* Direct Action Buttons: Login & Sign Up (Shown only when logged out) */}
         {!isAuthenticated && (
           <div className="flex items-center gap-1.5 shrink-0">
@@ -157,7 +204,7 @@ export default function Header() {
                     e.preventDefault();
                     e.stopPropagation();
                     setShowProfileMenu(false);
-                    await logout('signin');
+                    await requestProtectedLogout('signin');
                   }}
                   className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-2 cursor-pointer transition-colors"
                 >
@@ -170,7 +217,7 @@ export default function Header() {
                     e.preventDefault();
                     e.stopPropagation();
                     setShowProfileMenu(false);
-                    await logout('signup');
+                    await requestProtectedLogout('signup');
                   }}
                   className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-orange-700 hover:bg-orange-50 flex items-center gap-2 cursor-pointer transition-colors"
                 >
@@ -183,7 +230,7 @@ export default function Header() {
                     e.preventDefault();
                     e.stopPropagation();
                     setShowProfileMenu(false);
-                    await logout('signin');
+                    await requestProtectedLogout('signin');
                   }}
                   className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer transition-colors"
                 >

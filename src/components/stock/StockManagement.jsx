@@ -21,7 +21,9 @@ export default function StockManagement() {
     fuelStockState = {},
     stockLedgerHistory = {},
     setStockLedgerHistory,
-    updateReceivedStock
+    updateReceivedStock,
+    markWorkspaceClean,
+    registerModuleHandlers
   } = useApp();
   const [tanks, setTanks] = useState([]);
   const [activeTankId, setActiveTankId] = useState(null);
@@ -553,6 +555,7 @@ export default function StockManagement() {
 
   const handleSaveSheet = async () => {
     showToast('Saved Excel Tank Sheet to in-memory state & database!', 'success');
+    if (markWorkspaceClean) markWorkspaceClean();
     if (!activeTankId) return;
     try {
       await db.transaction('rw', db.tankLedger, async () => {
@@ -569,6 +572,16 @@ export default function StockManagement() {
       console.warn('DB persistence skipped in simulation mode:', err);
     }
   };
+
+  const saveStockSheetRef = useRef(handleSaveSheet);
+  saveStockSheetRef.current = handleSaveSheet;
+
+  useEffect(() => {
+    if (!registerModuleHandlers) return;
+    return registerModuleHandlers({
+      onSave: () => saveStockSheetRef.current?.()
+    });
+  }, [registerModuleHandlers]);
 
   const handleExportCSV = () => {
     const currentTank = tanks.find(t => t.id === activeTankId);
