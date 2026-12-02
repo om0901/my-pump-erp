@@ -2935,10 +2935,10 @@ export default function MasterDailySheet() {
     if (setSelectedDate) setSelectedDate(todayStr);
   };
 
-  if (!dbReady) return <div className="p-8 text-center text-sm font-semibold text-slate-300">Loading Rojmel Daily Shift Sheet...</div>;
+  if (!dbReady) return <div className="p-8 text-center text-sm font-semibold text-slate-700">Loading Rojmel Daily Shift Sheet...</div>;
 
   return (
-    <div className="p-3.5 space-y-3.5 animate-fadeIn pb-20 bg-[#0c121d] min-h-screen text-slate-200 font-sans">
+    <div className="p-3.5 space-y-3.5 animate-fadeIn pb-20 bg-[#E0F2FE]/45 min-h-screen text-slate-900 font-sans">
       {/* HISTORICAL ARCHIVE READ-ONLY BANNER */}
       {(isArchivedView || isLocked || isHistoricalView) && (
         <HistoricalBanner
@@ -2950,14 +2950,14 @@ export default function MasterDailySheet() {
       )}
 
       {/* 1. HEADER & GLOBAL BAR */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-[#121927] p-3 rounded-xl border border-[#1e293b] shadow-lg">
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-sky-200/80 shadow-sm">
         <div className="flex items-center gap-2.5">
-          <Fuel className="w-5 h-5 text-orange-400" />
+          <Fuel className="w-5 h-5 text-[#0284C7]" />
           <div className="flex items-center gap-2">
-            <h2 className="text-[14px] font-semibold text-slate-100 tracking-wide">
+            <h2 className="text-[14px] font-bold text-slate-900 tracking-wide">
               {stationProfile?.fuelStationName || "Shital Petroleum, Kheralu"}
             </h2>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-orange-500/15 text-orange-300 border border-orange-500/30">
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-sky-50 text-[#0369A1] border border-sky-200">
               Rojmel
             </span>
           </div>
@@ -2985,10 +2985,10 @@ export default function MasterDailySheet() {
                 console.error('Handled cash calc error:', err);
               }
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#172033] hover:bg-[#1f2b45] text-slate-300 border border-[#23304a] text-xs font-semibold tracking-wide transition-all active:scale-95 cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-sky-50 text-slate-800 border border-slate-300 text-xs font-semibold tracking-wide transition-all active:scale-95 cursor-pointer"
           >
-            <Calculator className="w-3.5 h-3.5 text-emerald-400" />
-            <span>💵 Cash Denomination (Kupan)</span>
+            <Calculator className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Cash Denomination (Kupan)</span>
           </button>
 
           {hasUnsavedChanges && (
@@ -3444,54 +3444,54 @@ export default function MasterDailySheet() {
         </div>
 
         {/* Station Grand Summary (Full Section A Footer) */}
-        <div className="bg-[#0e1420] border border-[#1b2537] p-2.5 rounded-lg space-y-2 mt-2.5">
+        <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-xl space-y-2 mt-2.5">
           <div className="flex items-center justify-between">
-            <h4 className="text-[12px] font-medium text-slate-300 uppercase tracking-wide flex items-center gap-1.5">
-              <IndianRupee className="w-3.5 h-3.5 text-emerald-400" /> Section A: Fuel Product Sales Rakam Summary
+            <h4 className="text-[12px] font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
+              <IndianRupee className="w-3.5 h-3.5 text-emerald-700" /> Section A: Fuel Product Sales Rakam Summary
             </h4>
-            <span className="text-[11px] font-medium text-slate-400 font-mono">
+            <span className="text-[11px] font-semibold text-slate-700 font-mono">
               Total Volume: {totalFuelSalesLitres.toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2">
             {/* Petrol Sale Rakam */}
-            <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg">
-              <div className="text-[10px] font-medium text-emerald-400 uppercase tracking-wide">MS Petrol Rakam</div>
-              <div className="text-[13px] font-bold text-slate-100 font-mono tabular-nums mt-0.5">
+            <div className="bg-white border border-slate-200 p-2 rounded-lg">
+              <div className="text-[10px] font-bold text-emerald-700 uppercase tracking-wide">MS Petrol Rakam</div>
+              <div className="text-[13px] font-bold text-slate-900 font-mono tabular-nums mt-0.5">
                 ₹{nozzleTotals.petrolAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </div>
             </div>
 
             {/* Diesel Sale Rakam */}
-            <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg">
-              <div className="text-[10px] font-medium text-amber-400 uppercase tracking-wide">HSD Diesel Rakam</div>
-              <div className="text-[13px] font-bold text-slate-100 font-mono tabular-nums mt-0.5">
+            <div className="bg-white border border-slate-200 p-2 rounded-lg">
+              <div className="text-[10px] font-bold text-[#0284C7] uppercase tracking-wide">HSD Diesel Rakam</div>
+              <div className="text-[13px] font-bold text-slate-900 font-mono tabular-nums mt-0.5">
                 ₹{nozzleTotals.dieselAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </div>
             </div>
 
             {/* Speed Sale Rakam */}
-            <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg">
-              <div className="text-[10px] font-medium text-purple-400 uppercase tracking-wide">Speed Petrol Rakam</div>
-              <div className="text-[13px] font-bold text-slate-100 font-mono tabular-nums mt-0.5">
+            <div className="bg-white border border-slate-200 p-2 rounded-lg">
+              <div className="text-[10px] font-bold text-[#1E3A8A] uppercase tracking-wide">Speed Petrol Rakam</div>
+              <div className="text-[13px] font-bold text-slate-900 font-mono tabular-nums mt-0.5">
                 ₹{nozzleTotals.speedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </div>
             </div>
 
             {/* CNG Sale Rakam */}
-            <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg">
-              <div className="text-[10px] font-medium text-blue-400 uppercase tracking-wide">CNG Sale Rakam</div>
-              <div className="text-[13px] font-bold text-slate-100 font-mono tabular-nums mt-0.5">
+            <div className="bg-white border border-slate-200 p-2 rounded-lg">
+              <div className="text-[10px] font-bold text-cyan-800 uppercase tracking-wide">CNG Sale Rakam</div>
+              <div className="text-[13px] font-bold text-slate-900 font-mono tabular-nums mt-0.5">
                 ₹{totalCngAmtCombined.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </div>
             </div>
 
             {/* Grand Total Revenue */}
-            <div className="bg-[#0f1726] border border-[#1e293b] p-2 rounded-lg flex flex-col justify-between">
-              <div className="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider">Total Fuel Revenue</div>
-              <div className="text-[13px] font-bold font-mono tabular-nums mt-0.5 text-emerald-400 flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 inline-block animate-pulse"></span>
+            <div className="bg-[#F0F9FF] border border-sky-200 p-2 rounded-lg flex flex-col justify-between">
+              <div className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">Total Fuel Revenue</div>
+              <div className="text-[13px] font-bold font-mono tabular-nums mt-0.5 text-emerald-700 flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-emerald-600 inline-block animate-pulse"></span>
                 ₹{totalFuelSalesAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </div>
             </div>
@@ -3519,35 +3519,35 @@ export default function MasterDailySheet() {
           </div>
         </div>
 
-        <div className="bg-[#0e1420] border border-[#1b2537] rounded-lg p-2.5 overflow-hidden">
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-800">
-                  <th className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider py-1.5 px-2.5 text-left bg-slate-900/60 border-b border-slate-800">PRODUCT NAME</th>
-                  <th className="text-[11px] font-semibold text-blue-400 uppercase tracking-wider py-1.5 px-2 text-right bg-slate-900/60 border-b border-slate-800 w-28">VOLUME (L)</th>
-                  <th className="text-[11px] font-semibold text-amber-400 uppercase tracking-wider py-1.5 px-2 text-right bg-slate-900/60 border-b border-slate-800 w-24">SOLD QTY</th>
-                  <th className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider py-1.5 px-2 text-right bg-slate-900/60 border-b border-slate-800 w-24">UNIT PRICE (₹)</th>
-                  <th className="text-[11px] font-semibold text-emerald-400 uppercase tracking-wider py-1.5 px-2.5 text-right bg-slate-900/60 border-b border-slate-800 w-32">TOTAL SALE (₹)</th>
-                  <th className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider py-1.5 px-2 text-center bg-slate-900/60 border-b border-slate-800 w-12">ACTION</th>
+                <tr className="border-b border-[#163A63]">
+                  <th className="text-[11px] font-bold text-white uppercase tracking-wider py-1.5 px-2.5 text-left bg-[#0B2545]">PRODUCT NAME</th>
+                  <th className="text-[11px] font-bold text-[#38BDF8] uppercase tracking-wider py-1.5 px-2 text-right bg-[#0B2545] w-28">VOLUME (L)</th>
+                  <th className="text-[11px] font-bold text-[#7DD3FC] uppercase tracking-wider py-1.5 px-2 text-right bg-[#0B2545] w-24">SOLD QTY</th>
+                  <th className="text-[11px] font-bold text-white uppercase tracking-wider py-1.5 px-2 text-right bg-[#0B2545] w-24">UNIT PRICE (₹)</th>
+                  <th className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider py-1.5 px-2.5 text-right bg-[#0B2545] w-32">TOTAL SALE (₹)</th>
+                  <th className="text-[11px] font-bold text-white uppercase tracking-wider py-1.5 px-2 text-center bg-[#0B2545] w-12">ACTION</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1b2537]">
+              <tbody className="divide-y divide-slate-200">
                 {lubricants.map((l, idx) => {
                   const total = calculateLubricantRowTotal(l);
                   return (
-                    <tr key={l.id || l.syncId || `lube-${idx}`} className="bg-[#121927] hover:bg-[#172033] transition-colors">
+                    <tr key={l.id || l.syncId || `lube-${idx}`} className="bg-white hover:bg-sky-50/40 transition-colors">
                       <td className="p-1.5">
                         <select
                           value={l.productName || getFirstValidLubricant(idx)}
                           onChange={(e) => updateLubricantItem(idx, 'productName', e.target.value)}
-                          className="w-full bg-[#172033] border border-[#23304a] rounded px-2.5 py-1 text-xs text-slate-100 outline-none cursor-pointer"
+                          className="w-full bg-white border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-semibold outline-none cursor-pointer"
                         >
                           {l.productName && !activeLubricantOptions.some(opt => opt.name === l.productName) && (
-                            <option value={l.productName} className="bg-[#121927]">{l.productName}</option>
+                            <option value={l.productName} className="bg-white text-slate-900">{l.productName}</option>
                           )}
                           {activeLubricantOptions.map((opt) => (
-                            <option key={opt.id || opt.name} value={opt.name} className="bg-[#121927]">
+                            <option key={opt.id || opt.name} value={opt.name} className="bg-white text-slate-900">
                               {opt.name} ({opt.volume}L)
                             </option>
                           ))}
@@ -3564,14 +3564,14 @@ export default function MasterDailySheet() {
                               : 0
                           }
                           onChange={(val) => updateLubricantItem(idx, 'litreVolume', val)}
-                          className="w-24 bg-[#172033] border border-[#23304a] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-blue-400 text-xs px-2 py-1 rounded text-right font-mono outline-none tabular-nums"
+                          className="w-24 bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] text-slate-900 font-semibold text-xs px-2 py-1 rounded text-right font-mono outline-none tabular-nums"
                         />
                       </td>
                       <td className="p-1.5 text-right">
                         <NumericInput
                           value={l.soldQty ?? l.soldCount ?? 0}
                           onChange={(val) => updateLubricantItem(idx, 'soldQty', val)}
-                          className="w-20 bg-[#172033] border border-[#23304a] focus:border-amber-500 focus:ring-1 focus:ring-amber-500 text-amber-400 text-xs px-2 py-1 rounded text-right font-mono outline-none tabular-nums font-semibold"
+                          className="w-20 bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] text-slate-900 text-xs px-2 py-1 rounded text-right font-mono outline-none tabular-nums font-bold"
                         />
                       </td>
                       <td className="p-1.5 text-right">
@@ -3579,16 +3579,16 @@ export default function MasterDailySheet() {
                           step="0.01"
                           value={l.unitPrice ?? l.rate ?? 0}
                           onChange={(val) => updateLubricantItem(idx, 'unitPrice', val)}
-                          className="w-20 bg-[#172033] border border-[#23304a] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-100 text-xs px-2 py-1 rounded text-right font-mono outline-none tabular-nums"
+                          className="w-20 bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] text-slate-900 font-semibold text-xs px-2 py-1 rounded text-right font-mono outline-none tabular-nums"
                         />
                       </td>
-                      <td className="p-1.5 text-right font-mono font-bold text-xs text-emerald-400 tabular-nums">
+                      <td className="p-1.5 text-right font-mono font-bold text-xs text-emerald-700 tabular-nums">
                         ₹{total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
                       <td className="p-1.5 text-center">
                         <button type="button"
                           onClick={(e) => handleDeleteLubricantRow(idx, e)}
-                          className="p-1 rounded bg-rose-950/40 border border-rose-800/40 text-rose-400 hover:bg-rose-900/60 transition-all cursor-pointer"
+                          className="p-1 rounded bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -3602,33 +3602,33 @@ export default function MasterDailySheet() {
         </div>
 
         {/* Section B Footer: 3 Aggregated Totals Summary Bar */}
-        <div className="bg-[#0e1420] border border-[#1b2537] p-2.5 rounded-lg flex flex-wrap items-center justify-between gap-2.5 text-xs font-mono">
+        <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs font-mono">
           <div className="flex items-center gap-2">
-            <Droplet className="w-3.5 h-3.5 text-amber-400" />
-            <span className="text-slate-300 uppercase font-semibold text-[11px] tracking-wider">Lubricants Summary</span>
+            <Droplet className="w-3.5 h-3.5 text-[#0284C7]" />
+            <span className="text-slate-900 uppercase font-bold text-[11px] tracking-wider">Lubricants Summary</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             {/* 1. Total Litres / Volume */}
-            <div className="bg-[#121927] border border-[#1e293b] px-2.5 py-1 rounded-lg flex items-center gap-1.5">
-              <span className="text-slate-400 text-[10px] uppercase">Dispensed Vol:</span>
-              <span className="text-slate-100 font-mono font-bold text-xs tabular-nums">
+            <div className="bg-white border border-slate-200 px-2.5 py-1 rounded-lg flex items-center gap-1.5">
+              <span className="text-slate-700 font-semibold text-[10px] uppercase">Dispensed Vol:</span>
+              <span className="text-slate-900 font-mono font-bold text-xs tabular-nums">
                 {sumOfTotalVolume.toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
               </span>
             </div>
 
             {/* 2. Total Sold Qty */}
-            <div className="bg-[#121927] border border-[#1e293b] px-2.5 py-1 rounded-lg flex items-center gap-1.5">
-              <span className="text-slate-400 text-[10px] uppercase">Sold Qty:</span>
-              <span className="text-amber-400 font-mono font-bold text-xs tabular-nums">
+            <div className="bg-white border border-slate-200 px-2.5 py-1 rounded-lg flex items-center gap-1.5">
+              <span className="text-slate-700 font-semibold text-[10px] uppercase">Sold Qty:</span>
+              <span className="text-[#0284C7] font-mono font-bold text-xs tabular-nums">
                 {sumOfSoldQty.toLocaleString()} Pcs
               </span>
             </div>
 
             {/* 3. Total Sell Amount (Rakam) */}
-            <div className="bg-[#0f1726] border border-[#1e293b] px-3 py-1 rounded-lg flex items-center gap-2 text-emerald-400 font-bold">
-              <span className="text-[10px] uppercase tracking-wider">Total Sale Rakam:</span>
-              <span className="text-emerald-400 font-mono font-bold text-xs md:text-sm tabular-nums">
+            <div className="bg-[#F0F9FF] border border-sky-200 px-3 py-1 rounded-lg flex items-center gap-2 text-emerald-700 font-bold">
+              <span className="text-[10px] uppercase tracking-wider text-slate-900">Total Sale Rakam:</span>
+              <span className="text-emerald-700 font-mono font-bold text-xs md:text-sm tabular-nums">
                 ₹{grandTotalSellAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
@@ -3639,7 +3639,7 @@ export default function MasterDailySheet() {
       {/* ROW 1 GRID: SECTION C (CREDITERS) & SECTION D (OTHER INCOME) SIDE-BY-SIDE */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
         {/* 3. SECTION C: CREDITERS */}
-        <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3 h-full flex flex-col justify-between">
+        <div className="bg-white border border-sky-200/80 rounded-2xl shadow-sm p-3.5 space-y-3 h-full flex flex-col justify-between">
           <div className="space-y-2.5">
             <div className="card-header-dark bg-[#0B2545] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -3659,7 +3659,7 @@ export default function MasterDailySheet() {
               </div>
             </div>
 
-            <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold uppercase text-slate-400 pb-1 px-1">
+            <div className="grid grid-cols-12 gap-2 text-[10px] font-bold uppercase text-slate-700 pb-1 px-1">
               <div className="col-span-4">CREDITOR / PARTY</div>
               <div className="col-span-4">PAYMENT MODE</div>
               <div className="col-span-3 text-right">AMOUNT (₹)</div>
@@ -3668,7 +3668,7 @@ export default function MasterDailySheet() {
 
             <div className="space-y-1.5">
               {jamaEntries.map((j, idx) => (
-                <div key={j.id || j.syncId || `jama-${idx}`} className="p-2 rounded-lg bg-[#0e1420] border border-[#1b2537] grid grid-cols-12 gap-2 text-xs items-center">
+                <div key={j.id || j.syncId || `jama-${idx}`} className="p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
                   <div className="col-span-4">
                     <select
                       value={j.customerId || (activePartiesList.find(c => c.name === j.customerName)?.id || activePartiesList[0]?.id || 1)}
@@ -3681,11 +3681,11 @@ export default function MasterDailySheet() {
                         setJamaEntries(updated);
                         if (syncCreditorPayment) syncCreditorPayment(updated);
                       }}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 text-slate-100 text-xs outline-none truncate cursor-pointer"
+                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 font-semibold text-xs outline-none truncate cursor-pointer"
                     >
-                      <option value="" disabled className="bg-[#121927]">Select Party Name...</option>
+                      <option value="" disabled className="bg-white text-slate-900">Select Party Name...</option>
                       {activePartiesList.map(cust => (
-                        <option key={cust.id || cust.name} value={cust.id || cust.name} className="bg-[#121927] text-slate-100">
+                        <option key={cust.id || cust.name} value={cust.id || cust.name} className="bg-white text-slate-900">
                           {cust.name} {cust.village ? `(${cust.village})` : ''}
                         </option>
                       ))}
@@ -3700,11 +3700,11 @@ export default function MasterDailySheet() {
                         setJamaEntries(updated);
                         if (syncCreditorPayment) syncCreditorPayment(updated);
                       }}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 text-slate-100 text-xs outline-none cursor-pointer"
+                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 font-semibold text-xs outline-none cursor-pointer"
                     >
-                      <option value="Cash" className="bg-[#121927]">Cash In Hand</option>
-                      <option value="Cheque" className="bg-[#121927]">Cheque Deposit</option>
-                      <option value="UPI" className="bg-[#121927]">UPI Transfer</option>
+                      <option value="Cash" className="bg-white text-slate-900">Cash In Hand</option>
+                      <option value="Cheque" className="bg-white text-slate-900">Cheque Deposit</option>
+                      <option value="UPI" className="bg-white text-slate-900">UPI Transfer</option>
                     </select>
                   </div>
                   <div className="col-span-3">
@@ -3717,13 +3717,13 @@ export default function MasterDailySheet() {
                         setJamaEntries(updated);
                         if (syncCreditorPayment) syncCreditorPayment(updated);
                       }}
-                      className="w-full bg-[#172033] border border-[#23304a] focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded px-2 py-1 font-mono text-xs font-semibold text-emerald-400 outline-none text-right tabular-nums"
+                      className="w-full bg-white border border-slate-300 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500 rounded px-2 py-1 font-mono text-xs font-bold text-emerald-700 outline-none text-right tabular-nums"
                     />
                   </div>
                   <div className="col-span-1 text-center">
                     <button type="button"
                       onClick={(e) => handleDeleteJamaRow(idx, e)}
-                      className="p-1 rounded bg-rose-950/40 border border-rose-800/40 text-rose-400 hover:bg-rose-900/60 transition-all cursor-pointer"
+                      className="p-1 rounded bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                       title="Remove Crediter Entry"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -3735,19 +3735,19 @@ export default function MasterDailySheet() {
           </div>
 
           {/* Section C Footer Summary */}
-          <div className="bg-[#0e1420] border border-[#1b2537] p-2 rounded-lg mt-2.5 flex items-center justify-between gap-2 text-xs font-mono">
+          <div className="bg-[#F0F9FF] border border-sky-200 p-2 rounded-lg mt-2.5 flex items-center justify-between gap-2 text-xs font-mono">
             <div className="flex items-center gap-1.5">
-              <IndianRupee className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-slate-400 uppercase text-[10px] tracking-wider">Creditor Total:</span>
+              <IndianRupee className="w-3.5 h-3.5 text-emerald-700" />
+              <span className="text-slate-900 font-bold uppercase text-[10px] tracking-wider">Creditor Total:</span>
             </div>
-            <div className="text-emerald-400 font-mono font-bold text-xs md:text-sm tabular-nums">
+            <div className="text-emerald-700 font-mono font-bold text-xs md:text-sm tabular-nums">
               ₹{totalJamaRecovered.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
           </div>
         </div>
 
         {/* 4. SECTION D: OTHER INCOME */}
-        <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3 h-full flex flex-col justify-between">
+        <div className="bg-white border border-sky-200/80 rounded-2xl shadow-sm p-3.5 space-y-3 h-full flex flex-col justify-between">
           <div className="space-y-2.5">
             <div className="card-header-dark bg-[#0B2545] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -3767,7 +3767,7 @@ export default function MasterDailySheet() {
               </div>
             </div>
 
-            <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold uppercase text-slate-400 pb-1 px-1">
+            <div className="grid grid-cols-12 gap-2 text-[10px] font-bold uppercase text-slate-700 pb-1 px-1">
               <div className="col-span-4">SOURCE / CATEGORY</div>
               <div className="col-span-4">DESCRIPTION / REMARKS</div>
               <div className="col-span-3 text-right">AMOUNT (₹)</div>
@@ -3781,7 +3781,7 @@ export default function MasterDailySheet() {
                 const currentCategory = i.category || activeParty.name;
 
                 return (
-                  <div key={i.id || `inc-${idx}`} className="p-2 rounded-lg bg-[#0e1420] border border-[#1b2537] grid grid-cols-12 gap-2 text-xs items-center">
+                  <div key={i.id || `inc-${idx}`} className="p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
                     <div className="col-span-4">
                       <select
                         value={currentCategory}
@@ -3797,15 +3797,15 @@ export default function MasterDailySheet() {
                           };
                           setOtherIncomeEntries(updated);
                         }}
-                        className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 text-slate-100 text-xs outline-none cursor-pointer font-medium"
+                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 text-xs outline-none cursor-pointer font-semibold"
                       >
                         {partyList.map(party => (
-                          <option key={party.id || party.name} value={party.name} className="bg-[#121927]">
+                          <option key={party.id || party.name} value={party.name} className="bg-white text-slate-900">
                             {party.name}
                           </option>
                         ))}
                         {currentCategory && !partyList.some(p => p.name === currentCategory) && (
-                          <option value={currentCategory} className="bg-[#121927]">{currentCategory}</option>
+                          <option value={currentCategory} className="bg-white text-slate-900">{currentCategory}</option>
                         )}
                       </select>
                     </div>
@@ -3826,7 +3826,7 @@ export default function MasterDailySheet() {
                           };
                           setOtherIncomeEntries(updated);
                         }}
-                        className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 text-slate-300 text-xs outline-none"
+                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 font-medium text-xs outline-none"
                       />
                     </div>
                     <div className="col-span-3">
@@ -3845,13 +3845,13 @@ export default function MasterDailySheet() {
                           };
                           setOtherIncomeEntries(updated);
                         }}
-                        className="w-full bg-[#172033] border border-[#23304a] focus:border-teal-500 focus:ring-1 focus:ring-teal-500 rounded px-2 py-1 font-mono text-xs font-semibold text-teal-400 outline-none text-right tabular-nums"
+                        className="w-full bg-white border border-slate-300 focus:border-teal-600 focus:ring-1 focus:ring-teal-500 rounded px-2 py-1 font-mono text-xs font-bold text-teal-700 outline-none text-right tabular-nums"
                       />
                     </div>
                     <div className="col-span-1 text-center">
                       <button type="button"
                         onClick={(e) => handleDeleteOtherIncomeRow(idx, e)}
-                        className="p-1 rounded bg-rose-950/40 border border-rose-800/40 text-rose-400 hover:bg-rose-900/60 transition-all cursor-pointer"
+                        className="p-1 rounded bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                         title="Remove Income Entry"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -3864,12 +3864,12 @@ export default function MasterDailySheet() {
           </div>
 
           {/* Section D Footer Summary */}
-          <div className="bg-[#0e1420] border border-[#1b2537] p-2 rounded-lg mt-2.5 flex items-center justify-between gap-2 text-xs font-mono">
+          <div className="bg-[#F0F9FF] border border-sky-200 p-2 rounded-lg mt-2.5 flex items-center justify-between gap-2 text-xs font-mono">
             <div className="flex items-center gap-1.5">
-              <Coins className="w-3.5 h-3.5 text-teal-400" />
-              <span className="text-slate-400 uppercase text-[10px] tracking-wider">Other Income Total:</span>
+              <Coins className="w-3.5 h-3.5 text-teal-700" />
+              <span className="text-slate-900 font-bold uppercase text-[10px] tracking-wider">Other Income Total:</span>
             </div>
-            <div className="text-teal-400 font-mono font-bold text-xs md:text-sm tabular-nums">
+            <div className="text-teal-700 font-mono font-bold text-xs md:text-sm tabular-nums">
               ₹{totalOtherIncome.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
           </div>
@@ -3910,17 +3910,17 @@ export default function MasterDailySheet() {
 
         <div className="space-y-1.5">
           {debitEntries.map((d, idx) => (
-            <div key={d.id || d.syncId || `debit-${idx}`} className="grid-row p-2 rounded-lg bg-[#0e1420] border border-[#1b2537] grid grid-cols-12 gap-2 text-xs items-center">
+            <div key={d.id || d.syncId || `debit-${idx}`} className="grid-row p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
               {/* 1. Customer Name */}
               <div className="grid-cell col-span-3">
                 <select
                   value={d.customerId || (activePartiesList.find(c => c.name === d.customerName)?.id || activePartiesList[0]?.id || 1)}
                   onChange={(e) => updateDebitEntry(idx, 'customer', e.target.value)}
-                  className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 text-slate-100 text-xs outline-none truncate cursor-pointer"
+                  className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 font-semibold text-xs outline-none truncate cursor-pointer"
                 >
-                  <option value="" disabled className="bg-[#121927]">Select Customer...</option>
+                  <option value="" disabled className="bg-white text-slate-900">Select Customer...</option>
                   {activePartiesList.map(cust => (
-                    <option key={cust.id || cust.name} value={cust.id || cust.name} className="bg-[#121927] text-slate-100">
+                    <option key={cust.id || cust.name} value={cust.id || cust.name} className="bg-white text-slate-900">
                       {cust.name} {cust.village ? `(${cust.village})` : ''}
                     </option>
                   ))}
@@ -3934,7 +3934,7 @@ export default function MasterDailySheet() {
                   placeholder="GJ-01"
                   value={d.vehicleNo || ''}
                   onChange={(e) => updateDebitEntry(idx, 'vehicleNo', e.target.value)}
-                  className="w-full bg-[#172033] border border-[#23304a] text-slate-100 font-mono text-xs px-1.5 py-1 rounded uppercase outline-none"
+                  className="w-full bg-white border border-slate-300 text-slate-900 font-semibold font-mono text-xs px-1.5 py-1 rounded uppercase outline-none"
                 />
               </div>
 
@@ -3945,7 +3945,7 @@ export default function MasterDailySheet() {
                   placeholder="Slip"
                   value={d.slipNo || d.billNo || ''}
                   onChange={(e) => updateDebitEntry(idx, 'slipNo', e.target.value)}
-                  className="w-full bg-[#172033] border border-[#23304a] text-slate-100 font-mono text-xs px-1.5 py-1 rounded outline-none"
+                  className="w-full bg-white border border-slate-300 text-slate-900 font-semibold font-mono text-xs px-1.5 py-1 rounded outline-none"
                 />
               </div>
 
@@ -3954,10 +3954,10 @@ export default function MasterDailySheet() {
                 <select
                   value={d.billType || 'Debit Bill'}
                   onChange={(e) => updateDebitEntry(idx, 'billType', e.target.value)}
-                  className="w-full bg-[#172033] border border-[#23304a] text-slate-100 text-xs px-2 py-1 rounded outline-none cursor-pointer"
+                  className="w-full bg-white border border-slate-300 text-slate-900 font-semibold text-xs px-2 py-1 rounded outline-none cursor-pointer"
                 >
-                  <option value="Debit Bill" className="bg-[#121927]">Debit Bill</option>
-                  <option value="Local Bill" className="bg-[#121927]">Local Bill</option>
+                  <option value="Debit Bill" className="bg-white text-slate-900">Debit Bill</option>
+                  <option value="Local Bill" className="bg-white text-slate-900">Local Bill</option>
                 </select>
               </div>
 
@@ -3966,12 +3966,12 @@ export default function MasterDailySheet() {
                 <select
                   value={normalizeFuelProduct(d.fuelProduct || d.fuelType)}
                   onChange={(e) => updateDebitEntry(idx, 'fuelProduct', e.target.value)}
-                  className="w-full bg-[#172033] border border-[#23304a] text-slate-100 text-xs px-2 py-1 rounded outline-none cursor-pointer"
+                  className="w-full bg-white border border-slate-300 text-slate-900 font-semibold text-xs px-2 py-1 rounded outline-none cursor-pointer"
                 >
-                  <option value="MS Petrol" className="bg-[#121927]">MS (₹{(Number(rates['Motor Spirit (Petrol)'] ?? 0) || 0).toFixed(2)})</option>
-                  <option value="HSD Diesel" className="bg-[#121927]">HSD (₹{(Number(rates['High Speed Diesel'] ?? 0) || 0).toFixed(2)})</option>
-                  <option value="Speed Petrol" className="bg-[#121927]">XP Speed (₹{(Number(rates['Speed Petrol'] ?? rates['XP Premium Petrol'] ?? 0) || 0).toFixed(2)})</option>
-                  <option value="CNG" className="bg-[#121927]">CNG (₹{(Number(rates['CNG'] ?? 0) || 0).toFixed(2)})</option>
+                  <option value="MS Petrol" className="bg-white text-slate-900">MS (₹{(Number(rates['Motor Spirit (Petrol)'] ?? 0) || 0).toFixed(2)})</option>
+                  <option value="HSD Diesel" className="bg-white text-slate-900">HSD (₹{(Number(rates['High Speed Diesel'] ?? 0) || 0).toFixed(2)})</option>
+                  <option value="Speed Petrol" className="bg-white text-slate-900">XP Speed (₹{(Number(rates['Speed Petrol'] ?? rates['XP Premium Petrol'] ?? 0) || 0).toFixed(2)})</option>
+                  <option value="CNG" className="bg-white text-slate-900">CNG (₹{(Number(rates['CNG'] ?? 0) || 0).toFixed(2)})</option>
                 </select>
               </div>
 
@@ -3981,7 +3981,7 @@ export default function MasterDailySheet() {
                   placeholder="0.00"
                   value={d.litres}
                   onChange={(val) => updateDebitEntry(idx, 'litres', val)}
-                  className="w-full bg-[#172033] border border-[#23304a] focus:border-blue-500 rounded px-1.5 py-1 font-mono text-xs text-blue-400 outline-none text-right tabular-nums"
+                  className="w-full bg-white border border-slate-300 focus:border-[#0284C7] rounded px-1.5 py-1 font-mono text-xs font-bold text-[#0284C7] outline-none text-right tabular-nums"
                 />
               </div>
 
@@ -3991,7 +3991,7 @@ export default function MasterDailySheet() {
                   placeholder="₹ 0.00"
                   value={d.amount}
                   onChange={(val) => updateDebitEntry(idx, 'amount', val)}
-                  className="w-full bg-[#172033] border border-[#23304a] focus:border-amber-500 rounded px-1.5 py-1 font-mono text-xs font-semibold text-amber-400 outline-none text-right tabular-nums"
+                  className="w-full bg-white border border-slate-300 focus:border-rose-500 rounded px-1.5 py-1 font-mono text-xs font-bold text-rose-700 outline-none text-right tabular-nums"
                 />
               </div>
 
@@ -3999,7 +3999,7 @@ export default function MasterDailySheet() {
               <div className="grid-cell col-span-1 text-center">
                 <button type="button"
                   onClick={(e) => handleDeleteDebitRow(idx, e)}
-                  className="p-1 rounded bg-rose-950/40 border border-rose-800/40 text-rose-400 hover:bg-rose-900/60 transition-all cursor-pointer"
+                  className="p-1 rounded bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                   title="Remove Credit Entry"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -4078,17 +4078,17 @@ export default function MasterDailySheet() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
 
           {/* PART 1: LEFT SUB-CARD ➔ 1. DIGITAL PAY */}
-          <div className="bg-[#0e1420] border border-[#1b2537] rounded-lg p-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-1.5">
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
               <div className="flex items-center gap-2">
-                <Smartphone className="w-3.5 h-3.5 text-blue-400" />
-                <h4 className="text-[12px] font-medium text-slate-300 uppercase tracking-wide">
+                <Smartphone className="w-3.5 h-3.5 text-[#0284C7]" />
+                <h4 className="text-[12px] font-bold text-slate-900 uppercase tracking-wide">
                   1. Digital Pay (UPI / POS)
                 </h4>
               </div>
               <button type="button"
                 onClick={handleAddDigitalPayRow}
-                className="bg-[#192438] hover:bg-[#202f4a] text-blue-400 border border-blue-500/40 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
+                className="bg-sky-50 hover:bg-sky-100 text-[#0369A1] border border-sky-200 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-2xs active:scale-95 transition-all flex items-center cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5 mr-1" />
                 <span>+ Add</span>
@@ -4096,7 +4096,7 @@ export default function MasterDailySheet() {
             </div>
 
             {/* Column Headers */}
-            <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold uppercase text-slate-400 px-1">
+            <div className="grid grid-cols-12 gap-2 text-[10px] font-bold uppercase text-slate-700 px-1">
               <div className="col-span-6">SOURCE / METHOD</div>
               <div className="col-span-5 text-right">AMOUNT (₹)</div>
               <div className="col-span-1 text-center">ACTION</div>
@@ -4105,7 +4105,7 @@ export default function MasterDailySheet() {
             {/* Dynamic Rows */}
             <div className="space-y-1.5">
               {digitalPayEntries.map((item, idx) => (
-                <div key={item.id || `dp-${idx}`} className="p-2 rounded-lg bg-[#121927] border border-[#1e293b] grid grid-cols-12 gap-2 text-xs items-center">
+                <div key={item.id || `dp-${idx}`} className="p-2 rounded-lg bg-white border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
                   <div className="col-span-6">
                     <select
                       value={item.method || 'UPI'}
@@ -4114,10 +4114,10 @@ export default function MasterDailySheet() {
                         updated[idx].method = e.target.value;
                         setDigitalPayEntries(updated);
                       }}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 text-slate-100 text-xs outline-none cursor-pointer"
+                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 font-semibold text-xs outline-none cursor-pointer"
                     >
-                      <option value="UPI" className="bg-[#121927]">UPI (PhonePe, GPay, QR)</option>
-                      <option value="CARD" className="bg-[#121927]">CARD (Debit / Credit POS)</option>
+                      <option value="UPI" className="bg-white text-slate-900">UPI (PhonePe, GPay, QR)</option>
+                      <option value="CARD" className="bg-white text-slate-900">CARD (Debit / Credit POS)</option>
                     </select>
                   </div>
                   <div className="col-span-5">
@@ -4129,13 +4129,13 @@ export default function MasterDailySheet() {
                         updated[idx].amount = parseFloat(val) || 0;
                         setDigitalPayEntries(updated);
                       }}
-                      className="w-full bg-[#172033] border border-[#23304a] focus:border-rose-500 rounded px-2 py-1 font-mono text-xs font-semibold text-rose-400 outline-none text-right tabular-nums"
+                      className="w-full bg-white border border-slate-300 focus:border-rose-500 rounded px-2 py-1 font-mono text-xs font-bold text-rose-700 outline-none text-right tabular-nums"
                     />
                   </div>
                   <div className="col-span-1 text-center">
                     <button type="button"
                       onClick={(e) => handleDeleteDigitalPayRow(idx, e)}
-                      className="p-1 rounded bg-rose-950/40 border border-rose-800/40 text-rose-400 hover:bg-rose-900/60 transition-all cursor-pointer"
+                      className="p-1 rounded bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                       title="Remove Digital Pay Entry"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -4146,26 +4146,26 @@ export default function MasterDailySheet() {
             </div>
 
             {/* Sub-card Footer */}
-            <div className="bg-[#121927] border border-[#1e293b] px-3 py-1.5 rounded-lg flex items-center justify-between text-xs font-mono mt-1">
-              <span className="text-slate-400 uppercase text-[10px] tracking-wider">Total Digital Pay:</span>
-              <span className="text-rose-400 font-mono font-bold text-xs tabular-nums">
+            <div className="bg-[#F0F9FF] border border-sky-200 px-3 py-1.5 rounded-lg flex items-center justify-between text-xs font-mono mt-1">
+              <span className="text-slate-900 font-bold uppercase text-[10px] tracking-wider">Total Digital Pay:</span>
+              <span className="text-rose-700 font-mono font-bold text-xs tabular-nums">
                 ₹{totalDigitalPay.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
 
           {/* PART 2: RIGHT SUB-CARD ➔ 2. SMART MONEY */}
-          <div className="bg-[#0e1420] border border-[#1b2537] rounded-lg p-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-1.5">
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
               <div className="flex items-center gap-2">
-                <Building2 className="w-3.5 h-3.5 text-purple-400" />
-                <h4 className="text-[12px] font-medium text-slate-300 uppercase tracking-wide">
+                <Building2 className="w-3.5 h-3.5 text-[#1E3A8A]" />
+                <h4 className="text-[12px] font-bold text-slate-900 uppercase tracking-wide">
                   2. Smart Money (Fleet Card)
                 </h4>
               </div>
               <button type="button"
                 onClick={handleAddSmartMoneyRow}
-                className="bg-[#192438] hover:bg-[#202f4a] text-blue-400 border border-blue-500/40 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm active:scale-95 transition-all flex items-center cursor-pointer"
+                className="bg-sky-50 hover:bg-sky-100 text-[#0369A1] border border-sky-200 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-2xs active:scale-95 transition-all flex items-center cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5 mr-1" />
                 <span>+ Add</span>
@@ -4173,7 +4173,7 @@ export default function MasterDailySheet() {
             </div>
 
             {/* Column Headers */}
-            <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold uppercase text-slate-400 px-1">
+            <div className="grid grid-cols-12 gap-2 text-[10px] font-bold uppercase text-slate-700 px-1">
               <div className="col-span-6">SOURCE / PROGRAM</div>
               <div className="col-span-5 text-right">AMOUNT (₹)</div>
               <div className="col-span-1 text-center">ACTION</div>
@@ -4182,7 +4182,7 @@ export default function MasterDailySheet() {
             {/* Dynamic Rows */}
             <div className="space-y-1.5">
               {smartMoneyEntries.map((item, idx) => (
-                <div key={item.id || `sm-${idx}`} className="p-2 rounded-lg bg-[#121927] border border-[#1e293b] grid grid-cols-12 gap-2 text-xs items-center">
+                <div key={item.id || `sm-${idx}`} className="p-2 rounded-lg bg-white border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
                   <div className="col-span-6">
                     <select
                       value={item.program || 'PETRO CARD / FLEET CARD'}
@@ -4191,9 +4191,9 @@ export default function MasterDailySheet() {
                         updated[idx].program = e.target.value;
                         setSmartMoneyEntries(updated);
                       }}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 text-slate-100 text-xs outline-none cursor-pointer"
+                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 font-semibold text-xs outline-none cursor-pointer"
                     >
-                      <option value="PETRO CARD / FLEET CARD" className="bg-[#121927]">PETRO CARD / FLEET CARD</option>
+                      <option value="PETRO CARD / FLEET CARD" className="bg-white text-slate-900">PETRO CARD / FLEET CARD</option>
                     </select>
                   </div>
                   <div className="col-span-5">
@@ -4205,13 +4205,13 @@ export default function MasterDailySheet() {
                         updated[idx].amount = parseFloat(val) || 0;
                         setSmartMoneyEntries(updated);
                       }}
-                      className="w-full bg-[#172033] border border-[#23304a] focus:border-rose-500 rounded px-2 py-1 font-mono text-xs font-semibold text-rose-400 outline-none text-right tabular-nums"
+                      className="w-full bg-white border border-slate-300 focus:border-rose-500 rounded px-2 py-1 font-mono text-xs font-bold text-rose-700 outline-none text-right tabular-nums"
                     />
                   </div>
                   <div className="col-span-1 text-center">
                     <button type="button"
                       onClick={(e) => handleDeleteSmartMoneyRow(idx, e)}
-                      className="p-1 rounded bg-rose-950/40 border border-rose-800/40 text-rose-400 hover:bg-rose-900/60 transition-all cursor-pointer"
+                      className="p-1 rounded bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                       title="Remove Smart Money Entry"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -4222,9 +4222,9 @@ export default function MasterDailySheet() {
             </div>
 
             {/* Sub-card Footer */}
-            <div className="bg-[#121927] border border-[#1e293b] px-3 py-1.5 rounded-lg flex items-center justify-between text-xs font-mono mt-1">
-              <span className="text-slate-400 uppercase text-[10px] tracking-wider">Total Smart Money:</span>
-              <span className="text-rose-400 font-mono font-bold text-xs tabular-nums">
+            <div className="bg-[#F0F9FF] border border-sky-200 px-3 py-1.5 rounded-lg flex items-center justify-between text-xs font-mono mt-1">
+              <span className="text-slate-900 font-bold uppercase text-[10px] tracking-wider">Total Smart Money:</span>
+              <span className="text-rose-700 font-mono font-bold text-xs tabular-nums">
                 ₹{totalSmartMoney.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
@@ -4232,14 +4232,14 @@ export default function MasterDailySheet() {
         </div>
 
         {/* Section F Grand Summary Footer */}
-        <div className="bg-[#0e1420] border border-[#1b2537] p-2.5 rounded-lg flex items-center justify-between gap-2 text-xs font-mono">
+        <div className="bg-[#F0F9FF] border border-sky-200 p-2.5 rounded-lg flex items-center justify-between gap-2 text-xs font-mono">
           <div className="flex items-center gap-1.5">
-            <Zap className="w-3.5 h-3.5 text-rose-400" />
-            <span className="text-slate-400 uppercase text-[10px] tracking-wider">
+            <Zap className="w-3.5 h-3.5 text-rose-600" />
+            <span className="text-slate-900 font-bold uppercase text-[10px] tracking-wider">
               Total Digital Payment Settlement:
             </span>
           </div>
-          <div className="text-rose-400 font-mono font-bold text-xs md:text-sm tabular-nums">
+          <div className="text-rose-700 font-mono font-bold text-xs md:text-sm tabular-nums">
             ₹{totalSmartBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
         </div>
@@ -4248,7 +4248,7 @@ export default function MasterDailySheet() {
       {/* ROW 2 GRID: SECTION G (EXPENSES TRACKER) & SECTION H (BANK HISAB) SIDE-BY-SIDE */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
         {/* 7. SECTION G: EXPENSES TRACKER */}
-        <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3 h-full flex flex-col justify-between">
+        <div className="bg-white border border-sky-200/80 rounded-2xl shadow-sm p-3.5 space-y-3 h-full flex flex-col justify-between">
           <div className="space-y-2.5">
             <div className="card-header-dark bg-[#0B2545] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -4268,7 +4268,7 @@ export default function MasterDailySheet() {
               </div>
             </div>
 
-            <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold uppercase text-slate-400 pb-1 px-1">
+            <div className="grid grid-cols-12 gap-2 text-[10px] font-bold uppercase text-slate-700 pb-1 px-1">
               <div className="col-span-4">EXPENSES CATEGORY</div>
               <div className="col-span-4">DESCRIPTION / REMARKS</div>
               <div className="col-span-3 text-right">AMOUNT (₹)</div>
@@ -4283,7 +4283,7 @@ export default function MasterDailySheet() {
                 const currentDesc = e.description || (isUshina ? (partyList[0]?.name || '') : (isOtherExp ? '' : (pumpExpenseCategories[0]?.name || '')));
 
                 return (
-                  <div key={e.id || `exp-${idx}`} className="p-2 rounded-lg bg-[#0e1420] border border-[#1b2537] grid grid-cols-12 gap-2 text-xs items-center">
+                  <div key={e.id || `exp-${idx}`} className="p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
                     {/* Column 1: EXPENSES CATEGORY (3 Options: Daily Pump Expenses, Ushina Khata, Other Expenses) */}
                     <div className="col-span-4">
                       <select
@@ -4301,11 +4301,11 @@ export default function MasterDailySheet() {
                           };
                           setExpenseEntries(updated);
                         }}
-                        className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 text-slate-100 text-xs outline-none cursor-pointer font-medium"
+                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 text-xs outline-none cursor-pointer font-semibold"
                       >
-                        <option value="Daily Pump Expenses" className="bg-[#121927]">Daily Pump Expenses</option>
-                        <option value="Ushina Khata" className="bg-[#121927]">Ushina Khata</option>
-                        <option value="Other Expenses" className="bg-[#121927]">Other Expenses</option>
+                        <option value="Daily Pump Expenses" className="bg-white text-slate-900">Daily Pump Expenses</option>
+                        <option value="Ushina Khata" className="bg-white text-slate-900">Ushina Khata</option>
+                        <option value="Other Expenses" className="bg-white text-slate-900">Other Expenses</option>
                       </select>
                     </div>
 
@@ -4324,7 +4324,7 @@ export default function MasterDailySheet() {
                             };
                             setExpenseEntries(updated);
                           }}
-                          className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 text-slate-100 text-xs outline-none focus:border-purple-500"
+                          className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 font-medium text-xs outline-none focus:border-[#0284C7]"
                         />
                       ) : (
                         <select
@@ -4337,28 +4337,28 @@ export default function MasterDailySheet() {
                             };
                             setExpenseEntries(updated);
                           }}
-                          className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 text-slate-100 text-xs outline-none cursor-pointer font-medium"
+                          className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 text-xs outline-none cursor-pointer font-semibold"
                         >
                           {isUshina ? (
                             <>
                               {partyList.map(party => (
-                                <option key={party.id || party.name} value={party.name} className="bg-[#121927]">
+                                <option key={party.id || party.name} value={party.name} className="bg-white text-slate-900">
                                   {party.name}
                                 </option>
                               ))}
                               {currentDesc && !partyList.some(p => p.name === currentDesc) && (
-                                <option value={currentDesc} className="bg-[#121927]">{currentDesc}</option>
+                                <option value={currentDesc} className="bg-white text-slate-900">{currentDesc}</option>
                               )}
                             </>
                           ) : (
                             <>
                               {pumpExpenseCategories.map(cat => (
-                                <option key={cat.id || cat.name} value={cat.name} className="bg-[#121927]">
+                                <option key={cat.id || cat.name} value={cat.name} className="bg-white text-slate-900">
                                   {cat.name}
                                 </option>
                               ))}
                               {currentDesc && !pumpExpenseCategories.some(c => c.name === currentDesc) && (
-                                <option value={currentDesc} className="bg-[#121927]">{currentDesc}</option>
+                                <option value={currentDesc} className="bg-white text-slate-900">{currentDesc}</option>
                               )}
                             </>
                           )}
@@ -4379,7 +4379,7 @@ export default function MasterDailySheet() {
                           };
                           setExpenseEntries(updated);
                         }}
-                        className="w-full bg-[#172033] border border-[#23304a] focus:border-rose-500 rounded px-2 py-1 font-mono text-xs font-semibold text-rose-400 outline-none text-right tabular-nums"
+                        className="w-full bg-white border border-slate-300 focus:border-rose-500 rounded px-2 py-1 font-mono text-xs font-bold text-rose-700 outline-none text-right tabular-nums"
                       />
                     </div>
 
@@ -4387,7 +4387,7 @@ export default function MasterDailySheet() {
                     <div className="col-span-1 text-center">
                       <button type="button"
                         onClick={(e) => handleDeleteExpenseRow(idx, e)}
-                        className="p-1 rounded bg-rose-950/40 border border-rose-800/40 text-rose-400 hover:bg-rose-900/60 transition-all cursor-pointer"
+                        className="p-1 rounded bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                         title="Remove Expense"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -4400,19 +4400,19 @@ export default function MasterDailySheet() {
           </div>
 
           {/* Section G Footer Summary */}
-          <div className="bg-[#0e1420] border border-[#1b2537] p-2 rounded-lg mt-2.5 flex items-center justify-between gap-2 text-xs font-mono">
+          <div className="bg-[#F0F9FF] border border-sky-200 p-2 rounded-lg mt-2.5 flex items-center justify-between gap-2 text-xs font-mono">
             <div className="flex items-center gap-1.5">
-              <Receipt className="w-3.5 h-3.5 text-rose-400" />
-              <span className="text-slate-400 uppercase text-[10px] tracking-wider">Total Expenses:</span>
+              <Receipt className="w-3.5 h-3.5 text-rose-600" />
+              <span className="text-slate-900 font-bold uppercase text-[10px] tracking-wider">Total Expenses:</span>
             </div>
-            <div className="text-rose-400 font-mono font-bold text-xs md:text-sm tabular-nums">
+            <div className="text-rose-700 font-mono font-bold text-xs md:text-sm tabular-nums">
               ₹{totalExpensesKharch.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
           </div>
         </div>
 
         {/* 8. SECTION H: BANK HISAB */}
-        <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3.5 space-y-3 h-full flex flex-col justify-between">
+        <div className="bg-white border border-sky-200/80 rounded-2xl shadow-sm p-3.5 space-y-3 h-full flex flex-col justify-between">
           <div className="space-y-2.5">
             <div className="card-header-dark bg-[#0B2545] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -4432,7 +4432,7 @@ export default function MasterDailySheet() {
               </div>
             </div>
 
-            <div className="grid grid-cols-12 gap-2 text-[10px] font-semibold uppercase text-slate-400 pb-1 px-1">
+            <div className="grid grid-cols-12 gap-2 text-[10px] font-bold uppercase text-slate-700 pb-1 px-1">
               <div className="col-span-4">BANK ACCOUNT</div>
               <div className="col-span-4">DEPOSIT SLIP / REF NO</div>
               <div className="col-span-3 text-right">AMOUNT (₹)</div>
@@ -4441,7 +4441,7 @@ export default function MasterDailySheet() {
 
             <div className="space-y-1.5">
               {bankEntries.map((b, idx) => (
-                <div key={b.id || `bank-${idx}`} className="p-2 rounded-lg bg-[#0e1420] border border-[#1b2537] grid grid-cols-12 gap-2 text-xs items-center">
+                <div key={b.id || `bank-${idx}`} className="p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
                   <div className="col-span-4">
                     <select
                       value={b.bankName || (activeBankList.find(acc => acc.id === b.bankAccountId)?.name) || ''}
@@ -4460,16 +4460,16 @@ export default function MasterDailySheet() {
                         }
                         setBankEntries(updated);
                       }}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 text-slate-100 text-xs outline-none cursor-pointer"
+                      className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 font-semibold text-xs outline-none cursor-pointer"
                     >
-                      <option value="" disabled className="bg-[#121927]">Select Bank Account...</option>
+                      <option value="" disabled className="bg-white text-slate-900">Select Bank Account...</option>
                       {(activeBankList || []).map((bank) => (
-                        <option key={bank.id || bank.name} value={bank.name} className="bg-[#121927]">
+                        <option key={bank.id || bank.name} value={bank.name} className="bg-white text-slate-900">
                           {bank.name}
                         </option>
                       ))}
                       {b.bankName && !(activeBankList || []).some(acc => acc.name === b.bankName || acc.id === b.bankAccountId) && (
-                        <option value={b.bankName} className="bg-[#121927]">{b.bankName}</option>
+                        <option value={b.bankName} className="bg-white text-slate-900">{b.bankName}</option>
                       )}
                     </select>
                   </div>
@@ -4483,7 +4483,7 @@ export default function MasterDailySheet() {
                         updated[idx].slipNo = e.target.value;
                         setBankEntries(updated);
                       }}
-                      className="w-full bg-[#172033] border border-[#23304a] text-slate-300 font-mono text-xs px-2 py-1 rounded outline-none"
+                      className="w-full bg-white border border-slate-300 text-slate-900 font-medium font-mono text-xs px-2 py-1 rounded outline-none"
                     />
                   </div>
                   <div className="col-span-3">
@@ -4495,13 +4495,13 @@ export default function MasterDailySheet() {
                         updated[idx].amount = parseFloat(val) || 0;
                         setBankEntries(updated);
                       }}
-                      className="w-full bg-[#172033] border border-[#23304a] focus:border-blue-500 rounded px-2 py-1 font-mono text-xs font-semibold text-blue-400 outline-none text-right tabular-nums"
+                      className="w-full bg-white border border-slate-300 focus:border-[#0284C7] rounded px-2 py-1 font-mono text-xs font-bold text-[#0284C7] outline-none text-right tabular-nums"
                     />
                   </div>
                   <div className="col-span-1 text-center">
                     <button type="button"
                       onClick={(e) => handleDeleteBankRow(idx, e)}
-                      className="p-1 rounded bg-rose-950/40 border border-rose-800/40 text-rose-400 hover:bg-rose-900/60 transition-all cursor-pointer"
+                      className="p-1 rounded bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                       title="Remove Bank Entry"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -4513,12 +4513,12 @@ export default function MasterDailySheet() {
           </div>
 
           {/* Section H Footer Summary */}
-          <div className="bg-[#0e1420] border border-[#1b2537] p-2 rounded-lg mt-2.5 flex items-center justify-between gap-2 text-xs font-mono">
+          <div className="bg-[#F0F9FF] border border-sky-200 p-2 rounded-lg mt-2.5 flex items-center justify-between gap-2 text-xs font-mono">
             <div className="flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-blue-400" />
-              <span className="text-slate-400 uppercase text-[10px] tracking-wider">Total Bank Deposits:</span>
+              <Building2 className="w-3.5 h-3.5 text-[#0284C7]" />
+              <span className="text-slate-900 font-bold uppercase text-[10px] tracking-wider">Total Bank Deposits:</span>
             </div>
-            <div className="text-blue-400 font-mono font-bold text-xs md:text-sm tabular-nums">
+            <div className="text-[#0284C7] font-mono font-bold text-xs md:text-sm tabular-nums">
               ₹{totalBankDeposits.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
           </div>
@@ -4526,7 +4526,7 @@ export default function MasterDailySheet() {
       </div>
 
       {/* 9. FINAL SHREE SILAK (DAILY BALANCE SHEET) WIDGET */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-3.5 space-y-3">
+      <div className="bg-white border border-sky-200/80 rounded-2xl shadow-sm p-3.5 space-y-3">
         {/* Widget Header */}
         <div className="card-header-dark bg-[#0B2545] rounded-xl px-3 py-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
@@ -4538,28 +4538,28 @@ export default function MasterDailySheet() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2 bg-[#0e1420] border border-[#1b2537] rounded-lg px-2.5 py-1 text-xs font-mono">
-              <span className="text-slate-400 text-[11px]">Tally Status:</span>
+            <div className="flex items-center gap-2 bg-[#10325C] border border-[#1E4B80] rounded-lg px-2.5 py-1 text-xs font-mono">
+              <span className="text-[#BAE6FD] text-[11px]">Tally Status:</span>
               {actualPhysicalCash > 0 ? (
                 Math.abs(cashVariance) < 0.01 ? (
-                  <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50 inline-block"></span>
+                  <span className="flex items-center gap-1.5 text-emerald-300 font-semibold">
+                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-sm shadow-emerald-500/50 inline-block"></span>
                     Safe / Zero Variance
                   </span>
                 ) : cashVariance < 0 ? (
-                  <span className="flex items-center gap-1.5 text-rose-400 font-semibold">
-                    <span className="h-2.5 w-2.5 rounded-full bg-rose-500 shadow-sm shadow-rose-500/50 inline-block"></span>
+                  <span className="flex items-center gap-1.5 text-rose-300 font-semibold">
+                    <span className="h-2.5 w-2.5 rounded-full bg-rose-400 shadow-sm shadow-rose-500/50 inline-block"></span>
                     Shortage: -₹{Math.abs(cashVariance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1.5 text-amber-400 font-semibold">
-                    <span className="h-2.5 w-2.5 rounded-full bg-amber-500 shadow-sm shadow-amber-500/50 inline-block"></span>
+                  <span className="flex items-center gap-1.5 text-amber-300 font-semibold">
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-400 shadow-sm shadow-amber-500/50 inline-block"></span>
                     Excess: +₹{cashVariance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 )
               ) : (
-                <span className="flex items-center gap-1.5 text-slate-400">
-                  <span className="h-2.5 w-2.5 rounded-full bg-slate-600 inline-block"></span>
+                <span className="flex items-center gap-1.5 text-white font-semibold">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#38BDF8] inline-block"></span>
                   Kupan Open
                 </span>
               )}
@@ -4570,66 +4570,66 @@ export default function MasterDailySheet() {
         {/* 2-Column Side-by-Side Financial Flow (AAVAJ INFLOW vs UDHAR OUTFLOW) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
 
-          {/* LEFT BOX: TOTAL INFLOW / GROSS CASH IN (🟢 AAVAJ / JAMME) */}
-          <div className="bg-[#0e1420] border border-[#1b2537] rounded-lg p-2.5 space-y-2 flex flex-col justify-between">
+          {/* LEFT BOX: TOTAL INFLOW / GROSS CASH IN (AAVAJ / JAMME) */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2 flex flex-col justify-between">
             <div className="space-y-2">
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
                 <div className="flex items-center gap-1.5">
-                  <ArrowDownRight className="w-4 h-4 text-emerald-400" />
-                  <h4 className="text-[12px] font-medium text-emerald-400 uppercase tracking-wide">
-                    🟢 Gross Cash In (Aavaj / Jamme)
+                  <ArrowDownRight className="w-4 h-4 text-emerald-700" />
+                  <h4 className="text-[12px] font-bold text-emerald-800 uppercase tracking-wide">
+                    Gross Cash In (Aavaj / Jamme)
                   </h4>
                 </div>
-                <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-800/40">
+                <span className="text-[10px] font-bold font-mono text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                   Total Inflow
                 </span>
               </div>
 
-              <div className="space-y-1.5 text-xs font-normal">
+              <div className="space-y-1.5 text-xs font-medium">
                 {/* 1. Opening Shree Silak */}
-                <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between">
+                <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-slate-300">1. Opening Shree Silak</span>
-                    <span className="text-[10px] text-slate-500 font-mono">(Prev Cash)</span>
+                    <span className="text-slate-900 font-medium">1. Opening Shree Silak</span>
+                    <span className="text-[10px] text-slate-700 font-mono">(Prev Cash)</span>
                   </div>
                   <div className="w-28">
                     <NumericInput
                       placeholder="0.00"
                       value={openingShreeSilak}
                       onChange={(val) => setOpeningShreeSilak(parseFloat(val) || 0)}
-                      className="w-full text-right bg-[#172033] border border-[#23304a] focus:border-emerald-500 rounded px-2 py-1 font-mono text-xs font-semibold text-emerald-400 outline-none tabular-nums"
+                      className="w-full text-right bg-white border border-slate-300 focus:border-[#0284C7] rounded px-2 py-1 font-mono text-xs font-bold text-emerald-700 outline-none tabular-nums"
                     />
                   </div>
                 </div>
 
                 {/* 2. Section A Fuel Sales */}
-                <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between">
-                  <span className="text-slate-300">2. Fuel Sales Revenue (Section A)</span>
-                  <span className="font-mono font-semibold text-slate-100 text-xs tabular-nums">
+                <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
+                  <span className="text-slate-900 font-medium">2. Fuel Sales Revenue (Section A)</span>
+                  <span className="font-mono font-bold text-slate-900 text-xs tabular-nums">
                     +₹{totalFuelSalesAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
                 {/* 3. Section B Lubricants Sales */}
-                <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between">
-                  <span className="text-slate-300">3. Lubricants Sales (Section B)</span>
-                  <span className="font-mono font-semibold text-slate-100 text-xs tabular-nums">
+                <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
+                  <span className="text-slate-900 font-medium">3. Lubricants Sales (Section B)</span>
+                  <span className="font-mono font-bold text-slate-900 text-xs tabular-nums">
                     +₹{totalOilCngAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
                 {/* 4. Section C Crediters / Jama Recovery */}
-                <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between">
-                  <span className="text-slate-300">4. Creditors Recd (Section C)</span>
-                  <span className="font-mono font-semibold text-emerald-400 text-xs tabular-nums">
+                <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
+                  <span className="text-slate-900 font-medium">4. Creditors Recd (Section C)</span>
+                  <span className="font-mono font-bold text-emerald-700 text-xs tabular-nums">
                     +₹{totalJamaRecovered.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
                 {/* 5. Section D Other Income */}
-                <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between">
-                  <span className="text-slate-300">5. Other Station Income (Section D)</span>
-                  <span className="font-mono font-semibold text-teal-400 text-xs tabular-nums">
+                <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
+                  <span className="text-slate-900 font-medium">5. Other Station Income (Section D)</span>
+                  <span className="font-mono font-bold text-teal-700 text-xs tabular-nums">
                     +₹{totalOtherIncome.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
@@ -4637,78 +4637,78 @@ export default function MasterDailySheet() {
             </div>
 
             {/* Total Inflow Footer Box */}
-            <div className="bg-[#0f1726] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between font-mono mt-1">
-              <span className="text-slate-400 text-[11px] uppercase tracking-wider">
+            <div className="bg-[#F0F9FF] border border-sky-200 p-2.5 rounded-lg flex items-center justify-between font-mono mt-1">
+              <span className="text-slate-900 font-bold text-[11px] uppercase tracking-wider">
                 Total Gross Inflow:
               </span>
-              <span className="text-emerald-400 font-bold text-xs md:text-sm tabular-nums">
+              <span className="text-emerald-700 font-bold text-xs md:text-sm tabular-nums">
                 ₹{totalInflowGrossCashIn.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
 
-          {/* RIGHT BOX: TOTAL OUTFLOW / DEDUCTIONS (🔴 UDHAR / NIKAS) */}
-          <div className="bg-[#0e1420] border border-[#1b2537] rounded-lg p-2.5 space-y-2 flex flex-col justify-between">
+          {/* RIGHT BOX: TOTAL OUTFLOW / DEDUCTIONS (UDHAR / NIKAS) */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2 flex flex-col justify-between">
             <div className="space-y-2">
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
                 <div className="flex items-center gap-1.5">
-                  <ArrowUpRight className="w-4 h-4 text-rose-400" />
-                  <h4 className="text-[12px] font-medium text-rose-400 uppercase tracking-wide">
-                    🔴 Deductions (Udhar / Nikas)
+                  <ArrowUpRight className="w-4 h-4 text-rose-700" />
+                  <h4 className="text-[12px] font-bold text-rose-800 uppercase tracking-wide">
+                    Deductions (Udhar / Nikas)
                   </h4>
                 </div>
-                <span className="text-[10px] font-mono text-rose-400 bg-rose-950/60 px-2 py-0.5 rounded-full border border-rose-800/40">
+                <span className="text-[10px] font-bold font-mono text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
                   Total Deductions
                 </span>
               </div>
 
-              <div className="space-y-1.5 text-xs font-normal">
+              <div className="space-y-1.5 text-xs font-medium">
                 {/* 1. Section E Debiters / Credit Slips */}
-                <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between">
-                  <span className="text-slate-300">1. Debiters / Credit Slips (Section E)</span>
-                  <span className="font-mono font-semibold text-rose-400 text-xs tabular-nums">
+                <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
+                  <span className="text-slate-900 font-medium">1. Debiters / Credit Slips (Section E)</span>
+                  <span className="font-mono font-bold text-rose-700 text-xs tabular-nums">
                     -₹{totalCustomerDebits.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
                 {/* 2. Section F Digital Payments */}
-                <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between">
-                  <span className="text-slate-300">2. Digital / Smart Money (Section F)</span>
-                  <span className="font-mono font-semibold text-amber-400 text-xs tabular-nums">
+                <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
+                  <span className="text-slate-900 font-medium">2. Digital / Smart Money (Section F)</span>
+                  <span className="font-mono font-bold text-amber-700 text-xs tabular-nums">
                     -₹{totalSmartBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
                 {/* 3. Section G Expenses Tracker */}
-                <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between">
-                  <span className="text-slate-300">3. Expenses Kharch (Section G)</span>
-                  <span className="font-mono font-semibold text-rose-400 text-xs tabular-nums">
+                <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
+                  <span className="text-slate-900 font-medium">3. Expenses Kharch (Section G)</span>
+                  <span className="font-mono font-bold text-rose-700 text-xs tabular-nums">
                     -₹{totalExpensesKharch.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
                 {/* 4. Section H Bank Deposits */}
-                <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between">
-                  <span className="text-slate-300">4. Bank Deposit (Section H)</span>
-                  <span className="font-mono font-semibold text-blue-400 text-xs tabular-nums">
+                <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
+                  <span className="text-slate-900 font-medium">4. Bank Deposit (Section H)</span>
+                  <span className="font-mono font-bold text-[#0284C7] text-xs tabular-nums">
                     -₹{totalBankDeposits.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
                 {/* Filler Card to keep 5 rows symmetric */}
-                <div className="bg-[#121927] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between text-slate-500 font-mono text-[11px]">
+                <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between text-slate-700 font-mono text-[11px] shadow-2xs">
                   <span>Non-Cash / Bank Settlements</span>
-                  <span>Verified</span>
+                  <span className="text-emerald-700 font-bold">Verified</span>
                 </div>
               </div>
             </div>
 
             {/* Total Outflow Footer Box */}
-            <div className="bg-[#0f1726] border border-[#1e293b] p-2 rounded-lg flex items-center justify-between font-mono mt-1">
-              <span className="text-slate-400 text-[11px] uppercase tracking-wider">
+            <div className="bg-[#F0F9FF] border border-sky-200 p-2.5 rounded-lg flex items-center justify-between font-mono mt-1">
+              <span className="text-slate-900 font-bold text-[11px] uppercase tracking-wider">
                 Total Deductions:
               </span>
-              <span className="text-rose-400 font-bold text-xs md:text-sm tabular-nums">
+              <span className="text-rose-700 font-bold text-xs md:text-sm tabular-nums">
                 -₹{totalOutflowDeductions.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
@@ -4716,25 +4716,25 @@ export default function MasterDailySheet() {
         </div>
 
         {/* COMPACT SINGLE-ROW SLEEK CLOSING SHREE SILAK CARD */}
-        <div className="p-3 rounded-lg bg-[#0e1420] border border-[#1b2537] flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="p-3 rounded-xl bg-[#F0F9FF] border border-sky-200 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
-              <span className="text-sm">🏁</span>
-              <h4 className="text-[13px] font-semibold text-slate-100 uppercase tracking-wide">
+              <Calculator className="w-4 h-4 text-[#0284C7]" />
+              <h4 className="text-[13px] font-bold text-slate-900 uppercase tracking-wide">
                 Closing Shree Silak (Drawer Cash)
               </h4>
             </div>
-            <p className="text-[11px] text-slate-400 font-mono">
+            <p className="text-[11px] text-slate-700 font-mono font-medium">
               Math: Gross Inflow - Total Deductions
             </p>
           </div>
 
-          <div className="bg-[#0f1726] border border-[#1e293b] px-3.5 py-1.5 rounded-lg flex items-center gap-2.5">
-            <span className="text-[11px] uppercase tracking-wider text-slate-400">
+          <div className="bg-white border border-sky-200 px-3.5 py-1.5 rounded-xl flex items-center gap-2.5 shadow-2xs">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
               Drawer Cash:
             </span>
-            <span className="text-emerald-400 font-bold font-mono text-[13px] flex items-center gap-1.5 tabular-nums">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 inline-block animate-pulse"></span>
+            <span className="text-emerald-700 font-bold font-mono text-[14px] flex items-center gap-1.5 tabular-nums">
+              <span className="h-2 w-2 rounded-full bg-emerald-600 inline-block animate-pulse"></span>
               ₹{closingShreeSilak.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </span>
           </div>

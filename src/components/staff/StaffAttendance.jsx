@@ -825,7 +825,7 @@ export default function StaffAttendance() {
   const daysArray = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
   return (
-    <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text font-sans text-slate-200">
+    <div className="p-4 space-y-3.5 animate-fadeIn bg-[#E0F2FE]/45 min-h-screen select-text font-sans text-slate-900">
       {/* Top Action & Month Bar */}
       <div className="card-header-dark flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-[#0B2545] p-3 rounded-2xl border border-[#163A63] shadow-sm text-white">
         <div className="flex items-center gap-3">

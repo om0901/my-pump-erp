@@ -27,7 +27,7 @@ export default function InvoiceMaker() {
   };
 
   return (
-    <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text text-slate-200 font-sans">
+    <div className="p-4 space-y-3.5 animate-fadeIn bg-[#E0F2FE]/45 min-h-screen select-text text-slate-900 font-sans">
       {/* Sleek Top Action Toolbar */}
       <div className="card-header-dark flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[#0B2545] p-3 rounded-2xl border border-[#163A63] shadow-sm print:hidden text-white">
         <div className="flex items-center gap-2">

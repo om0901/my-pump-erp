@@ -68,7 +68,7 @@ export default function Dashboard() {
     { time: '09:00 PM', Petrol: 11845, Diesel: 16560, Speed: 2250 },
   ];
 
-  if (!summary) return <div className="p-8 text-center text-sm font-semibold text-slate-300">Loading MY PUMP Dashboard...</div>;
+  if (!summary) return <div className="p-8 text-center text-sm font-semibold text-slate-700">Loading MY PUMP Dashboard...</div>;
 
   return (
     <div className="p-6 space-y-6 animate-fadeIn font-sans bg-[#E0F2FE]/45 min-h-full rounded-2xl">

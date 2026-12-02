@@ -173,41 +173,41 @@ export default function DailyNozzleSheet() {
   const grandTotalLitres = nozzles.reduce((sum, n) => sum + (parseFloat(n.salesLitres) || 0), 0);
   const grandTotalAmount = nozzles.reduce((sum, n) => sum + (parseFloat(n.totalAmount) || 0), 0);
 
-  if (!dbReady) return <div className="p-8 text-center text-sm font-semibold text-slate-300">Nozzle Reading Module load ho raha hai...</div>;
+  if (!dbReady) return <div className="p-8 text-center text-sm font-semibold text-slate-700">Nozzle Reading Module load ho raha hai...</div>;
 
   return (
-    <div className="p-3.5 space-y-3 animate-fadeIn bg-[#0c121d] min-h-screen text-slate-200 font-sans">
+    <div className="p-3.5 space-y-3 animate-fadeIn bg-[#E0F2FE]/45 min-h-screen text-slate-900 font-sans">
       {/* Top Action Toolbar */}
-      <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-2.5">
+      <div className="bg-white border border-sky-200 rounded-xl shadow-sm p-3 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-2.5">
         <div className="flex items-center gap-2">
-          <Fuel className="w-4 h-4 text-blue-400" />
-          <span className="text-[13px] font-semibold text-slate-100 tracking-wide">Daily Shift Entry (Fuel Grid)</span>
-          <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-blue-950/60 text-blue-400 border border-blue-800/40 font-mono">
+          <Fuel className="w-4 h-4 text-[#0284C7]" />
+          <span className="text-[13px] font-bold text-slate-900 tracking-wide">Daily Shift Entry (Fuel Grid)</span>
+          <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-sky-50 text-[#0284C7] border border-sky-200 font-mono">
             {nozzles.length} Nozzles
           </span>
         </div>
 
         {/* Global Rates & Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 bg-[#0e1420] border border-[#1b2537] rounded-lg px-2.5 py-1 text-xs">
-            <span className="text-[11px] font-bold text-amber-400">Diesel: ₹</span>
+          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs">
+            <span className="text-[11px] font-bold text-amber-700">Diesel: ₹</span>
             <NumericInput
               step="0.01"
               value={globalRates['High Speed Diesel']}
               onChange={(val) => setGlobalRates(prev => ({ ...prev, 'High Speed Diesel': parseFloat(val) || 0 }))}
-              className="w-14 bg-[#172033] border border-[#23304a] rounded px-1.5 py-0.5 font-mono font-bold text-xs text-slate-100 outline-none text-right focus:ring-1 focus:ring-blue-500"
+              className="w-14 bg-white border border-slate-300 rounded px-1.5 py-0.5 font-mono font-bold text-xs text-slate-900 outline-none text-right focus:ring-1 focus:ring-[#0284C7]"
             />
-            <span className="text-[11px] font-bold text-emerald-400">Petrol: ₹</span>
+            <span className="text-[11px] font-bold text-emerald-700">Petrol: ₹</span>
             <NumericInput
               step="0.01"
               value={globalRates['Motor Spirit (Petrol)']}
               onChange={(val) => setGlobalRates(prev => ({ ...prev, 'Motor Spirit (Petrol)': parseFloat(val) || 0 }))}
-              className="w-14 bg-[#172033] border border-[#23304a] rounded px-1.5 py-0.5 font-mono font-bold text-xs text-slate-100 outline-none text-right focus:ring-1 focus:ring-blue-500"
+              className="w-14 bg-white border border-slate-300 rounded px-1.5 py-0.5 font-mono font-bold text-xs text-slate-900 outline-none text-right focus:ring-1 focus:ring-[#0284C7]"
             />
             <button
               type="button"
               onClick={handleApplyGlobalRates}
-              className="px-2 py-0.5 rounded bg-blue-900/40 border border-blue-700/40 text-blue-300 text-[10px] font-semibold hover:bg-blue-700 hover:text-white transition-all cursor-pointer"
+              className="px-2 py-0.5 rounded bg-sky-100 border border-sky-300 text-[#0284C7] text-[10px] font-bold hover:bg-[#0284C7] hover:text-white transition-all cursor-pointer"
             >
               Apply
             </button>
@@ -215,16 +215,16 @@ export default function DailyNozzleSheet() {
 
           <button type="button"
             onClick={handleCarryForward}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#172033] hover:bg-[#1f2b45] text-slate-300 border border-[#23304a] text-xs font-semibold tracking-wide transition-all active:scale-95 cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold tracking-wide transition-all active:scale-95 cursor-pointer"
             title="Closing → Opening carry forward karein"
           >
-            <ArrowRightCircle className="w-3.5 h-3.5 text-blue-400" />
+            <ArrowRightCircle className="w-3.5 h-3.5 text-[#0284C7]" />
             <span>Carry Forward</span>
           </button>
 
           <button type="button"
             onClick={handleAddNozzle}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#192438] hover:bg-[#202f4a] text-blue-400 border border-blue-500/40 text-xs font-semibold tracking-wide transition-all active:scale-95 cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0284C7] border border-sky-300 text-xs font-semibold tracking-wide transition-all active:scale-95 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>+ Nozzle Add Karein</span>
@@ -241,15 +241,15 @@ export default function DailyNozzleSheet() {
       </div>
 
       {/* Nozzle Table */}
-      <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg overflow-hidden flex flex-col justify-between">
+      <div className="bg-white border border-sky-200/80 rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between">
         {nozzles.length === 0 ? (
           <div className="p-8 text-center space-y-3">
-            <div className="w-12 h-12 rounded-xl bg-[#172033] text-[#0284C7] flex items-center justify-center mx-auto border border-[#23304a]">
+            <div className="w-12 h-12 rounded-xl bg-sky-50 text-[#0284C7] flex items-center justify-center mx-auto border border-sky-200">
               <Fuel className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-[13px] font-semibold text-slate-100">Koi Nozzle Record Nahi Hai</h3>
-              <p className="text-[12px] font-normal text-slate-400 max-w-sm mx-auto mt-0.5">
+              <h3 className="text-[13px] font-bold text-slate-900">Koi Nozzle Record Nahi Hai</h3>
+              <p className="text-[12px] font-medium text-slate-700 max-w-sm mx-auto mt-0.5">
                 <strong>"+ Nozzle Add Karein"</strong> button dabao naya nozzle add karne ke liye.
               </p>
             </div>
@@ -266,20 +266,20 @@ export default function DailyNozzleSheet() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse select-text">
                 <thead>
-                  <tr className="border-b border-slate-800">
-                    <th className="text-[11px] font-bold text-slate-400 uppercase tracking-wider py-2 px-2 text-center bg-slate-900/60 border-b border-slate-800 w-16">MPD</th>
-                    <th className="text-[11px] font-bold text-slate-400 uppercase tracking-wider py-2 px-2 text-center bg-slate-900/60 border-b border-slate-800 w-20">NOZZLE ID</th>
-                    <th className="text-[11px] font-bold text-slate-400 uppercase tracking-wider py-2 px-2.5 text-left bg-slate-900/60 border-b border-slate-800">FUEL PRODUCT</th>
-                    <th className="text-[11px] font-bold text-slate-400 uppercase tracking-wider py-2 px-2 text-right bg-slate-900/60 border-b border-slate-800">OPENING</th>
-                    <th className="text-[11px] font-bold text-slate-400 uppercase tracking-wider py-2 px-2 text-right bg-slate-900/60 border-b border-slate-800">CLOSING</th>
-                    <th className="text-[11px] font-bold text-slate-400 uppercase tracking-wider py-2 px-2 text-right bg-slate-900/60 border-b border-slate-800 w-24">TESTING (L)</th>
-                    <th className="text-[11px] font-bold text-blue-400 uppercase tracking-wider py-2 px-2 text-right bg-slate-900/60 border-b border-slate-800">SALES (L)</th>
-                    <th className="text-[11px] font-bold text-slate-400 uppercase tracking-wider py-2 px-2 text-right bg-slate-900/60 border-b border-slate-800 w-24">RATE (₹)</th>
-                    <th className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider py-2 px-2.5 text-right bg-slate-900/60 border-b border-slate-800">TOTAL (₹)</th>
-                    <th className="text-[11px] font-bold text-slate-400 uppercase tracking-wider py-2 px-2 text-center bg-slate-900/60 border-b border-slate-800 w-14">DEL</th>
+                  <tr className="border-b border-[#163A63]">
+                    <th className="text-[11px] font-bold text-white uppercase tracking-wider py-2 px-2 text-center bg-[#0B2545] w-16">MPD</th>
+                    <th className="text-[11px] font-bold text-white uppercase tracking-wider py-2 px-2 text-center bg-[#0B2545] w-20">NOZZLE ID</th>
+                    <th className="text-[11px] font-bold text-white uppercase tracking-wider py-2 px-2.5 text-left bg-[#0B2545]">FUEL PRODUCT</th>
+                    <th className="text-[11px] font-bold text-white uppercase tracking-wider py-2 px-2 text-right bg-[#0B2545]">OPENING</th>
+                    <th className="text-[11px] font-bold text-white uppercase tracking-wider py-2 px-2 text-right bg-[#0B2545]">CLOSING</th>
+                    <th className="text-[11px] font-bold text-white uppercase tracking-wider py-2 px-2 text-right bg-[#0B2545] w-24">TESTING (L)</th>
+                    <th className="text-[11px] font-bold text-[#38BDF8] uppercase tracking-wider py-2 px-2 text-right bg-[#0B2545]">SALES (L)</th>
+                    <th className="text-[11px] font-bold text-white uppercase tracking-wider py-2 px-2 text-right bg-[#0B2545] w-24">RATE (₹)</th>
+                    <th className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider py-2 px-2.5 text-right bg-[#0B2545]">TOTAL (₹)</th>
+                    <th className="text-[11px] font-bold text-white uppercase tracking-wider py-2 px-2 text-center bg-[#0B2545] w-14">DEL</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1e293b]">
+                <tbody className="divide-y divide-slate-200">
                   {nozzles.map((item, idx) => {
                     const isDiesel = item.productName && (item.productName.includes('Diesel') || item.productName.includes('HSD'));
                     const isXP = item.productName && (item.productName.includes('XP') || item.productName.includes('Speed') || item.productName.includes('Premium'));
@@ -288,7 +288,7 @@ export default function DailyNozzleSheet() {
                     return (
                       <tr
                         key={item._localId || item.id || idx}
-                        className="hover:bg-[#172033]/50 transition-colors duration-150"
+                        className="bg-white hover:bg-sky-50/40 transition-colors duration-150"
                       >
                         {/* MPD ID */}
                         <td className="py-1.5 px-2 text-center">
@@ -297,7 +297,7 @@ export default function DailyNozzleSheet() {
                             value={item.mpdId || ''}
                             onFocus={(e) => e.target.select()}
                             onChange={(e) => handleFieldChange(idx, 'mpdId', e.target.value)}
-                            className="w-14 bg-[#172033] border border-[#23304a] text-amber-400 font-bold text-xs px-1.5 py-1 rounded text-center font-mono outline-none focus:ring-1 focus:ring-amber-500"
+                            className="w-14 bg-white border border-slate-300 text-slate-900 font-bold text-xs px-1.5 py-1 rounded text-center font-mono outline-none focus:ring-1 focus:ring-[#0284C7]"
                             placeholder="MPD-1"
                           />
                         </td>
@@ -309,7 +309,7 @@ export default function DailyNozzleSheet() {
                             value={item.nozzleId || ''}
                             onFocus={(e) => e.target.select()}
                             onChange={(e) => handleFieldChange(idx, 'nozzleId', e.target.value)}
-                            className="w-16 bg-[#172033] border border-[#23304a] text-blue-400 font-bold text-xs px-1.5 py-1 rounded text-center font-mono outline-none focus:ring-1 focus:ring-blue-500"
+                            className="w-16 bg-white border border-slate-300 text-[#0284C7] font-bold text-xs px-1.5 py-1 rounded text-center font-mono outline-none focus:ring-1 focus:ring-[#0284C7]"
                           />
                         </td>
 
@@ -325,7 +325,7 @@ export default function DailyNozzleSheet() {
                               value={item.productName || ''}
                               onFocus={(e) => e.target.select()}
                               onChange={(e) => handleFieldChange(idx, 'productName', e.target.value)}
-                              className="w-full bg-transparent border-0 text-slate-200 text-xs font-semibold outline-none"
+                              className="w-full bg-transparent border-0 text-slate-900 text-xs font-semibold outline-none"
                             />
                           </div>
                         </td>
@@ -336,7 +336,7 @@ export default function DailyNozzleSheet() {
                             step="0.1"
                             value={item.openingReading}
                             onChange={(val) => handleFieldChange(idx, 'openingReading', val)}
-                            className="bg-[#172033] border border-[#23304a] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-100 font-bold text-xs px-2 py-1 rounded text-right font-mono outline-none transition-all w-28 tabular-nums"
+                            className="bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] text-slate-900 font-bold text-xs px-2 py-1 rounded text-right font-mono outline-none transition-all w-28 tabular-nums"
                           />
                         </td>
 
@@ -346,7 +346,7 @@ export default function DailyNozzleSheet() {
                             step="0.1"
                             value={item.closingReading}
                             onChange={(val) => handleFieldChange(idx, 'closingReading', val)}
-                            className="bg-[#172033] border border-[#23304a] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-100 font-bold text-xs px-2 py-1 rounded text-right font-mono outline-none transition-all w-28 tabular-nums"
+                            className="bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] text-slate-900 font-bold text-xs px-2 py-1 rounded text-right font-mono outline-none transition-all w-28 tabular-nums"
                           />
                         </td>
 
@@ -357,14 +357,14 @@ export default function DailyNozzleSheet() {
                               step="0.1"
                               value={item.testingLitres}
                               onChange={(val) => handleFieldChange(idx, 'testingLitres', val)}
-                              className="bg-[#172033] border border-[#23304a] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-300 font-semibold text-xs px-1.5 py-1 rounded text-right font-mono outline-none transition-all w-16 tabular-nums"
+                              className="bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] text-slate-900 font-semibold text-xs px-1.5 py-1 rounded text-right font-mono outline-none transition-all w-16 tabular-nums"
                             />
                             <span className="badge-testing">T</span>
                           </div>
                         </td>
 
                         {/* Sales Litres (Auto-calculated) */}
-                        <td className="py-1.5 px-2 text-right font-mono text-[12px] font-bold text-blue-400 bg-blue-950/20 tabular-nums">
+                        <td className="py-1.5 px-2 text-right font-mono text-[12px] font-bold text-[#0284C7] bg-sky-50/40 tabular-nums">
                           {(parseFloat(item.salesLitres) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
                         </td>
 
@@ -374,12 +374,12 @@ export default function DailyNozzleSheet() {
                             step="0.01"
                             value={item.rate}
                             onChange={(val) => handleFieldChange(idx, 'rate', val)}
-                            className="bg-[#172033] border border-[#23304a] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-amber-400 font-bold text-xs px-2 py-1 rounded text-right font-mono outline-none transition-all w-20 tabular-nums"
+                            className="bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] text-slate-900 font-bold text-xs px-2 py-1 rounded text-right font-mono outline-none transition-all w-20 tabular-nums"
                           />
                         </td>
 
                         {/* Total Amount (Auto-calculated) */}
-                        <td className="py-1.5 px-2.5 text-right font-mono text-[12px] font-bold text-emerald-400 bg-emerald-950/20 tabular-nums">
+                        <td className="py-1.5 px-2.5 text-right font-mono text-[12px] font-bold text-emerald-700 bg-emerald-50/40 tabular-nums">
                           ₹{(parseFloat(item.totalAmount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
 
@@ -388,7 +388,7 @@ export default function DailyNozzleSheet() {
                           <button type="button"
                             onClick={() => handleDeleteNozzle(idx)}
                             title="Is nozzle ko hatayein"
-                            className="p-1 rounded bg-rose-950/40 border border-rose-800/40 text-rose-400 hover:bg-rose-600 hover:text-white transition-all cursor-pointer"
+                            className="p-1 rounded bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white transition-all cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -401,32 +401,32 @@ export default function DailyNozzleSheet() {
             </div>
 
             {/* Totalizer Strip */}
-            <div className="bg-[#0f1726] border-t border-[#1e293b] p-2.5 flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
+            <div className="bg-sky-50 border-t border-sky-200 p-2.5 flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button"
                   onClick={handleClearAll}
-                  className="px-3 py-1 rounded bg-[#172033] border border-[#23304a] text-rose-400 hover:bg-rose-950/40 text-xs font-medium transition-all active:scale-95 cursor-pointer flex items-center gap-1"
+                  className="px-3 py-1 rounded bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold transition-all active:scale-95 cursor-pointer flex items-center gap-1"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>Readings Reset Karein</span>
                 </button>
 
-                <span className="text-slate-400 text-[11px] font-mono">
+                <span className="text-slate-700 font-semibold text-[11px] font-mono">
                   • {nozzles.length} Nozzles Active
                 </span>
               </div>
 
               <div className="flex items-center gap-5">
                 <div className="text-right flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-slate-400 uppercase">Volume Sold:</span>
-                  <span className="font-mono text-[13px] font-semibold text-blue-400">
+                  <span className="text-[11px] font-bold text-slate-700 uppercase">Volume Sold:</span>
+                  <span className="font-mono text-[13px] font-bold text-[#0284C7]">
                     {grandTotalLitres.toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
                   </span>
                 </div>
 
-                <div className="text-right flex items-center gap-2 bg-[#0e1420] border border-[#1b2537] rounded-lg px-3 py-1">
-                  <span className="text-[11px] font-medium text-slate-400 uppercase">Total Amount:</span>
-                  <span className="text-emerald-400 font-bold font-mono text-[13px] flex items-center gap-1.5">
+                <div className="text-right flex items-center gap-2 bg-white border border-emerald-200 rounded-lg px-3 py-1 shadow-2xs">
+                  <span className="text-[11px] font-bold text-slate-700 uppercase">Total Amount:</span>
+                  <span className="text-emerald-700 font-bold font-mono text-[13px] flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50" />
                     ₹{grandTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>

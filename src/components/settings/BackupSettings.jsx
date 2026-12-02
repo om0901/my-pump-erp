@@ -71,7 +71,7 @@ export default function BackupSettings() {
   };
 
   return (
-    <div className="p-6 space-y-6 animate-fadeIn bg-[#0c121d] min-h-screen select-text text-slate-100">
+    <div className="p-6 space-y-6 animate-fadeIn bg-[#E0F2FE]/45 min-h-screen select-text text-slate-900">
       {/* Centered Max-Width Container */}
       <div className="max-w-3xl mx-auto space-y-5">
 
@@ -93,10 +93,10 @@ export default function BackupSettings() {
         </div>
 
         {/* Centered Fuel Station Business Profile Card */}
-        <div className="bg-[#121927] rounded-xl border border-[#1e293b] p-5 space-y-5 shadow-lg">
-          <div className="flex items-center justify-between pb-3 border-b border-[#1b2537]">
-            <h3 className="font-semibold text-xs text-slate-200 flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-blue-400" />
+        <div className="bg-white rounded-2xl border border-sky-200/80 p-5 space-y-5 shadow-sm">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+            <h3 className="font-bold text-xs text-slate-900 flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-[#0284C7]" />
               <span>Fuel Station Business Profile</span>
             </h3>
           </div>
@@ -104,38 +104,38 @@ export default function BackupSettings() {
           <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
             {/* Station Name */}
             <div>
-              <label className="block text-slate-300 mb-1.5 font-medium text-[11px]">Fuel Station Name</label>
+              <label className="block text-slate-700 mb-1.5 font-semibold text-[11px]">Fuel Station Name</label>
               <input
                 type="text"
                 required
                 placeholder="e.g. SHITAL PETROL PUMP"
                 value={formData.fuelStationName}
                 onChange={(e) => setFormData({ ...formData, fuelStationName: e.target.value })}
-                className="w-full bg-[#172033] border border-[#23304a] rounded-lg px-3 py-2 text-slate-100 outline-none text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-medium"
+                className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-900 outline-none text-xs focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] transition-all font-semibold"
               />
             </div>
 
             {/* GSTIN & Contact Phone */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-slate-300 mb-1.5 font-medium text-[11px]">GSTIN Registration Number</label>
+                <label className="block text-slate-700 mb-1.5 font-semibold text-[11px]">GSTIN Registration Number</label>
                 <input
                   type="text"
                   placeholder="e.g. 24AAAAA0000A1Z5"
                   value={formData.gstin}
                   onChange={(e) => setFormData({ ...formData, gstin: e.target.value })}
-                  className="w-full bg-[#172033] border border-[#23304a] rounded-lg px-3 py-2 text-slate-100 outline-none font-mono uppercase text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-900 outline-none font-mono uppercase text-xs focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] transition-all font-semibold"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1.5 font-medium text-[11px]">Contact Phone Number</label>
+                <label className="block text-slate-700 mb-1.5 font-semibold text-[11px]">Contact Phone Number</label>
                 <input
                   type="text"
                   placeholder="+91 98765 43210"
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  className="w-full bg-[#172033] border border-[#23304a] rounded-lg px-3 py-2 text-slate-100 outline-none font-mono text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-900 outline-none font-mono text-xs focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] transition-all font-semibold"
                 />
               </div>
             </div>
@@ -143,55 +143,55 @@ export default function BackupSettings() {
             {/* Owner Name & Manager Name */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-slate-300 mb-1.5 font-medium text-[11px]">Owner Name</label>
+                <label className="block text-slate-700 mb-1.5 font-semibold text-[11px]">Owner Name</label>
                 <input
                   type="text"
                   placeholder="e.g. Owner Name"
                   value={formData.ownerName}
                   onChange={(e) => setFormData({ ...formData, ownerName: e.target.value })}
-                  className="w-full bg-[#172033] border border-[#23304a] rounded-lg px-3 py-2 text-slate-100 outline-none text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-900 outline-none text-xs focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] transition-all font-semibold"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1.5 font-medium text-[11px]">Manager Name</label>
+                <label className="block text-slate-700 mb-1.5 font-semibold text-[11px]">Manager Name</label>
                 <input
                   type="text"
                   placeholder="e.g. Shift Manager"
                   value={formData.managerName}
                   onChange={(e) => setFormData({ ...formData, managerName: e.target.value })}
-                  className="w-full bg-[#172033] border border-[#23304a] rounded-lg px-3 py-2 text-slate-100 outline-none text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-900 outline-none text-xs focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] transition-all font-semibold"
                 />
               </div>
             </div>
 
             {/* Address */}
             <div>
-              <label className="block text-slate-300 mb-1.5 font-medium text-[11px]">Address & Highway Location</label>
+              <label className="block text-slate-700 mb-1.5 font-semibold text-[11px]">Address & Highway Location</label>
               <textarea
                 rows="2"
                 placeholder="Highway NH-48, Fuel Station Complex, Kheralu, Mehsana"
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                className="w-full bg-[#172033] border border-[#23304a] rounded-lg px-3 py-2 text-slate-100 outline-none leading-relaxed text-xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-900 outline-none leading-relaxed text-xs focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] transition-all font-semibold"
               />
             </div>
 
             {/* Opening Shree Silak Field */}
-            <div className="bg-[#172033] p-3.5 rounded-lg border border-[#23304a] space-y-1.5">
-              <label className="block text-emerald-400 font-semibold text-[11px]">Opening Shree Silak (Initial Drawer Cash Balance) (₹)</label>
+            <div className="bg-[#F0F9FF] p-3.5 rounded-xl border border-sky-200 space-y-1.5">
+              <label className="block text-emerald-700 font-bold text-[11px]">Opening Shree Silak (Initial Drawer Cash Balance) (₹)</label>
               <input
                 type="number"
                 placeholder="50000"
                 value={formData.openingShreeSilak}
                 onChange={(e) => setFormData({ ...formData, openingShreeSilak: parseFloat(e.target.value) || 0 })}
-                className="w-full bg-[#0e1420] border border-emerald-500/50 rounded-lg px-3 py-2 text-emerald-300 font-mono text-xs font-bold outline-none text-right focus:border-emerald-400 transition-all"
+                className="w-full bg-white border border-emerald-300 rounded-lg px-3 py-2 text-emerald-700 font-mono text-xs font-bold outline-none text-right focus:border-emerald-500 transition-all"
               />
-              <p className="text-[10px] text-slate-400 pt-0.5">Initial cash in drawer used in Section I (Daily Balance Sheet) Inflow calculation.</p>
+              <p className="text-[10px] text-slate-700 pt-0.5 font-medium">Initial cash in drawer used in Section I (Daily Balance Sheet) Inflow calculation.</p>
             </div>
 
             {/* Save Button */}
-            <div className="pt-3 flex justify-end border-t border-[#1b2537]">
+            <div className="pt-3 flex justify-end border-t border-slate-200">
               <button
                 type="submit"
                 disabled={isSaving}

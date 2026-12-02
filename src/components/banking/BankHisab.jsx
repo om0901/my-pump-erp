@@ -803,7 +803,7 @@ export default function BankHisab() {
   if (loading) return <div className="p-8 text-center text-sm font-semibold text-slate-400">Loading Bank Hisab Workspace...</div>;
 
   return (
-    <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text font-sans text-slate-200">
+    <div className="p-4 space-y-3.5 animate-fadeIn bg-[#E0F2FE]/45 min-h-screen select-text font-sans text-slate-900">
       {/* Sleek Top Header Bar */}
       <div className="card-header-dark bg-[#0B2545] p-3 rounded-2xl border border-[#163A63] shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-white">
         <div className="flex items-center gap-3">
@@ -822,7 +822,7 @@ export default function BankHisab() {
       </div>
 
       {/* TOP SUB-TABS NAVIGATION BAR */}
-      <div className="flex items-center gap-2 border-b border-[#1e293b] pb-2.5 mb-3 overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-sky-200 pb-2.5 mb-3 overflow-x-auto">
         {[
           { id: 'bank', label: '🏦 BANK HISAB' },
           { id: 'upi', label: '📱 UPI' },
@@ -832,10 +832,10 @@ export default function BankHisab() {
           <button type="button"
             key={tab.id}
             onClick={() => setActiveBankSubTab(tab.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
               activeBankSubTab === tab.id
-                ? 'bg-[#192438] text-white border-l-2 border-blue-500 shadow-sm'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-[#131b29]'
+                ? 'bg-sky-50 text-[#0369A1] border border-sky-200 border-l-4 border-l-[#0284C7] shadow-xs'
+                : 'text-slate-700 hover:text-slate-900 hover:bg-white'
             }`}
           >
             {tab.label}

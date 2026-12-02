@@ -618,12 +618,12 @@ export default function StockManagement() {
   const totalSold = rows.reduce((acc, r) => acc + (parseFloat(r.sellStock) || 0), 0);
   const currentAvailableStock = rows.length > 0 ? (rows[rows.length - 1].closingStock || 0) : (liveState?.closingStock || 10000);
 
-  if (loading) return <div className="p-8 text-center text-sm font-semibold text-slate-400">Loading Stock Patrak...</div>;
+  if (loading) return <div className="p-8 text-center text-sm font-semibold text-slate-700">Loading Stock Patrak...</div>;
 
   return (
-    <div className="p-3.5 space-y-3 animate-fadeIn bg-[#0c121d] min-h-screen select-text text-slate-200 font-sans">
+    <div className="p-3.5 space-y-3 animate-fadeIn bg-[#E0F2FE]/45 min-h-screen select-text text-slate-900 font-sans">
       {/* Top Action Toolbar & Universal Date Selector */}
-      <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg p-3 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+      <div className="bg-white border border-sky-200/80 rounded-2xl shadow-sm p-3 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
         {/* Tank Tabs Bar */}
         <div className="flex items-center gap-2 overflow-x-auto max-w-full pb-1 lg:pb-0 select-none">
           {tanks.map((tank) => {
@@ -632,15 +632,15 @@ export default function StockManagement() {
               <div
                 key={tank.id}
                 onClick={() => setActiveTankId(tank.id)}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs cursor-pointer transition-all duration-150 ${
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs cursor-pointer transition-all duration-150 ${
                   isActive
-                    ? 'bg-blue-50 text-blue-900 border-l-2 border-blue-600 font-bold shadow-xs dark:bg-[#192438] dark:text-white dark:border-blue-500'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold border border-slate-300 dark:bg-[#0e1420] dark:hover:bg-[#131b29] dark:text-slate-300 dark:border-[#1b2537]'
+                    ? 'bg-sky-50 text-[#0369A1] border border-sky-200 border-l-4 border-l-[#0284C7] font-bold shadow-xs'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold border border-slate-300'
                 }`}
               >
-                <FileSpreadsheet className={`w-3.5 h-3.5 ${isActive ? 'text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-400'}`} />
+                <FileSpreadsheet className={`w-3.5 h-3.5 ${isActive ? 'text-[#0284C7]' : 'text-slate-600'}`} />
                 <span className="font-bold">{tank.tankName}</span>
-                <span className={`text-[10px] font-mono ${isActive ? 'text-blue-700 dark:text-blue-200 font-semibold' : 'text-slate-600 dark:text-slate-400 font-medium'}`}>
+                <span className={`text-[10px] font-mono ${isActive ? 'text-[#0369A1] font-semibold' : 'text-slate-600 font-medium'}`}>
                   ({tank.productType})
                 </span>
               </div>
@@ -651,13 +651,13 @@ export default function StockManagement() {
         {/* Universal Date Picker & Sheet Actions */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Universal Prominent Date Selector */}
-          <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 rounded-xl shadow-xs">
-            <Calendar className="w-4 h-4 text-slate-500 dark:text-slate-400 pointer-events-none" />
+          <div className="flex items-center gap-2 bg-white border border-slate-300 px-3 py-1.5 rounded-xl shadow-xs">
+            <Calendar className="w-4 h-4 text-slate-600 pointer-events-none" />
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent text-slate-900 dark:text-slate-100 font-semibold text-xs outline-none cursor-pointer"
+              className="bg-transparent text-slate-900 font-semibold text-xs outline-none cursor-pointer"
             />
           </div>
 
@@ -665,7 +665,7 @@ export default function StockManagement() {
             <>
               <button type="button"
                 onClick={handleExportCSV}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#172033] border border-slate-300 dark:border-[#23304a] hover:bg-slate-50 dark:hover:bg-[#1f2b45] text-slate-800 dark:text-slate-300 font-semibold text-xs transition-all active:scale-95 cursor-pointer shadow-xs"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-semibold text-xs transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Export CSV</span>
@@ -685,50 +685,50 @@ export default function StockManagement() {
 
       {/* Selected Date Metric Highlights Banner */}
       {selectedDateRow && (
-        <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-md p-3">
-          <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-[#1e293b]/80">
+        <div className="bg-white border border-sky-200/80 rounded-2xl shadow-sm p-3">
+          <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-200">
             <div className="flex items-center gap-2">
-              <span className="text-xs">📅</span>
-              <span className="text-[12px] font-bold text-slate-200">
-                {activeTank?.tankName} — Daily Record for <span className="font-mono text-blue-400">{selectedDate}</span>
+              <Calendar className="w-3.5 h-3.5 text-[#0284C7]" />
+              <span className="text-[12px] font-bold text-slate-900">
+                {activeTank?.tankName} — Daily Record for <span className="font-mono text-[#0284C7]">{selectedDate}</span>
               </span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
-            <div className="bg-[#0e1420] border border-[#1b2537] p-2.5 rounded-lg text-right">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block text-left">OPENING STOCK</span>
-              <span className="text-sm font-mono font-bold text-slate-100 tabular-nums">
+            <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-right">
+              <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block text-left">OPENING STOCK</span>
+              <span className="text-sm font-mono font-bold text-slate-900 tabular-nums">
                 {(selectedDateRow.openingStock || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
               </span>
             </div>
 
-            <div className="bg-[#0e1420] border border-[#1b2537] p-2.5 rounded-lg text-right">
-              <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block text-left">RECEIVED STOCK</span>
-              <span className="text-sm font-mono font-bold text-emerald-400 tabular-nums">
+            <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-right">
+              <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block text-left">RECEIVED STOCK</span>
+              <span className="text-sm font-mono font-bold text-emerald-700 tabular-nums">
                 +{(selectedDateRow.receiveStock || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
               </span>
             </div>
 
-            <div className="bg-[#0e1420] border border-[#1b2537] p-2.5 rounded-lg text-right">
-              <span className="text-[10px] font-bold text-blue-400 uppercase tracking-wider block text-left">TOTAL STOCK</span>
-              <span className="text-sm font-mono font-bold text-blue-400 tabular-nums">
+            <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-right">
+              <span className="text-[10px] font-bold text-[#0284C7] uppercase tracking-wider block text-left">TOTAL STOCK</span>
+              <span className="text-sm font-mono font-bold text-[#0284C7] tabular-nums">
                 {(selectedDateRow.totalStock || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
               </span>
             </div>
 
-            <div className="bg-[#0e1420] border border-[#1b2537] p-2.5 rounded-lg text-right">
-              <span className="text-[10px] font-bold text-rose-400 uppercase tracking-wider block text-left">
+            <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-right">
+              <span className="text-[10px] font-bold text-rose-700 uppercase tracking-wider block text-left">
                 SALES (L)
               </span>
-              <span className="text-sm font-mono font-bold text-rose-400 tabular-nums">
+              <span className="text-sm font-mono font-bold text-rose-700 tabular-nums">
                 -{(selectedDateRow.sellStock || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
               </span>
             </div>
 
-            <div className="bg-[#0e1420] border border-[#1b2537] p-2.5 rounded-lg text-right">
-              <span className="text-[10px] font-bold text-emerald-300 uppercase tracking-wider block text-left">CLOSING STOCK</span>
-              <span className="text-sm font-mono font-bold text-emerald-300 tabular-nums">
+            <div className="bg-[#F0F9FF] border border-sky-200 p-2.5 rounded-xl text-right">
+              <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block text-left">CLOSING STOCK</span>
+              <span className="text-sm font-mono font-bold text-emerald-700 tabular-nums">
                 {(selectedDateRow.closingStock || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
               </span>
             </div>

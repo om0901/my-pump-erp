@@ -768,13 +768,13 @@ export default function SellPatrak() {
     }
   };
 
-  if (loading) return <div className="p-8 text-center text-sm font-semibold text-slate-400">Loading Sell Patrak Workspace...</div>;
+  if (loading) return <div className="p-8 text-center text-sm font-semibold text-slate-700">Loading Sell Patrak Workspace...</div>;
 
   // Standard input styling
-  const numInputClass = "w-full bg-[#172033] text-slate-100 font-mono font-medium placeholder-slate-500 border border-[#23304a] rounded px-2 py-1 text-right text-xs outline-none focus:border-blue-500 select-text";
+  const numInputClass = "w-full bg-white text-slate-900 font-mono font-semibold placeholder-slate-400 border border-slate-300 rounded px-2 py-1 text-right text-xs outline-none focus:border-[#0284C7] select-text";
 
   return (
-    <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text font-sans text-slate-200">
+    <div className="p-4 space-y-3.5 animate-fadeIn bg-[#E0F2FE]/45 min-h-screen select-text font-sans text-slate-900">
       {/* Top Action Bar & Month Selector */}
       <div className="card-header-dark bg-[#0B2545] p-3 rounded-2xl border border-[#163A63] shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-white">
         <div className="flex items-center gap-3">
@@ -838,21 +838,21 @@ export default function SellPatrak() {
       </div>
 
       {/* 4 Fuel Product Tabs Selector */}
-      <div className="flex items-center gap-2 bg-[#121927] p-1.5 rounded-xl border border-[#1e293b] shadow-sm overflow-x-auto select-none">
+      <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-sky-200 shadow-sm overflow-x-auto select-none">
         {FUEL_PRODUCTS.map((prod) => {
           const isActive = prod.key === activeProductKey;
-          const badgeClass = prod.key === 'petrol' ? 'badge-ms' : prod.key === 'diesel' ? 'badge-hsd' : prod.key === 'cng' ? 'badge-cng' : 'bg-[#2c1d47] text-[#c084fc] border border-[#7e22ce]/40 rounded-full px-2 py-0.5 text-[10px]';
+          const badgeClass = prod.key === 'petrol' ? 'badge-ms' : prod.key === 'diesel' ? 'badge-hsd' : prod.key === 'cng' ? 'badge-cng' : 'bg-purple-50 text-purple-700 border border-purple-200 rounded-full px-2 py-0.5 text-[10px] font-semibold';
           return (
             <button type="button"
               key={prod.key}
               onClick={() => setActiveProductKey(prod.key)}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs cursor-pointer transition-all duration-150 whitespace-nowrap ${
                 isActive
-                  ? 'bg-[#192438] text-white border-l-2 border-blue-500 font-semibold shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-[#131b29] font-medium'
+                  ? 'bg-[#0284C7] text-white font-semibold shadow-sm'
+                  : 'text-slate-700 hover:text-slate-900 hover:bg-sky-50 font-medium'
               }`}
             >
-              <Fuel className={`w-3.5 h-3.5 ${isActive ? 'text-blue-400' : 'text-slate-500'}`} />
+              <Fuel className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-500'}`} />
               <span>{prod.name}</span>
               <span className={badgeClass}>
                 {prod.unit}
@@ -868,12 +868,12 @@ export default function SellPatrak() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           
           {/* LEFT PANEL (~50% WIDTH - lg:col-span-6): CNG Sale REGISTER TABLE */}
-          <div className="lg:col-span-6 bg-[#121927] rounded-xl border border-[#1e293b] overflow-hidden shadow-lg p-3.5 space-y-3">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-[#1e293b] pb-2.5">
+          <div className="lg:col-span-6 bg-white rounded-xl border border-sky-200 overflow-hidden shadow-sm p-3.5 space-y-3">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
               <div className="flex items-center gap-2">
-                <Fuel className="w-4 h-4 text-emerald-400" />
-                <h3 className="font-semibold text-xs text-slate-100 uppercase tracking-wide">
-                  CNG Sale — <span className="text-slate-400 font-normal">Month: {monthName}</span>
+                <Fuel className="w-4 h-4 text-emerald-600" />
+                <h3 className="font-bold text-xs text-slate-900 uppercase tracking-wide">
+                  CNG Sale — <span className="text-slate-600 font-medium">Month: {monthName}</span>
                 </h3>
               </div>
               <button type="button"
@@ -885,10 +885,10 @@ export default function SellPatrak() {
               </button>
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-[#1e293b] bg-[#0e1420] shadow-md">
+            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-xs">
               <table className="w-full text-left border-collapse font-sans text-xs">
                 <thead>
-                  <tr className="bg-slate-900/60 text-slate-400 text-[11px] font-semibold uppercase tracking-wider border-b border-[#1e293b]">
+                  <tr className="bg-[#0B2545] text-white text-[11px] font-semibold uppercase tracking-wider border-b border-[#163A63]">
                     <th className="p-2 border-r border-[#1e293b] w-10 text-center font-mono">#</th>
                     <th className="p-2 border-r border-[#1e293b] w-32">date</th>
                     <th className="p-2 border-r border-[#1e293b] text-right bg-[#103a27]/40 text-[#34d399]">
@@ -904,18 +904,18 @@ export default function SellPatrak() {
                 <tbody className="divide-y divide-[#1b2537] font-medium select-text font-mono text-xs">
                   {cngSaleList.length === 0 ? (
                     <tr>
-                      <td colSpan="6" className="p-6 text-center text-slate-500 font-mono">
+                      <td colSpan="6" className="p-6 text-center text-slate-600 font-mono">
                         No CNG Sale entries recorded for {monthName}. Click <strong>"+ Add Daily Entry Row"</strong> to begin.
                       </td>
                     </tr>
                   ) : (
                     cngSaleList.map((row, idx) => {
                       return (
-                        <tr key={row.id || `cng-sale-${idx}`} className={`hover:bg-[#131b29] transition-colors ${row.isLiveSynced ? 'bg-emerald-950/10' : ''}`}>
-                          <td className="p-2 text-center font-mono text-slate-400 border-r border-[#1b2537]">
+                        <tr key={row.id || `cng-sale-${idx}`} className={`hover:bg-sky-50/70 transition-colors border-b border-slate-200 ${row.isLiveSynced ? 'bg-emerald-50/60' : ''}`}>
+                          <td className="p-2 text-center font-mono text-slate-700 font-semibold border-r border-slate-200">
                             {idx + 1}
                           </td>
-                          <td className="p-1.5 border-r border-[#1b2537]">
+                          <td className="p-1.5 border-r border-slate-200">
                             <input
                               type="date"
                               value={row.date}
@@ -923,10 +923,10 @@ export default function SellPatrak() {
                               onKeyDown={handleGridKeyDown}
                               data-row={idx}
                               data-col={0}
-                              className="w-full bg-[#172033] border border-[#23304a] rounded px-2 py-1 font-mono text-xs text-slate-100 outline-none focus:border-blue-500 select-text"
+                              className="w-full bg-slate-50 border border-slate-300 rounded px-2 py-1 font-mono text-xs text-slate-900 font-semibold outline-none focus:border-[#0284C7] focus:bg-white select-text"
                             />
                           </td>
-                          <td className="p-1.5 border-r border-[#1b2537] text-right">
+                          <td className="p-1.5 border-r border-slate-200 text-right">
                             <NumericInput
                               step="0.01"
                               value={row.saleKg !== undefined ? row.saleKg : 0}
@@ -934,11 +934,11 @@ export default function SellPatrak() {
                               onKeyDown={handleGridKeyDown}
                               data-row={idx}
                               data-col={1}
-                              className={`${numInputClass} ${row.isLiveSynced ? '!border-emerald-500/50 !bg-emerald-950/30 text-emerald-300' : ''}`}
+                              className={`${numInputClass} ${row.isLiveSynced ? '!border-emerald-500 !bg-emerald-50 text-emerald-800 font-bold' : ''}`}
                               placeholder="0.00"
                             />
                           </td>
-                          <td className="p-1.5 border-r border-[#1b2537] text-right">
+                          <td className="p-1.5 border-r border-slate-200 text-right">
                             <NumericInput
                               step="0.01"
                               value={row.rate !== undefined ? row.rate : 80.44}
@@ -950,13 +950,13 @@ export default function SellPatrak() {
                               placeholder="80.44"
                             />
                           </td>
-                          <td className="p-2 border-r border-[#1b2537] text-right font-mono font-semibold text-emerald-400 tabular-nums">
+                          <td className="p-2 border-r border-slate-200 text-right font-mono font-bold text-emerald-700 tabular-nums">
                             ₹ {Number(row.total || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
                           <td className="p-1.5 text-center">
                             <button type="button"
                               onClick={() => handleDeleteCngSaleRow(idx)}
-                              className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors"
+                              className="p-1 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
                               title="Delete Row"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -968,16 +968,16 @@ export default function SellPatrak() {
                   )}
                 </tbody>
 
-                <tfoot className="bg-[#0f1726] border-t border-[#1e293b] font-mono text-xs select-text text-slate-200">
+                <tfoot className="bg-sky-50 border-t-2 border-sky-200 font-mono text-xs select-text text-slate-900">
                   <tr>
-                    <td colSpan="2" className="p-2 text-right font-semibold uppercase font-sans border-r border-[#1e293b] text-[11px] text-slate-400">
+                    <td colSpan="2" className="p-2 text-right font-bold uppercase font-sans border-r border-sky-200 text-[11px] text-slate-800">
                       TOTALS:
                     </td>
-                    <td className="p-2 text-right font-bold text-emerald-400 border-r border-[#1e293b] tabular-nums">
+                    <td className="p-2 text-right font-bold text-emerald-700 border-r border-sky-200 tabular-nums">
                       {totalCngSaleKg.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} KG
                     </td>
-                    <td className="p-2 border-r border-[#1e293b]"></td>
-                    <td className="p-2 text-right font-bold text-slate-100 border-r border-[#1e293b] tabular-nums">
+                    <td className="p-2 border-r border-sky-200"></td>
+                    <td className="p-2 text-right font-bold text-slate-900 border-r border-sky-200 tabular-nums">
                       ₹ {grandTotalCngSaleAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td className="p-2"></td>
@@ -989,23 +989,23 @@ export default function SellPatrak() {
             <div className="flex justify-end pt-1">
               <button type="button"
                 onClick={handleAddCngSaleRow}
-                className="flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold text-xs bg-[#172033] hover:bg-[#1f2b45] text-slate-300 border border-[#23304a] transition-all active:scale-95"
+                className="flex items-center gap-1.5 px-3 py-1 rounded-lg font-semibold text-xs bg-sky-50 hover:bg-sky-100 text-[#0284C7] border border-sky-200 transition-all active:scale-95 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5 text-slate-400" />
+                <Plus className="w-3.5 h-3.5 text-[#0284C7]" />
                 <span>+ Add Daily Entry Row</span>
               </button>
             </div>
           </div>
 
           {/* RIGHT PANEL (~50% WIDTH - lg:col-span-6): UNIFIED CNG REGISTER & JMR RECONCILIATION CARD */}
-          <div className="lg:col-span-6 bg-[#121927] rounded-xl border border-[#1e293b] shadow-lg p-3.5 space-y-3">
+          <div className="lg:col-span-6 bg-white rounded-xl border border-sky-200 shadow-sm p-3.5 space-y-3">
             
             {/* Unified Card Header */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-[#1e293b] pb-2.5">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
               <div className="flex items-center gap-2">
-                <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-                <h3 className="font-semibold text-xs text-slate-100 uppercase tracking-wide">
-                  CNG REGISTER & JMR RECONCILIATION — <span className="text-slate-400 font-normal">{monthName}</span>
+                <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                <h3 className="font-bold text-xs text-slate-900 uppercase tracking-wide">
+                  CNG REGISTER & JMR RECONCILIATION — <span className="text-slate-600 font-medium">{monthName}</span>
                 </h3>
               </div>
               <button type="button"
@@ -1018,26 +1018,26 @@ export default function SellPatrak() {
             </div>
 
             {/* 📅 CUSTOM DATE RANGE TOOLBAR & ACTIONS ROW */}
-            <div className="bg-[#0e1420] border border-[#1b2537] p-2.5 rounded-lg space-y-2">
+            <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-lg space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {/* Date Pickers */}
                 <div className="flex flex-wrap items-center gap-2 text-xs font-sans">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-medium text-slate-400 uppercase text-[11px]">From:</span>
+                    <span className="font-bold text-slate-700 uppercase text-[11px]">From:</span>
                     <input
                       type="date"
                       value={cngFromDate}
                       onChange={(e) => setCngFromDate(e.target.value)}
-                      className="bg-[#172033] border border-[#23304a] rounded px-2 py-1 font-mono text-xs text-slate-100 outline-none focus:border-blue-500 select-text"
+                      className="bg-white border border-slate-300 rounded px-2 py-1 font-mono text-xs text-slate-900 font-semibold outline-none focus:border-[#0284C7] select-text"
                     />
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <span className="font-medium text-slate-400 uppercase text-[11px]">To:</span>
+                    <span className="font-bold text-slate-700 uppercase text-[11px]">To:</span>
                     <input
                       type="date"
                       value={cngToDate}
                       onChange={(e) => setCngToDate(e.target.value)}
-                      className="bg-[#172033] border border-[#23304a] rounded px-2 py-1 font-mono text-xs text-slate-100 outline-none focus:border-blue-500 select-text"
+                      className="bg-white border border-slate-300 rounded px-2 py-1 font-mono text-xs text-slate-900 font-semibold outline-none focus:border-[#0284C7] select-text"
                     />
                   </div>
                 </div>
@@ -1046,25 +1046,25 @@ export default function SellPatrak() {
                 <div className="flex flex-wrap items-center gap-1">
                   <button type="button"
                     onClick={() => handlePresetRange('week')}
-                    className="px-2 py-0.5 rounded bg-[#172033] hover:bg-[#1f2b45] text-slate-300 font-medium text-[11px] border border-[#23304a] transition-all"
+                    className="px-2 py-0.5 rounded bg-white hover:bg-sky-50 text-slate-800 font-medium text-[11px] border border-slate-300 transition-all cursor-pointer"
                   >
                     This Week
                   </button>
                   <button type="button"
                     onClick={() => handlePresetRange('15th')}
-                    className="px-2 py-0.5 rounded bg-[#172033] hover:bg-[#1f2b45] text-slate-300 font-medium text-[11px] border border-[#23304a] transition-all"
+                    className="px-2 py-0.5 rounded bg-white hover:bg-sky-50 text-slate-800 font-medium text-[11px] border border-slate-300 transition-all cursor-pointer"
                   >
                     1st-15th
                   </button>
                   <button type="button"
                     onClick={() => handlePresetRange('16th')}
-                    className="px-2 py-0.5 rounded bg-[#172033] hover:bg-[#1f2b45] text-slate-300 font-medium text-[11px] border border-[#23304a] transition-all"
+                    className="px-2 py-0.5 rounded bg-white hover:bg-sky-50 text-slate-800 font-medium text-[11px] border border-slate-300 transition-all cursor-pointer"
                   >
                     16th-End
                   </button>
                   <button type="button"
                     onClick={() => handlePresetRange('full')}
-                    className="px-2 py-0.5 rounded bg-[#103a27] hover:bg-[#15803d]/50 text-[#34d399] font-medium text-[11px] border border-[#15803d]/40 transition-all"
+                    className="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold text-[11px] border border-emerald-300 transition-all cursor-pointer"
                   >
                     Full Month
                   </button>
@@ -1072,10 +1072,10 @@ export default function SellPatrak() {
               </div>
 
               {/* Actions: Save & History Dropdown */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1b2537] pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2">
                 <button type="button"
                   onClick={handleSaveReconciliationRecord}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>Save Reconciliation Record</span>
@@ -1083,15 +1083,15 @@ export default function SellPatrak() {
 
                 {savedReconciliations.length > 0 && (
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-medium text-slate-400 uppercase">Saved:</span>
+                    <span className="text-[11px] font-bold text-slate-700 uppercase">Saved:</span>
                     <select
                       value={selectedSavedRecId}
                       onChange={(e) => handleLoadSavedReconciliation(e.target.value)}
-                      className="bg-[#172033] border border-[#23304a] rounded px-2.5 py-1 text-xs font-medium text-slate-100 outline-none focus:border-blue-500 cursor-pointer max-w-[200px] truncate"
+                      className="bg-white border border-slate-300 rounded px-2.5 py-1 text-xs font-semibold text-slate-900 outline-none focus:border-[#0284C7] cursor-pointer max-w-[200px] truncate"
                     >
-                      <option value="" className="bg-[#121927]">-- Select Saved Period --</option>
+                      <option value="" className="bg-white text-slate-900">-- Select Saved Period --</option>
                       {savedReconciliations.map((rec) => (
-                        <option key={rec.id} value={rec.id} className="bg-[#121927]">
+                        <option key={rec.id} value={rec.id} className="bg-white text-slate-900">
                           {rec.periodLabel} ({rec.savedAt})
                         </option>
                       ))}
@@ -1104,9 +1104,9 @@ export default function SellPatrak() {
             {/* 🔝 TOP SECTION: JMR SETTLEMENT CONTROLS */}
             <div className="space-y-2.5">
               {/* 3-Column Input & Display Row (Directly above green banner) */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 items-end bg-[#0e1420] p-2.5 rounded-lg border border-[#1b2537]">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 items-end bg-slate-50 p-2.5 rounded-lg border border-slate-200">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-slate-400 uppercase block font-sans">
+                  <label className="text-[11px] font-bold text-slate-700 uppercase block font-sans">
                     JMR READING (KG):
                   </label>
                   <NumericInput
@@ -1118,7 +1118,7 @@ export default function SellPatrak() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-slate-400 uppercase block font-sans">
+                  <label className="text-[11px] font-bold text-slate-700 uppercase block font-sans">
                     CNG SELLING RATE (₹/KG):
                   </label>
                   <NumericInput
@@ -1130,11 +1130,11 @@ export default function SellPatrak() {
                 </div>
 
                 <div className="space-y-1">
-                  <span className="block text-[11px] font-medium text-slate-400 uppercase tracking-wider font-sans">
+                  <span className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider font-sans">
                     JMR AMOUNT (₹):
                   </span>
-                  <div className="bg-[#172033] border border-[#23304a] rounded px-2.5 py-1 text-right">
-                    <span className="font-mono font-bold text-slate-100 text-xs block tabular-nums">
+                  <div className="bg-slate-50 border border-slate-200 rounded px-2.5 py-1 text-right">
+                    <span className="font-mono font-bold text-slate-900 text-xs block tabular-nums">
                       ₹ {Y.toLocaleString('en-IN', {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
@@ -1146,11 +1146,11 @@ export default function SellPatrak() {
 
               {/* Green Final Settlement Banner */}
               <div className="totalizer-banner">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-300 font-sans">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-900 font-sans">
                   FINAL JMR NET SETTLEMENT AMOUNT (C):
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="text-emerald-400 font-bold font-mono text-sm tabular-nums">
+                  <span className="text-emerald-700 font-bold font-mono text-sm tabular-nums">
                     ₹ {C.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                   <span className="badge-ms">
@@ -1164,32 +1164,32 @@ export default function SellPatrak() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Receipt className="w-3.5 h-3.5 text-emerald-400" />
-                  <h4 className="font-semibold text-xs text-slate-300 uppercase tracking-wide">
+                  <Receipt className="w-3.5 h-3.5 text-emerald-700" />
+                  <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wide">
                     DAILY SALES REGISTER
                   </h4>
                 </div>
-                <div className="text-xs font-mono text-slate-400">
-                  Entries: <strong className="text-emerald-400 font-bold">{cngList.length}</strong>
+                <div className="text-xs font-mono text-slate-700 font-semibold">
+                  Entries: <strong className="text-emerald-700 font-bold">{cngList.length}</strong>
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-lg border border-[#1e293b] bg-[#0e1420] shadow-md">
+              <div className="overflow-x-auto rounded-xl border border-sky-200/80 bg-white shadow-sm">
                 <table className="w-full text-left border-collapse font-sans text-xs">
                   <thead>
-                    <tr className="bg-slate-900/60 text-slate-400 text-[11px] font-semibold uppercase tracking-wider border-b border-[#1e293b]">
-                      <th className="p-2 border-r border-[#1e293b] w-10 text-center font-mono">#</th>
-                      <th className="p-2 border-r border-[#1e293b] w-40 text-right">PAYMENT DONE (₹)</th>
-                      <th className="p-2 border-r border-[#1e293b] text-right bg-[#103a27]/40 text-[#34d399]">CNG SALE (KG) [COL A]</th>
-                      <th className="p-2 border-r border-[#1e293b] text-right">CNG AMOUNT (₹) [COL B]</th>
+                    <tr className="bg-[#0B2545] text-white text-[11px] font-bold uppercase tracking-wider border-b border-[#163A63]">
+                      <th className="p-2 border-r border-[#163A63] w-10 text-center font-mono">#</th>
+                      <th className="p-2 border-r border-[#163A63] w-40 text-right">PAYMENT DONE (₹)</th>
+                      <th className="p-2 border-r border-[#163A63] text-right text-emerald-300">CNG SALE (KG) [COL A]</th>
+                      <th className="p-2 border-r border-[#163A63] text-right">CNG AMOUNT (₹) [COL B]</th>
                       <th className="p-2 text-center w-12">act</th>
                     </tr>
                   </thead>
 
-                  <tbody className="divide-y divide-[#1b2537] font-medium select-text font-mono text-xs">
+                  <tbody className="divide-y divide-slate-200 font-medium select-text font-mono text-xs">
                     {cngList.length === 0 ? (
                       <tr>
-                        <td colSpan="5" className="p-6 text-center text-slate-500 font-mono">
+                        <td colSpan="5" className="p-6 text-center text-slate-700 font-mono">
                           No CNG daily entries recorded for {monthName}. Click <strong>"+ Add Entry Row"</strong> to begin.
                         </td>
                       </tr>
@@ -1200,11 +1200,11 @@ export default function SellPatrak() {
                         const amtVal = row.cngAmount !== undefined ? row.cngAmount : (row.amount || 0);
 
                         return (
-                          <tr key={row.id || `cng-reg-${idx}`} className="hover:bg-[#131b29] transition-colors">
-                            <td className="p-2 text-center font-mono text-slate-400 border-r border-[#1b2537]">
+                          <tr key={row.id || `cng-reg-${idx}`} className="bg-white hover:bg-sky-50/40 transition-colors">
+                            <td className="p-2 text-center font-mono text-slate-700 font-semibold border-r border-slate-200">
                               {idx + 1}
                             </td>
-                            <td className="p-1.5 border-r border-[#1b2537] text-right">
+                            <td className="p-1.5 border-r border-slate-200 text-right">
                               <NumericInput
                                 step="0.01"
                                 value={payVal}
@@ -1216,7 +1216,7 @@ export default function SellPatrak() {
                                 placeholder="0.00"
                               />
                             </td>
-                            <td className="p-1.5 border-r border-[#1b2537] text-right">
+                            <td className="p-1.5 border-r border-slate-200 text-right">
                               <NumericInput
                                 step="0.01"
                                 value={kgVal}
@@ -1228,7 +1228,7 @@ export default function SellPatrak() {
                                 placeholder="0.00"
                               />
                             </td>
-                            <td className="p-1.5 border-r border-[#1b2537] text-right">
+                            <td className="p-1.5 border-r border-slate-200 text-right">
                               <NumericInput
                                 step="0.01"
                                 value={amtVal}
@@ -1243,7 +1243,7 @@ export default function SellPatrak() {
                             <td className="p-1.5 text-center">
                               <button type="button"
                                 onClick={() => handleDeleteRow(idx)}
-                                className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors"
+                                className="p-1 rounded text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                                 title="Delete Row"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1255,18 +1255,18 @@ export default function SellPatrak() {
                     )}
                   </tbody>
 
-                  <tfoot className="bg-[#0f1726] border-t border-[#1e293b] font-mono text-xs select-text text-slate-200">
+                  <tfoot className="bg-[#F0F9FF] border-t border-sky-200 font-mono text-xs select-text text-slate-900">
                     <tr>
-                      <td className="p-2 text-right font-semibold uppercase font-sans border-r border-[#1e293b] text-[11px] text-slate-400">
+                      <td className="p-2 text-right font-bold uppercase font-sans border-r border-sky-200 text-[11px] text-slate-900">
                         TOTALS:
                       </td>
-                      <td className="p-2 text-right font-bold text-blue-400 border-r border-[#1e293b] tabular-nums">
+                      <td className="p-2 text-right font-bold text-[#0284C7] border-r border-sky-200 tabular-nums">
                         ₹ {totalPaymentDone.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
-                      <td className="p-2 text-right font-bold text-emerald-400 border-r border-[#1e293b] tabular-nums">
+                      <td className="p-2 text-right font-bold text-emerald-700 border-r border-sky-200 tabular-nums">
                         {tableA.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} KG
                       </td>
-                      <td className="p-2 text-right font-bold text-slate-100 border-r border-[#1e293b] tabular-nums">
+                      <td className="p-2 text-right font-bold text-slate-900 border-r border-sky-200 tabular-nums">
                         ₹ {tableB.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="p-2"></td>
@@ -1278,9 +1278,9 @@ export default function SellPatrak() {
               <div className="mt-2 flex justify-center">
                 <button type="button"
                   onClick={handleAddRow}
-                  className="bg-[#172033] hover:bg-[#1f2b45] text-slate-300 text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#23304a] transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                  className="bg-slate-50 hover:bg-sky-50 text-slate-900 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-300 transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5 text-slate-400" />
+                  <Plus className="w-3.5 h-3.5 text-[#0284C7]" />
                   <span>+ Add Register Row</span>
                 </button>
               </div>
@@ -1289,42 +1289,42 @@ export default function SellPatrak() {
         </div>
       ) : (
         /* STANDARD SPREADSHEET VIEW FOR PETROL, DIESEL, SMART FUEL */
-        <div className="bg-[#121927] rounded-xl border border-[#1e293b] overflow-hidden shadow-lg p-3.5 space-y-3">
+        <div className="bg-white rounded-2xl border border-sky-200/80 overflow-hidden shadow-sm p-3.5 space-y-3">
           {/* Table Title Header */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-[#1e293b] pb-2.5">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
             <div className="flex items-center gap-2">
               <FileSpreadsheet className={`w-4 h-4 ${activeProduct.color}`} />
-              <h3 className="font-semibold text-xs text-slate-100 uppercase tracking-wide">
-                {activeProduct.name} SELL PATRAK SHEET — <span className="text-slate-400 font-normal">{monthName}</span>
+              <h3 className="font-bold text-xs text-slate-900 uppercase tracking-wide">
+                {activeProduct.name} SELL PATRAK SHEET — <span className="text-slate-700 font-semibold">{monthName}</span>
               </h3>
             </div>
-            <div className="flex items-center gap-3 text-xs font-mono text-slate-400">
-              <span>Rate: <strong className="text-slate-100 font-bold font-mono">₹{activeProduct.defaultRate}/L</strong></span>
-              <span className="text-slate-600">|</span>
-              <span>Total Entries: <strong className="text-blue-400 font-mono">{currentRows.length}</strong></span>
+            <div className="flex items-center gap-3 text-xs font-mono text-slate-700 font-semibold">
+              <span>Rate: <strong className="text-slate-900 font-bold font-mono">₹{activeProduct.defaultRate}/L</strong></span>
+              <span className="text-slate-400">|</span>
+              <span>Total Entries: <strong className="text-[#0284C7] font-mono">{currentRows.length}</strong></span>
             </div>
           </div>
 
           {/* Spreadsheet Table */}
-          <div className="overflow-x-auto rounded-lg border border-[#1e293b] bg-[#0e1420]">
+          <div className="overflow-x-auto rounded-xl border border-sky-200/80 bg-white">
             <table className="w-full text-left border-collapse font-sans text-xs">
               <thead>
-                <tr className="bg-slate-900/60 text-slate-400 text-[11px] font-semibold uppercase tracking-wider border-b border-[#1e293b]">
-                  <th className="p-2 border-r border-[#1e293b] w-10 text-center font-mono">#</th>
-                  <th className="p-2 border-r border-[#1e293b] w-32">DATE</th>
-                  <th className="p-2 border-r border-[#1e293b] text-right bg-[#103a27]/30 text-[#34d399]">CASH SALE ({activeProduct.unit})</th>
-                  <th className="p-2 border-r border-[#1e293b] text-right bg-[#422c0d]/30 text-[#fbbf24]">DEBIT ({activeProduct.unit})</th>
-                  <th className="p-2 border-r border-[#1e293b] text-right text-blue-400 font-semibold">TOTAL ({activeProduct.unit})</th>
-                  <th className="p-2 border-r border-[#1e293b] text-right w-24">RATE (₹)</th>
-                  <th className="p-2 border-r border-[#1e293b] text-right font-bold text-slate-100">AMOUNT (₹)</th>
+                <tr className="bg-[#0B2545] text-white text-[11px] font-bold uppercase tracking-wider border-b border-[#163A63]">
+                  <th className="p-2 border-r border-[#163A63] w-10 text-center font-mono">#</th>
+                  <th className="p-2 border-r border-[#163A63] w-32">DATE</th>
+                  <th className="p-2 border-r border-[#163A63] text-right text-emerald-300">CASH SALE ({activeProduct.unit})</th>
+                  <th className="p-2 border-r border-[#163A63] text-right text-amber-300">DEBIT ({activeProduct.unit})</th>
+                  <th className="p-2 border-r border-[#163A63] text-right text-[#38BDF8] font-semibold">TOTAL ({activeProduct.unit})</th>
+                  <th className="p-2 border-r border-[#163A63] text-right w-24">RATE (₹)</th>
+                  <th className="p-2 border-r border-[#163A63] text-right font-bold text-white">AMOUNT (₹)</th>
                   <th className="p-2 text-center w-12">act</th>
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-[#1b2537] font-medium select-text font-mono text-xs">
+              <tbody className="divide-y divide-slate-200 font-medium select-text font-mono text-xs">
                 {currentRows.length === 0 ? (
                   <tr>
-                    <td colSpan="8" className="p-6 text-center text-slate-500 font-mono">
+                    <td colSpan="8" className="p-6 text-center text-slate-700 font-mono">
                       No sell patrak entries recorded for {activeProduct.name} in {monthName}. Click <strong>"+ Add Daily Entry Row"</strong> to begin.
                     </td>
                   </tr>
@@ -1337,14 +1337,14 @@ export default function SellPatrak() {
                     const amt = total * rate;
 
                     return (
-                      <tr key={row.id || `sell-row-${row.date || idx}`} className="hover:bg-[#131b29] transition-colors">
+                      <tr key={row.id || `sell-row-${row.date || idx}`} className="bg-white hover:bg-sky-50/40 transition-colors">
                         {/* # */}
-                        <td className="p-2 text-center font-mono text-slate-400 border-r border-[#1b2537]">
+                        <td className="p-2 text-center font-mono text-slate-700 font-semibold border-r border-slate-200">
                           {idx + 1}
                         </td>
 
                         {/* Date */}
-                        <td className="p-1.5 border-r border-[#1b2537]">
+                        <td className="p-1.5 border-r border-slate-200">
                           <input
                             type="date"
                             value={row.date}
@@ -1352,12 +1352,12 @@ export default function SellPatrak() {
                             onKeyDown={handleGridKeyDown}
                             data-row={idx}
                             data-col={0}
-                            className="bg-[#172033] border border-[#23304a] rounded px-2 py-1 font-mono text-xs text-slate-100 outline-none focus:border-blue-500 select-text"
+                            className="bg-white border border-slate-300 rounded px-2 py-1 font-mono text-xs text-slate-900 font-semibold outline-none focus:border-[#0284C7] select-text"
                           />
                         </td>
 
                         {/* Cash Sale */}
-                        <td className="p-1.5 border-r border-[#1b2537] text-right">
+                        <td className="p-1.5 border-r border-slate-200 text-right">
                           <NumericInput
                             step="0.01"
                             placeholder="0.00"
@@ -1366,12 +1366,12 @@ export default function SellPatrak() {
                             onKeyDown={handleGridKeyDown}
                             data-row={idx}
                             data-col={1}
-                            className="w-full input-cell !text-right text-emerald-400 font-semibold"
+                            className="w-full input-cell !text-right text-emerald-700 font-semibold"
                           />
                         </td>
 
                         {/* Debit */}
-                        <td className="p-1.5 border-r border-[#1b2537] text-right">
+                        <td className="p-1.5 border-r border-slate-200 text-right">
                           <NumericInput
                             step="0.01"
                             placeholder="0.00"
@@ -1380,17 +1380,17 @@ export default function SellPatrak() {
                             onKeyDown={handleGridKeyDown}
                             data-row={idx}
                             data-col={2}
-                            className="w-full input-cell !text-right text-amber-400 font-semibold"
+                            className="w-full input-cell !text-right text-amber-700 font-semibold"
                           />
                         </td>
 
                         {/* Total Sale (Calculated) */}
-                        <td className="p-2 border-r border-[#1b2537] text-right font-mono text-xs font-semibold text-blue-400 tabular-nums">
+                        <td className="p-2 border-r border-slate-200 text-right font-mono text-xs font-bold text-[#0284C7] tabular-nums">
                           {total.toFixed(2)}
                         </td>
 
                         {/* Rate */}
-                        <td className="p-1.5 border-r border-[#1b2537] text-right">
+                        <td className="p-1.5 border-r border-slate-200 text-right">
                           <NumericInput
                             step="0.01"
                             placeholder="0.00"
@@ -1404,7 +1404,7 @@ export default function SellPatrak() {
                         </td>
 
                         {/* Amount (Calculated) */}
-                        <td className="p-2 border-r border-[#1b2537] text-right font-mono font-bold text-xs text-slate-100 tabular-nums">
+                        <td className="p-2 border-r border-slate-200 text-right font-mono font-bold text-xs text-slate-900 tabular-nums">
                           ₹ {amt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
 
@@ -1412,7 +1412,7 @@ export default function SellPatrak() {
                         <td className="p-1.5 text-center">
                           <button type="button"
                             onClick={() => handleDeleteRow(idx)}
-                            className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors"
+                            className="p-1 rounded text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                             title="Delete Row"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1425,22 +1425,22 @@ export default function SellPatrak() {
               </tbody>
 
               {/* Bottom Totals Footer Row */}
-              <tfoot className="bg-[#0f1726] border-t border-[#1e293b] font-mono text-xs select-text text-slate-200">
+              <tfoot className="bg-[#F0F9FF] border-t border-sky-200 font-mono text-xs select-text text-slate-900">
                 <tr>
-                  <td colSpan="2" className="p-2 text-right font-semibold text-slate-400 uppercase font-sans text-[11px]">
+                  <td colSpan="2" className="p-2 text-right font-bold text-slate-900 uppercase font-sans text-[11px]">
                     TOTALS ({monthName}):
                   </td>
-                  <td className="p-2 text-right font-mono font-bold text-emerald-400 text-xs border-r border-[#1e293b] tabular-nums">
+                  <td className="p-2 text-right font-mono font-bold text-emerald-700 text-xs border-r border-sky-200 tabular-nums">
                     {totalCashSale.toFixed(2)} {activeProduct.unit}
                   </td>
-                  <td className="p-2 text-right font-mono font-bold text-amber-400 text-xs border-r border-[#1e293b] tabular-nums">
+                  <td className="p-2 text-right font-mono font-bold text-amber-700 text-xs border-r border-sky-200 tabular-nums">
                     {totalDebitSale.toFixed(2)} {activeProduct.unit}
                   </td>
-                  <td className="p-2 text-right font-mono font-bold text-blue-400 text-xs border-r border-[#1e293b] tabular-nums">
+                  <td className="p-2 text-right font-mono font-bold text-[#0284C7] text-xs border-r border-sky-200 tabular-nums">
                     {totalVolumeSold.toFixed(2)} {activeProduct.unit}
                   </td>
-                  <td className="p-2 border-r border-[#1e293b]"></td>
-                  <td className="p-2 text-right font-mono font-bold text-slate-100 text-xs border-r border-[#1e293b] tabular-nums">
+                  <td className="p-2 border-r border-sky-200"></td>
+                  <td className="p-2 text-right font-mono font-bold text-slate-900 text-xs border-r border-sky-200 tabular-nums">
                     ₹ {totalRevenueAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
                   <td className="p-2"></td>
@@ -1451,42 +1451,42 @@ export default function SellPatrak() {
 
           {/* Real-time Summary Cards Bar */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-1">
-            <div className="p-3 rounded-lg bg-[#0e1420] border border-[#1b2537] space-y-1">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-700" />
                 <span>CASH SALES</span>
               </div>
-              <div className="font-mono text-sm font-bold text-emerald-400 tabular-nums">
-                {totalCashSale.toFixed(2)} <span className="text-xs font-normal text-slate-400">{activeProduct.unit}</span>
+              <div className="font-mono text-sm font-bold text-emerald-700 tabular-nums">
+                {totalCashSale.toFixed(2)} <span className="text-xs font-semibold text-slate-700">{activeProduct.unit}</span>
               </div>
             </div>
 
-            <div className="p-3 rounded-lg bg-[#0e1420] border border-[#1b2537] space-y-1">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Receipt className="w-3.5 h-3.5 text-amber-400" />
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <Receipt className="w-3.5 h-3.5 text-amber-700" />
                 <span>DEBIT / KHATA SALES</span>
               </div>
-              <div className="font-mono text-sm font-bold text-amber-400 tabular-nums">
-                {totalDebitSale.toFixed(2)} <span className="text-xs font-normal text-slate-400">{activeProduct.unit}</span>
+              <div className="font-mono text-sm font-bold text-amber-700 tabular-nums">
+                {totalDebitSale.toFixed(2)} <span className="text-xs font-semibold text-slate-700">{activeProduct.unit}</span>
               </div>
             </div>
 
-            <div className="p-3 rounded-lg bg-[#0e1420] border border-[#1b2537] space-y-1">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Fuel className="w-3.5 h-3.5 text-blue-400" />
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <Fuel className="w-3.5 h-3.5 text-[#0284C7]" />
                 <span>TOTAL VOLUME SOLD</span>
               </div>
-              <div className="font-mono text-sm font-bold text-blue-400 tabular-nums">
-                {totalVolumeSold.toFixed(2)} <span className="text-xs font-normal text-slate-400">{activeProduct.unit}</span>
+              <div className="font-mono text-sm font-bold text-[#0284C7] tabular-nums">
+                {totalVolumeSold.toFixed(2)} <span className="text-xs font-semibold text-slate-700">{activeProduct.unit}</span>
               </div>
             </div>
 
-            <div className="p-3 rounded-lg bg-[#0e1420] border border-[#1b2537] space-y-1">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Coins className="w-3.5 h-3.5 text-emerald-400" />
+            <div className="p-3 rounded-xl bg-[#F0F9FF] border border-sky-200 space-y-1">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+                <Coins className="w-3.5 h-3.5 text-emerald-700" />
                 <span>TOTAL REVENUE (AMOUNT)</span>
               </div>
-              <div className="font-mono text-sm font-bold text-emerald-400 tabular-nums">
+              <div className="font-mono text-sm font-bold text-emerald-700 tabular-nums">
                 ₹ {totalRevenueAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
             </div>

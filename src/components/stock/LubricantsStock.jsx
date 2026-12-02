@@ -754,7 +754,7 @@ export default function LubricantsStock() {
   };
 
   return (
-    <div className="p-4 space-y-3.5 font-sans bg-[#0c121d] min-h-screen text-slate-200">
+    <div className="p-4 space-y-3.5 font-sans bg-[#E0F2FE]/45 min-h-screen text-slate-900">
       {/* MINIMAL TOP CONTROL STRIP */}
       <div className="card-header-dark bg-[#0B2545] border border-[#163A63] rounded-2xl p-3 shadow-sm flex flex-wrap items-center justify-between gap-3 text-white">
         <div className="flex items-center gap-3">

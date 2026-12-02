@@ -1089,10 +1089,10 @@ export default function ExpenseTracker() {
     }
   };
 
-  if (loading) return <div className="p-8 text-center text-sm font-semibold text-slate-400">Loading Other Accounts...</div>;
+  if (loading) return <div className="p-8 text-center text-sm font-semibold text-slate-700">Loading Other Accounts...</div>;
 
   return (
-    <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text font-sans text-slate-200">
+    <div className="p-4 space-y-3.5 animate-fadeIn bg-[#E0F2FE]/45 min-h-screen select-text font-sans text-slate-900">
       {/* Top Header Bar */}
       <div className="card-header-dark bg-[#0B2545] p-3 rounded-2xl border border-[#163A63] shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-white">
         <div className="flex items-center gap-3">
@@ -1111,42 +1111,42 @@ export default function ExpenseTracker() {
       </div>
 
       {/* TOP SUB-TABS SWITCHER BAR */}
-      <div className="flex items-center gap-2 border-b border-[#1e293b] pb-2.5">
+      <div className="flex items-center gap-2 border-b border-sky-200 pb-2.5">
         <button type="button"
           onClick={() => setActiveSubTab('ushina')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeSubTab === 'ushina'
-            ? 'bg-[#192438] text-white border-l-2 border-blue-500 shadow-sm'
-            : 'text-slate-400 hover:text-slate-200 hover:bg-[#131b29]'
+          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeSubTab === 'ushina'
+            ? 'bg-sky-50 text-[#0369A1] border border-sky-200 border-l-4 border-l-[#0284C7] shadow-xs'
+            : 'text-slate-700 hover:text-slate-900 hover:bg-white'
             }`}
         >
           <span>🤝 Ushina Khata (Dual Jama-Udhar)</span>
-          <span className="text-[10px] bg-[#0e1420] text-amber-300 font-mono font-bold px-1.5 py-0.5 rounded border border-[#1b2537]">
+          <span className="text-[10px] bg-white text-[#0369A1] font-mono font-bold px-1.5 py-0.5 rounded border border-sky-200">
             {ushinaAccounts.length}
           </span>
         </button>
 
         <button type="button"
           onClick={() => setActiveSubTab('expenses')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeSubTab === 'expenses'
-            ? 'bg-[#192438] text-white border-l-2 border-blue-500 shadow-sm'
-            : 'text-slate-400 hover:text-slate-200 hover:bg-[#131b29]'
+          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeSubTab === 'expenses'
+            ? 'bg-sky-50 text-[#0369A1] border border-sky-200 border-l-4 border-l-[#0284C7] shadow-xs'
+            : 'text-slate-700 hover:text-slate-900 hover:bg-white'
             }`}
         >
           <span>💸 Daily Pump Expenses (Kharach Khata)</span>
-          <span className="text-[10px] bg-[#0e1420] text-rose-300 font-mono font-bold px-1.5 py-0.5 rounded border border-[#1b2537]">
+          <span className="text-[10px] bg-white text-rose-700 font-mono font-bold px-1.5 py-0.5 rounded border border-rose-200">
             {expenseCategories.length}
           </span>
         </button>
 
         <button type="button"
           onClick={() => setActiveSubTab('other_expenses')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeSubTab === 'other_expenses'
-            ? 'bg-[#192438] text-white border-l-2 border-purple-500 shadow-sm'
-            : 'text-slate-400 hover:text-slate-200 hover:bg-[#131b29]'
+          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeSubTab === 'other_expenses'
+            ? 'bg-sky-50 text-[#0369A1] border border-sky-200 border-l-4 border-l-[#0284C7] shadow-xs'
+            : 'text-slate-700 hover:text-slate-900 hover:bg-white'
             }`}
         >
           <span>📑 Other Expenses</span>
-          <span className="text-[10px] bg-[#0e1420] text-purple-300 font-mono font-bold px-1.5 py-0.5 rounded border border-[#1b2537]">
+          <span className="text-[10px] bg-white text-indigo-700 font-mono font-bold px-1.5 py-0.5 rounded border border-indigo-200">
             {effectiveOtherExpenses.length}
           </span>
         </button>

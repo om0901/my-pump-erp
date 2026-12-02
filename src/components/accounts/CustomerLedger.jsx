@@ -750,7 +750,7 @@ export default function CustomerLedger() {
   );
 
   return (
-    <div className="p-4 space-y-4 animate-fadeIn bg-[#0c121d] min-h-screen text-slate-200 font-sans">
+    <div className="p-4 space-y-4 animate-fadeIn bg-[#E0F2FE]/45 min-h-screen text-slate-900 font-sans">
       {/* Main Grid: Left Customer List (3 Cols = 25%), Right Excel Sheet View (9 Cols = 75%) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         
@@ -785,30 +785,30 @@ export default function CustomerLedger() {
           {/* Grand Total All Parties Outstanding Baki Summary Card */}
           <div className="totalizer-banner">
             <div className="flex items-center gap-2">
-              <Calculator className="w-4 h-4 text-amber-400" />
-              <span className="text-[11px] font-semibold text-slate-300 uppercase tracking-wider">
+              <Calculator className="w-4 h-4 text-[#0284C7]" />
+              <span className="text-[11px] font-bold text-slate-900 uppercase tracking-wider">
                 Total Baki (All Parties):
               </span>
             </div>
-            <span className="text-amber-400 font-bold font-mono text-[13px] tabular-nums select-text">
+            <span className="text-amber-700 font-bold font-mono text-[13px] tabular-nums select-text">
               ₹{grandTotalAllPartiesBaki.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
 
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
             <input
               type="text"
               placeholder="Search customer name or location..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#172033] border border-[#23304a] focus:border-blue-500 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 font-medium outline-none transition-all"
+              className="w-full bg-white border border-slate-300 focus:border-[#0284C7] rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 font-medium outline-none transition-all"
             />
           </div>
 
           <div className="space-y-1.5 max-h-[620px] overflow-y-auto pr-1">
             {filteredCustomers.length === 0 ? (
-              <div className="p-6 text-center text-slate-500 text-xs font-mono">No customer accounts found.</div>
+              <div className="p-6 text-center text-slate-600 text-xs font-mono">No customer accounts found.</div>
             ) : (
               filteredCustomers.map((c) => {
                 const isActive = c.id === selectedCustomerId;
@@ -817,19 +817,19 @@ export default function CustomerLedger() {
                   <div
                     key={c.id}
                     onClick={() => setSelectedCustomerId(c.id)}
-                    className={`p-2.5 rounded-lg border cursor-pointer transition-all ${
+                    className={`p-2.5 rounded-xl border cursor-pointer transition-all ${
                       isActive
-                        ? 'bg-[#192438] border-l-2 border-l-blue-500 border-[#23304a] text-white shadow-sm'
-                        : 'bg-[#0e1420] border-[#1b2537] text-slate-300 hover:border-slate-700 hover:bg-[#131b29]'
+                        ? 'bg-sky-50 border-l-4 border-l-[#0284C7] border-sky-200 text-[#0369A1] shadow-xs'
+                        : 'bg-slate-50 border-slate-200 text-slate-900 hover:border-sky-300 hover:bg-sky-50/40'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <h4 className="font-semibold text-xs text-slate-100">{c.name}</h4>
-                      <span className={`text-xs font-mono tabular-nums font-bold select-text ${liveBal > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                      <h4 className="font-bold text-xs text-slate-900">{c.name}</h4>
+                      <span className={`text-xs font-mono tabular-nums font-bold select-text ${liveBal > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
                         ₹{liveBal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-700 mt-1">
                       <span>{c.phone || 'No Phone'}</span>
                       <span className="select-text truncate max-w-[120px]">{c.address || 'Kheralu'}</span>
                     </div>
@@ -841,33 +841,33 @@ export default function CustomerLedger() {
         </div>
 
         {/* Right Column: UNIFIED SINGLE EXCEL SPREADSHEET TABLE (9 Cols = 75% width) */}
-        <div className="lg:col-span-8 xl:col-span-9 bg-[#121927] rounded-xl border border-[#1e293b] p-3.5 space-y-3 shadow-lg">
+        <div className="lg:col-span-8 xl:col-span-9 bg-white rounded-2xl border border-sky-200/80 p-3.5 space-y-3 shadow-sm">
           {activeCustomer ? (
             <>
               {/* Active Party Top Action Bar */}
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-2.5 border-b border-[#1e293b]">
-                <div className="text-xs font-mono text-slate-300">
-                  <span>Selected Party: <strong className="text-slate-100 text-[13px] font-sans font-semibold">{activeCustomer.name}</strong></span>
-                  <span className="ml-3 text-slate-400">Phone: {activeCustomer.phone || '-'}</span>
-                  {activeCustomer.address && <span className="ml-3 text-slate-400 font-sans">Address: {activeCustomer.address}</span>}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-2.5 border-b border-slate-200">
+                <div className="text-xs font-mono text-slate-700">
+                  <span>Selected Party: <strong className="text-slate-900 text-[13px] font-sans font-bold">{activeCustomer.name}</strong></span>
+                  <span className="ml-3 text-slate-700">Phone: {activeCustomer.phone || '-'}</span>
+                  {activeCustomer.address && <span className="ml-3 text-slate-700 font-sans">Address: {activeCustomer.address}</span>}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button"
                     onClick={() => handleDeleteCustomer(activeCustomer)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-900/50 bg-rose-950/30 hover:bg-rose-900/40 text-rose-300 font-semibold text-xs transition-all active:scale-95"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs transition-all active:scale-95 cursor-pointer"
                     title="Delete Customer Account"
                   >
-                    <Trash2 size={14} className="text-rose-400" />
+                    <Trash2 size={14} className="text-rose-600" />
                     <span>Delete Account</span>
                   </button>
 
                   <button type="button"
                     onClick={generateCustomerPdfStatement}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#172033] border border-[#23304a] text-slate-200 hover:bg-[#1f2b45] text-xs font-semibold transition-all active:scale-95"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 hover:bg-sky-50 text-xs font-semibold transition-all active:scale-95 cursor-pointer"
                     title="Print Excel-Style PDF Statement"
                   >
-                    <Printer className="w-3.5 h-3.5 text-slate-400" />
+                    <Printer className="w-3.5 h-3.5 text-[#0284C7]" />
                     <span>Print Statement</span>
                   </button>
 
@@ -887,15 +887,15 @@ export default function CustomerLedger() {
               </div>
 
               {/* HISTORICAL ARCHIVE & CUSTOM DATE-RANGE FILTER TOOLBAR */}
-              <div className="bg-[#0e1420] border border-[#1b2537] rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs font-medium">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs font-medium">
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setFilterMode('MONTHLY')}
-                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
                       filterMode === 'MONTHLY'
-                        ? 'bg-[#192438] text-white border border-blue-500/50 shadow-xs'
-                        : 'bg-[#172033] border border-[#23304a] text-slate-400 hover:text-slate-200'
+                        ? 'bg-sky-100 text-[#0369A1] border border-sky-300 shadow-2xs'
+                        : 'bg-white border border-slate-300 text-slate-700 hover:text-slate-900'
                     }`}
                   >
                     <Calendar className="w-3.5 h-3.5" />
@@ -904,10 +904,10 @@ export default function CustomerLedger() {
                   <button
                     type="button"
                     onClick={() => setFilterMode('CUSTOM_RANGE')}
-                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
                       filterMode === 'CUSTOM_RANGE'
-                        ? 'bg-[#192438] text-white border border-blue-500/50 shadow-xs'
-                        : 'bg-[#172033] border border-[#23304a] text-slate-400 hover:text-slate-200'
+                        ? 'bg-sky-100 text-[#0369A1] border border-sky-300 shadow-2xs'
+                        : 'bg-white border border-slate-300 text-slate-700 hover:text-slate-900'
                     }`}
                   >
                     <Filter className="w-3.5 h-3.5" />
@@ -917,7 +917,7 @@ export default function CustomerLedger() {
 
                 {filterMode === 'MONTHLY' ? (
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-400 text-xs font-medium">Select Archive Month:</span>
+                    <span className="text-slate-700 text-xs font-semibold">Select Archive Month:</span>
                     <select
                       value={selectedYearMonth}
                       onChange={(e) => {
@@ -928,10 +928,10 @@ export default function CustomerLedger() {
                           setSelectedDate(`${y}-${m.padStart(2, '0')}-01`);
                         }
                       }}
-                      className="bg-[#172033] border border-[#23304a] rounded-md px-2.5 py-1 text-xs font-mono font-medium text-slate-100 outline-none focus:border-blue-500 cursor-pointer"
+                      className="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-mono font-semibold text-slate-900 outline-none focus:border-[#0284C7] cursor-pointer"
                     >
                       {availableMonths.map((m) => (
-                        <option key={m.val} value={m.val} className="bg-[#121927] text-slate-200">
+                        <option key={m.val} value={m.val} className="bg-white text-slate-900">
                           {m.label}
                         </option>
                       ))}
@@ -940,21 +940,21 @@ export default function CustomerLedger() {
                 ) : (
                   <div className="flex flex-wrap items-center gap-2.5">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-slate-400 text-xs font-medium">From:</span>
+                      <span className="text-slate-700 text-xs font-semibold">From:</span>
                       <input
                         type="date"
                         value={fromDate}
                         onChange={(e) => setFromDate(e.target.value)}
-                        className="bg-[#172033] border border-[#23304a] rounded-md px-2 py-1 text-xs font-mono font-medium text-slate-100 outline-none focus:border-blue-500"
+                        className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 outline-none focus:border-[#0284C7]"
                       />
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-slate-400 text-xs font-medium">To:</span>
+                      <span className="text-slate-700 text-xs font-semibold">To:</span>
                       <input
                         type="date"
                         value={toDate}
                         onChange={(e) => setToDate(e.target.value)}
-                        className="bg-[#172033] border border-[#23304a] rounded-md px-2 py-1 text-xs font-mono font-medium text-slate-100 outline-none focus:border-blue-500"
+                        className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 outline-none focus:border-[#0284C7]"
                       />
                     </div>
                   </div>
@@ -962,7 +962,7 @@ export default function CustomerLedger() {
               </div>
 
               {/* UNIFIED SINGLE CONTINUOUS EXCEL SPREADSHEET TABLE (10 COLUMNS WITH DESCRIPTION) */}
-              <div className="overflow-x-auto border border-[#1e293b] rounded-lg shadow-md bg-[#0e1420] select-text">
+              <div className="overflow-x-auto border border-sky-200/80 rounded-xl shadow-sm bg-white select-text">
                 <table className="w-full text-left text-xs border-collapse font-sans">
                   <colgroup>
                     <col style={{ width: '110px' }} />
@@ -980,26 +980,25 @@ export default function CustomerLedger() {
                   {/* EXCEL SHEET MASTER HEADER */}
                   <thead>
                     {/* Row 1: Customer Name & Period Header */}
-                    <tr className="bg-[#0f1726] border-b border-[#1e293b] text-slate-200 font-semibold text-xs">
-                      <th colSpan="3" className="p-2 border-r border-[#1e293b] text-left text-[13px] font-semibold text-slate-100">
+                    <tr className="bg-[#0B2545] border-b border-[#163A63] text-white font-bold text-xs">
+                      <th colSpan="3" className="p-2 border-r border-[#163A63] text-left text-[13px] font-bold text-white">
                         {activeCustomer.name}
                       </th>
-                      <th colSpan="7" className="p-2 text-right font-mono text-xs font-medium text-slate-400 uppercase">
+                      <th colSpan="7" className="p-2 text-right font-mono text-xs font-semibold text-[#BAE6FD] uppercase">
                         Period: {periodLabel}
                       </th>
                     </tr>
 
                     {/* Row 2: PROMINENT TOP OPENING BALANCE BAR */}
-                    <tr className="bg-[#172033]/70 border-b border-[#1e293b] text-amber-300 font-semibold">
+                    <tr className="bg-[#10325C] border-b border-[#163A63] text-[#BAE6FD] font-semibold">
                       <th colSpan="10" className="px-3 py-1.5 text-xs font-semibold">
                         <div className="flex items-center justify-between">
-                          <span className="flex items-center gap-1.5 text-amber-300 uppercase tracking-wide text-xs">
-                            <span>🗓️</span>
+                          <span className="flex items-center gap-1.5 text-white uppercase tracking-wide text-xs">
                             <span>OPENING BALANCE ({filterMode === 'MONTHLY' ? 'Pichhla Baki / Previous Month Balance' : 'Carried Forward as of ' + (fromDate ? new Date(fromDate).toLocaleDateString('en-GB') : '')})</span>
                           </span>
-                          <div className="flex items-center gap-1.5 font-mono font-bold text-sm text-amber-300">
-                            <span className="text-amber-400 font-sans font-bold">₹</span>
-                            <span className="select-text font-bold px-2 py-0.5 bg-[#0e1420] border border-amber-500/30 rounded font-mono text-amber-400 tabular-nums">
+                          <div className="flex items-center gap-1.5 font-mono font-bold text-sm text-[#38BDF8]">
+                            <span className="text-[#38BDF8] font-sans font-bold">₹</span>
+                            <span className="select-text font-bold px-2 py-0.5 bg-[#0B2545] border border-sky-400/40 rounded font-mono text-white tabular-nums">
                               {Number(autoOpeningBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           </div>
@@ -1008,37 +1007,37 @@ export default function CustomerLedger() {
                     </tr>
 
                     {/* Row 3: Unified Single Table Column Sub-Headers (10 COLUMNS) */}
-                    <tr className="border-b border-[#1e293b] text-[11px] font-semibold uppercase tracking-wider">
+                    <tr className="border-b border-[#163A63] text-[11px] font-bold uppercase tracking-wider bg-[#0B2545] text-white">
                       {/* JAMA SECTION (Col 1-2) */}
-                      <th className="p-2 border-r border-[#1e293b] bg-[#103a27]/60 text-[#34d399] text-center w-28">date</th>
-                      <th className="p-2 border-r border-[#1e293b] bg-[#103a27]/60 text-[#34d399] text-right w-24">jama</th>
+                      <th className="p-2 border-r border-[#163A63] text-emerald-300 text-center w-28">date</th>
+                      <th className="p-2 border-r border-[#163A63] text-emerald-300 text-right w-24">jama</th>
 
                       {/* DESCRIPTION SECTION (Col 3 - SHRUNK TO 1%) */}
                       <th 
-                        className="p-2 border-r border-[#1e293b] bg-slate-900/60 text-slate-400 text-left w-1 whitespace-nowrap"
+                        className="p-2 border-r border-[#163A63] text-[#BAE6FD] text-left w-1 whitespace-nowrap"
                         style={{ width: '1%', whiteSpace: 'nowrap' }}
                       >
                         description
                       </th>
 
                       {/* UDHAR / FUEL SECTION (Col 4-9) */}
-                      <th className="p-2 border-r border-[#1e293b] bg-[#422c0d]/60 text-[#fbbf24] text-center w-28">date</th>
-                      <th className="p-2 border-r border-[#1e293b] bg-[#422c0d]/60 text-[#fbbf24] text-center w-28">gadi no</th>
-                      <th className="p-2 border-r border-[#1e293b] bg-[#422c0d]/60 text-[#fbbf24] text-center w-24">bill no</th>
-                      <th className="p-2 border-r border-[#1e293b] bg-[#422c0d]/60 text-[#fbbf24] text-right w-24">liter</th>
-                      <th className="p-2 border-r border-[#1e293b] bg-[#422c0d]/60 text-[#fbbf24] text-right w-20">rate</th>
-                      <th className="p-2 border-r border-[#1e293b] bg-[#422c0d]/60 text-[#fbbf24] text-right w-28">amount</th>
+                      <th className="p-2 border-r border-[#163A63] text-[#38BDF8] text-center w-28">date</th>
+                      <th className="p-2 border-r border-[#163A63] text-[#38BDF8] text-center w-28">gadi no</th>
+                      <th className="p-2 border-r border-[#163A63] text-[#38BDF8] text-center w-24">bill no</th>
+                      <th className="p-2 border-r border-[#163A63] text-[#38BDF8] text-right w-24">liter</th>
+                      <th className="p-2 border-r border-[#163A63] text-[#38BDF8] text-right w-20">rate</th>
+                      <th className="p-2 border-r border-[#163A63] text-[#38BDF8] text-right w-28">amount</th>
 
                       {/* ACTION (Col 10) */}
-                      <th className="p-2 bg-slate-900/60 text-slate-400 text-center w-12">act</th>
+                      <th className="p-2 text-[#BAE6FD] text-center w-12">act</th>
                     </tr>
                   </thead>
 
                   {/* SINGLE UNIFIED DATA ROWS */}
-                  <tbody className="divide-y divide-[#1b2537] font-mono text-xs text-slate-200">
+                  <tbody className="divide-y divide-slate-200 font-mono text-xs text-slate-900">
                     {maxRows === 0 || (jamaEntriesList.length === 0 && udharEntriesList.length === 0) ? (
                       <tr>
-                        <td colSpan="10" className="p-6 text-center text-slate-500 font-sans font-medium">No ledger transactions recorded for this customer in {monthYearLabel} yet.</td>
+                        <td colSpan="10" className="p-6 text-center text-slate-700 font-sans font-medium">No ledger transactions recorded for this customer in {monthYearLabel} yet.</td>
                       </tr>
                     ) : (
                       Array.from({ length: maxRows }).map((_, index) => {
@@ -1050,52 +1049,52 @@ export default function CustomerLedger() {
                           : '';
 
                         return (
-                          <tr key={jItem?.id || uItem?.id || `row-${index}`} className="hover:bg-[#131b29] transition-colors">
+                          <tr key={jItem?.id || uItem?.id || `row-${index}`} className="bg-white hover:bg-sky-50/40 transition-colors">
                             {/* Jama Date */}
-                            <td className="p-1.5 border-r border-[#1b2537] text-slate-300 text-center w-28 select-text font-sans text-xs">
+                            <td className="p-1.5 border-r border-slate-200 text-slate-900 font-medium text-center w-28 select-text font-sans text-xs">
                               {jItem ? jItem.date : ''}
                             </td>
 
                             {/* Jama Amount */}
-                            <td className="p-1.5 border-r border-[#1b2537] text-right font-mono font-semibold text-emerald-400 tabular-nums w-24 select-text">
+                            <td className="p-1.5 border-r border-slate-200 text-right font-mono font-bold text-emerald-700 tabular-nums w-24 select-text">
                               {jItem ? (jItem.amount ? parseFloat(jItem.amount).toFixed(2) : '') : ''}
                             </td>
 
                             {/* Description / Remarks - Force Shrunk Width */}
                             <td 
-                              className="w-1 whitespace-nowrap px-2.5 py-1.5 border-r border-[#1b2537] font-sans text-xs text-slate-300 select-text"
+                              className="w-1 whitespace-nowrap px-2.5 py-1.5 border-r border-slate-200 font-sans text-xs text-slate-900 font-medium select-text"
                               style={{ width: '1%', whiteSpace: 'nowrap' }}
                             >
                               {descText}
                             </td>
 
                             {/* Udhar Date */}
-                            <td className="p-1.5 border-r border-[#1b2537] text-slate-300 text-center w-28 select-text font-sans text-xs">
+                            <td className="p-1.5 border-r border-slate-200 text-slate-900 font-medium text-center w-28 select-text font-sans text-xs">
                               {uItem ? uItem.date : ''}
                             </td>
 
                             {/* Gadi No */}
-                            <td className="p-1.5 border-r border-[#1b2537] text-center font-mono text-slate-200 w-28 select-text">
+                            <td className="p-1.5 border-r border-slate-200 text-center font-mono font-semibold text-slate-900 w-28 select-text">
                               {uItem ? uItem.vehicleNo || '' : ''}
                             </td>
 
                             {/* Bill No */}
-                            <td className="p-1.5 border-r border-[#1b2537] text-center font-mono font-medium text-blue-400 w-24 select-text">
+                            <td className="p-1.5 border-r border-slate-200 text-center font-mono font-bold text-[#0284C7] w-24 select-text">
                               {uItem ? uItem.slipNo || uItem.billNo || '' : ''}
                             </td>
 
                             {/* Liter */}
-                            <td className="p-1.5 border-r border-[#1b2537] text-right font-mono tabular-nums text-slate-200 w-24 select-text">
+                            <td className="p-1.5 border-r border-slate-200 text-right font-mono tabular-nums font-semibold text-slate-900 w-24 select-text">
                               {uItem ? (uItem.litres ? parseFloat(uItem.litres).toFixed(2) : '') : ''}
                             </td>
 
                             {/* Rate */}
-                            <td className="p-1.5 border-r border-[#1b2537] text-right font-mono tabular-nums text-slate-400 w-20 select-text">
+                            <td className="p-1.5 border-r border-slate-200 text-right font-mono tabular-nums text-slate-700 font-medium w-20 select-text">
                               {uItem ? (uItem.rate ? parseFloat(uItem.rate).toFixed(2) : (uItem.amount && uItem.litres ? (uItem.amount / uItem.litres).toFixed(2) : '')) : ''}
                             </td>
 
                             {/* Amount */}
-                            <td className="p-1.5 border-r border-[#1b2537] text-right font-mono tabular-nums font-semibold text-amber-300 w-28 select-text">
+                            <td className="p-1.5 border-r border-slate-200 text-right font-mono tabular-nums font-bold text-amber-800 w-28 select-text">
                               {uItem ? (uItem.amount ? parseFloat(uItem.amount).toFixed(2) : '') : ''}
                             </td>
 
@@ -1105,7 +1104,7 @@ export default function CustomerLedger() {
                                 {jItem && (
                                   <button type="button"
                                     onClick={() => handleDeleteTransaction(jItem)}
-                                    className="p-1 text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 rounded"
+                                    className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
                                     title="Delete Jama Entry"
                                   >
                                     <Trash2 size={13} />
@@ -1114,7 +1113,7 @@ export default function CustomerLedger() {
                                 {uItem && (
                                   <button type="button"
                                     onClick={() => handleDeleteTransaction(uItem)}
-                                    className="p-1 text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 rounded"
+                                    className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
                                     title="Delete Fuel Entry"
                                   >
                                     <Trash2 size={13} />
@@ -1129,36 +1128,36 @@ export default function CustomerLedger() {
                   </tbody>
 
                   {/* CLEAN FINANCIAL SETTLEMENT SUMMARY FOOTER */}
-                  <tfoot className="border-t border-[#1e293b] font-mono text-xs font-semibold text-slate-200 bg-[#0f1726]">
+                  <tfoot className="border-t border-sky-200 font-mono text-xs font-bold text-slate-900 bg-[#F0F9FF]">
                     
                     {/* Row 1: Subtotal Jama, Total Litres & Gross Total */}
-                    <tr className="border-b border-[#1e293b]">
-                      <td className="p-2 border-r border-[#1e293b] text-center"></td>
-                      <td className="p-2 border-r border-[#1e293b] text-right text-emerald-400 font-bold select-text tabular-nums">
+                    <tr className="border-b border-sky-200">
+                      <td className="p-2 border-r border-sky-200 text-center"></td>
+                      <td className="p-2 border-r border-sky-200 text-right text-emerald-700 font-bold select-text tabular-nums">
                         {totalJama > 0 ? totalJama.toFixed(2) : '0.00'}
                       </td>
-                      <td colSpan="4" className="p-2 border-r border-[#1e293b] text-right font-sans font-medium text-slate-400 uppercase text-[11px]">
+                      <td colSpan="4" className="p-2 border-r border-sky-200 text-right font-sans font-bold text-slate-700 uppercase text-[11px]">
                         Gross Total ({filterMode === 'MONTHLY' ? 'This Month' : 'Selected Period'}):
                       </td>
-                      <td className="p-2 border-r border-[#1e293b] text-right font-mono font-semibold text-slate-200 select-text tabular-nums">
+                      <td className="p-2 border-r border-sky-200 text-right font-mono font-bold text-slate-900 select-text tabular-nums">
                         {totalMonthLitres > 0 ? totalMonthLitres.toFixed(2) : '0.00'} Ltrs
                       </td>
-                      <td className="p-2 border-r border-[#1e293b] text-right"></td>
-                      <td className="p-2 border-r border-[#1e293b] text-right font-bold text-slate-100 select-text tabular-nums">
+                      <td className="p-2 border-r border-sky-200 text-right"></td>
+                      <td className="p-2 border-r border-sky-200 text-right font-bold text-slate-900 select-text tabular-nums">
                         ₹ {grossFuelTotal.toFixed(2)}
                       </td>
                       <td className="p-2"></td>
                     </tr>
 
                     {/* Row 2: Round Off */}
-                    <tr className="border-b border-[#1e293b] font-normal">
-                      <td colSpan="2" className="p-2 border-r border-[#1e293b]"></td>
-                      <td colSpan="5" className="p-2 border-r border-[#1e293b] text-right font-sans font-medium text-slate-400 uppercase text-[11px]">
+                    <tr className="border-b border-sky-200 font-normal">
+                      <td colSpan="2" className="p-2 border-r border-sky-200"></td>
+                      <td colSpan="5" className="p-2 border-r border-sky-200 text-right font-sans font-bold text-slate-700 uppercase text-[11px]">
                         (-) Round Off:
                       </td>
-                      <td colSpan="2" className="p-2 border-r border-[#1e293b] text-right font-semibold text-amber-300">
+                      <td colSpan="2" className="p-2 border-r border-sky-200 text-right font-semibold text-amber-800">
                         <div className="flex justify-end items-center gap-1">
-                          <span className="text-slate-400 font-sans font-bold">₹</span>
+                          <span className="text-slate-700 font-sans font-bold">₹</span>
                           <NumericInput
                             placeholder="0"
                             value={roundOff}
@@ -1171,24 +1170,24 @@ export default function CustomerLedger() {
                     </tr>
 
                     {/* Row 3: Less Jama */}
-                    <tr className="border-b border-[#1e293b] font-normal">
-                      <td colSpan="2" className="p-2 border-r border-[#1e293b]"></td>
-                      <td colSpan="5" className="p-2 border-r border-[#1e293b] text-right font-sans font-medium text-slate-400 uppercase text-[11px]">
+                    <tr className="border-b border-sky-200 font-normal">
+                      <td colSpan="2" className="p-2 border-r border-sky-200"></td>
+                      <td colSpan="5" className="p-2 border-r border-sky-200 text-right font-sans font-bold text-slate-700 uppercase text-[11px]">
                         (-) Jama ({filterMode === 'MONTHLY' ? 'This Month' : 'Selected Period'}):
                       </td>
-                      <td colSpan="2" className="p-2 border-r border-[#1e293b] text-right font-bold text-emerald-400 select-text tabular-nums">
+                      <td colSpan="2" className="p-2 border-r border-sky-200 text-right font-bold text-emerald-700 select-text tabular-nums">
                         ₹ {totalJama.toFixed(2)}
                       </td>
                       <td className="p-2"></td>
                     </tr>
 
                     {/* Row 4: Total Baki (FINAL PAYABLE) - Highlighted Row */}
-                    <tr className="bg-[#121927] text-white font-bold border-b border-[#1e293b]">
-                      <td colSpan="2" className="p-2 border-r border-[#1e293b]"></td>
-                      <td colSpan="5" className="p-2 border-r border-[#1e293b] text-right font-sans font-semibold text-amber-400 text-xs tracking-wider uppercase">
+                    <tr className="bg-[#0B2545] text-white font-bold border-b border-[#163A63]">
+                      <td colSpan="2" className="p-2 border-r border-[#163A63]"></td>
+                      <td colSpan="5" className="p-2 border-r border-[#163A63] text-right font-sans font-bold text-[#38BDF8] text-xs tracking-wider uppercase">
                         TOTAL BAKI ({filterMode === 'MONTHLY' ? 'FINAL PAYABLE' : 'AS ON TO-DATE'}):
                       </td>
-                      <td colSpan="2" className="p-2 border-r border-[#1e293b] text-right font-bold font-mono text-sm text-amber-300 select-text tabular-nums">
+                      <td colSpan="2" className="p-2 border-r border-[#163A63] text-right font-bold font-mono text-sm text-white select-text tabular-nums">
                         ₹ {finalPayable.toFixed(2)}
                       </td>
                       <td className="p-2"></td>
@@ -1228,59 +1227,59 @@ export default function CustomerLedger() {
 
       {/* Add Customer / Party Modal */}
       {showAddCustomerModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
-          <div className="bg-[#121927] border border-[#1e293b] rounded-xl p-5 w-full max-w-md space-y-4 shadow-2xl">
-            <h3 className="text-sm font-semibold text-slate-100 tracking-wide">Add Customer / Party Account</h3>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-white border border-sky-200 rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl">
+            <h3 className="text-sm font-bold text-slate-900 tracking-wide">Add Customer / Party Account</h3>
             <form onSubmit={(e) => { e.preventDefault(); handleAddCustomer(e); }} className="space-y-3 text-xs font-medium">
               <div>
-                <label className="block text-slate-300 mb-1">Customer / Fleet Owner Name</label>
+                <label className="block text-slate-700 font-semibold mb-1">Customer / Fleet Owner Name</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Mohanbhai Dayabhai Patel"
                   value={newCustomer.name}
                   onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })}
-                  className="w-full bg-[#172033] border border-[#23304a] rounded-lg p-2 text-slate-100 outline-none font-medium focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl p-2 text-slate-900 outline-none font-semibold focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1">Phone Number</label>
+                <label className="block text-slate-700 font-semibold mb-1">Phone Number</label>
                 <input
                   type="text"
                   placeholder="9876543210"
                   value={newCustomer.phone}
                   onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })}
-                  className="w-full bg-[#172033] border border-[#23304a] rounded-lg p-2 text-slate-100 outline-none font-mono focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl p-2 text-slate-900 outline-none font-mono font-semibold focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1">Customer Address / City</label>
+                <label className="block text-slate-700 font-semibold mb-1">Customer Address / City</label>
                 <input
                   type="text"
                   placeholder="e.g. Station Road, Kheralu, Mehsana"
                   value={newCustomer.address}
                   onChange={(e) => setNewCustomer({ ...newCustomer, address: e.target.value })}
-                  className="w-full bg-[#172033] border border-[#23304a] rounded-lg p-2 text-slate-100 outline-none font-medium focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl p-2 text-slate-900 outline-none font-semibold focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 mb-1">Opening Balance (Pichhla Baki ₹)</label>
+                <label className="block text-slate-700 font-semibold mb-1">Opening Balance (Pichhla Baki ₹)</label>
                 <NumericInput
                   placeholder="0.00"
                   value={newCustomer.openingBalance}
                   onChange={(val) => setNewCustomer({ ...newCustomer, openingBalance: val })}
-                  className="w-full bg-[#172033] border border-[#23304a] rounded-lg p-2 text-amber-400 outline-none font-mono font-bold focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl p-2 text-amber-700 outline-none font-mono font-bold focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#1e293b]">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setShowAddCustomerModal(false)}
-                  className="px-3.5 py-1.5 rounded-lg bg-[#172033] border border-[#23304a] text-slate-300 font-semibold hover:bg-[#1f2b45] text-xs transition-all"
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-800 font-semibold hover:bg-slate-200 text-xs transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1298,23 +1297,23 @@ export default function CustomerLedger() {
 
       {/* Record Entry Modal with Dual Action Tabs: Udhar (Debit Fuel) & Jama (Credit Payment) */}
       {showAddTxnModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
-          <div className="bg-[#121927] border border-[#1e293b] rounded-xl p-5 w-full max-w-lg space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between pb-2 border-b border-[#1e293b]">
-              <h3 className="text-sm font-semibold text-slate-100">Record Khata Entry ({activeCustomer?.name})</h3>
-              <div className="text-xs font-mono font-bold text-amber-400">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-white border border-sky-200 rounded-2xl p-5 w-full max-w-lg space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+              <h3 className="text-sm font-bold text-slate-900">Record Khata Entry ({activeCustomer?.name})</h3>
+              <div className="text-xs font-mono font-bold text-amber-700">
                 Total Baki: ₹{finalPayable.toFixed(2)}
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 p-1 bg-[#0e1420] rounded-lg border border-[#1b2537] text-xs font-semibold">
+            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setActiveTxnTab('DEBIT')}
-                className={`py-1.5 rounded-md flex items-center justify-center gap-1.5 transition-all ${
+                className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   activeTxnTab === 'DEBIT'
-                    ? 'bg-[#422c0d] text-[#fbbf24] border border-[#b45309]/40 font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-amber-50 text-amber-800 border border-amber-300 font-bold shadow-2xs'
+                    : 'text-slate-700 hover:text-slate-900'
                 }`}
               >
                 <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1323,10 +1322,10 @@ export default function CustomerLedger() {
               <button
                 type="button"
                 onClick={() => setActiveTxnTab('CREDIT')}
-                className={`py-1.5 rounded-md flex items-center justify-center gap-1.5 transition-all ${
+                className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   activeTxnTab === 'CREDIT'
-                    ? 'bg-[#103a27] text-[#34d399] border border-[#15803d]/40 font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold shadow-2xs'
+                    : 'text-slate-700 hover:text-slate-900'
                 }`}
               >
                 <ArrowDownRight className="w-3.5 h-3.5" />
@@ -1339,17 +1338,17 @@ export default function CustomerLedger() {
               <form onSubmit={(e) => { e.preventDefault(); handleSaveUdhar(e); }} className="space-y-3 text-xs font-medium">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-300 mb-1">Entry Date</label>
+                    <label className="block text-slate-700 font-semibold mb-1">Entry Date</label>
                     <input
                       type="date"
                       required
                       value={debitForm.date || activeSystemDate}
                       onChange={(e) => setDebitForm({ ...debitForm, date: e.target.value })}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded-lg p-2 text-slate-100 outline-none font-mono focus:border-blue-500"
+                      className="w-full bg-white border border-slate-300 rounded-xl p-2 text-slate-900 font-semibold outline-none font-mono focus:border-[#0284C7]"
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-300 mb-1">Fuel Product</label>
+                    <label className="block text-slate-700 font-semibold mb-1">Fuel Product</label>
                     <select
                       value={debitForm.fuelType}
                       onChange={(e) => {
@@ -1361,7 +1360,7 @@ export default function CustomerLedger() {
                         if (product === 'CNG') r = '75.80';
                         setDebitForm({ ...debitForm, fuelType: product, rate: r });
                       }}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded-lg p-2 text-slate-100 outline-none focus:border-blue-500"
+                      className="w-full bg-white border border-slate-300 rounded-xl p-2 text-slate-900 font-semibold outline-none focus:border-[#0284C7]"
                     >
                       <option value="PETROL">PETROL</option>
                       <option value="DIESEL">DIESEL</option>
@@ -1373,30 +1372,30 @@ export default function CustomerLedger() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-300 mb-1">Gadi No (Vehicle No)</label>
+                    <label className="block text-slate-700 font-semibold mb-1">Gadi No (Vehicle No)</label>
                     <input
                       type="text"
                       placeholder="e.g. 6152"
                       value={debitForm.vehicleNo}
                       onChange={(e) => setDebitForm({ ...debitForm, vehicleNo: e.target.value })}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded-lg p-2 text-slate-100 outline-none font-mono uppercase focus:border-blue-500"
+                      className="w-full bg-white border border-slate-300 rounded-xl p-2 text-slate-900 font-semibold outline-none font-mono uppercase focus:border-[#0284C7]"
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-300 mb-1">Bill No</label>
+                    <label className="block text-slate-700 font-semibold mb-1">Bill No</label>
                     <input
                       type="text"
                       placeholder="e.g. 1160"
                       value={debitForm.slipNo}
                       onChange={(e) => setDebitForm({ ...debitForm, slipNo: e.target.value })}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded-lg p-2 text-slate-100 outline-none font-mono focus:border-blue-500"
+                      className="w-full bg-white border border-slate-300 rounded-xl p-2 text-slate-900 font-semibold outline-none font-mono focus:border-[#0284C7]"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-slate-300 mb-1">Liter</label>
+                    <label className="block text-slate-700 font-semibold mb-1">Liter</label>
                     <NumericInput
                       placeholder="143.95"
                       value={debitForm.litres}
@@ -1406,11 +1405,11 @@ export default function CustomerLedger() {
                         const calcAmt = ltrs > 0 && r > 0 ? (ltrs * r).toFixed(2) : debitForm.amount;
                         setDebitForm({ ...debitForm, litres: val, amount: calcAmt });
                       }}
-                      className="w-full input-cell !text-left font-bold text-blue-400"
+                      className="w-full input-cell !text-left font-bold text-[#0284C7]"
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-300 mb-1">Rate (₹)</label>
+                    <label className="block text-slate-700 font-semibold mb-1">Rate (₹)</label>
                     <NumericInput
                       placeholder="90.16"
                       value={debitForm.rate}
@@ -1424,22 +1423,22 @@ export default function CustomerLedger() {
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-300 mb-1">Amount (₹)</label>
+                    <label className="block text-slate-700 font-semibold mb-1">Amount (₹)</label>
                     <NumericInput
                       required
                       placeholder="14094.14"
                       value={debitForm.amount}
                       onChange={(val) => setDebitForm({ ...debitForm, amount: val })}
-                      className="w-full input-cell !text-left font-bold text-amber-400"
+                      className="w-full input-cell !text-left font-bold text-amber-800"
                     />
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#1e293b]">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
                   <button
                     type="button"
                     onClick={() => setShowAddTxnModal(false)}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#172033] border border-[#23304a] text-slate-300 font-semibold hover:bg-[#1f2b45] text-xs transition-all"
+                    className="px-3.5 py-1.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-800 font-semibold hover:bg-slate-200 text-xs transition-all cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -1458,21 +1457,21 @@ export default function CustomerLedger() {
               <form onSubmit={(e) => { e.preventDefault(); handleSaveJama(e); }} className="space-y-3 text-xs font-medium">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-300 mb-1">Payment Date</label>
+                    <label className="block text-slate-700 font-semibold mb-1">Payment Date</label>
                     <input
                       type="date"
                       required
                       value={creditForm.date || activeSystemDate}
                       onChange={(e) => setCreditForm({ ...creditForm, date: e.target.value })}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded-lg p-2 text-slate-100 outline-none font-mono focus:border-blue-500"
+                      className="w-full bg-white border border-slate-300 rounded-xl p-2 text-slate-900 font-semibold outline-none font-mono focus:border-[#0284C7]"
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-300 mb-1">Payment Mode</label>
+                    <label className="block text-slate-700 font-semibold mb-1">Payment Mode</label>
                     <select
                       value={creditForm.paymentMode}
                       onChange={(e) => setCreditForm({ ...creditForm, paymentMode: e.target.value })}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded-lg p-2 text-slate-100 outline-none focus:border-blue-500"
+                      className="w-full bg-white border border-slate-300 rounded-xl p-2 text-slate-900 font-semibold outline-none focus:border-[#0284C7]"
                     >
                       <option value="CASH">CASH</option>
                       <option value="CHEQUE">CHEQUE</option>
@@ -1484,32 +1483,32 @@ export default function CustomerLedger() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-300 mb-1">Ref / Slip / Cheque No</label>
+                    <label className="block text-slate-700 font-semibold mb-1">Ref / Slip / Cheque No</label>
                     <input
                       type="text"
                       placeholder="e.g. CHQ-8849 / UPI-9921"
                       value={creditForm.referenceNo}
                       onChange={(e) => setCreditForm({ ...creditForm, referenceNo: e.target.value })}
-                      className="w-full bg-[#172033] border border-[#23304a] rounded-lg p-2 text-slate-100 outline-none font-mono focus:border-blue-500"
+                      className="w-full bg-white border border-slate-300 rounded-xl p-2 text-slate-900 font-semibold outline-none font-mono focus:border-[#0284C7]"
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-300 mb-1">Jama Amount (₹)</label>
+                    <label className="block text-slate-700 font-semibold mb-1">Jama Amount (₹)</label>
                     <NumericInput
                       required
                       placeholder="0.00"
                       value={creditForm.amount}
                       onChange={(val) => setCreditForm({ ...creditForm, amount: val })}
-                      className="w-full input-cell !text-left font-bold text-emerald-400"
+                      className="w-full input-cell !text-left font-bold text-emerald-700"
                     />
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#1e293b]">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
                   <button
                     type="button"
                     onClick={() => setShowAddTxnModal(false)}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#172033] border border-[#23304a] text-slate-300 font-semibold hover:bg-[#1f2b45] text-xs transition-all"
+                    className="px-3.5 py-1.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-800 font-semibold hover:bg-slate-200 text-xs transition-all cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -1528,40 +1527,40 @@ export default function CustomerLedger() {
 
       {/* CONFIRMATION POPUP MODAL: MONTH-END CLOSING ROLLOVER */}
       {showCarryForwardModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
-          <div className="bg-[#121927] border border-[#1e293b] rounded-xl p-5 w-full max-w-md space-y-4 shadow-2xl">
-            <div className="flex items-center gap-2.5 text-amber-400 border-b border-[#1e293b] pb-2.5">
-              <RotateCw className="w-5 h-5 text-amber-400 animate-spin-slow" />
-              <h3 className="text-sm font-semibold text-slate-100">Confirm Month-End Closing & Rollover</h3>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-white border border-sky-200 rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl">
+            <div className="flex items-center gap-2.5 text-[#0284C7] border-b border-slate-200 pb-2.5">
+              <RotateCw className="w-5 h-5 text-[#0284C7] animate-spin-slow" />
+              <h3 className="text-sm font-bold text-slate-900">Confirm Month-End Closing & Rollover</h3>
             </div>
             
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-slate-700 leading-relaxed font-medium">
               Are you sure you want to carry forward the final closing balance of{' '}
-              <span className="text-emerald-400 font-bold font-mono text-xs">₹ {finalPayable.toFixed(2)}</span>{' '}
-              from <span className="font-semibold text-slate-100">{monthYearLabel}</span> as the starting opening balance for{' '}
-              <span className="font-semibold text-slate-100">{nextMonthYearLabel}</span>?
+              <span className="text-emerald-700 font-bold font-mono text-xs">₹ {finalPayable.toFixed(2)}</span>{' '}
+              from <span className="font-bold text-slate-900">{monthYearLabel}</span> as the starting opening balance for{' '}
+              <span className="font-bold text-slate-900">{nextMonthYearLabel}</span>?
             </p>
 
-            <div className="bg-[#0e1420] border border-[#1b2537] rounded-lg p-3 text-xs font-medium text-slate-400 space-y-1.5">
+            <div className="bg-[#F0F9FF] border border-sky-200 rounded-xl p-3 text-xs font-medium text-slate-700 space-y-1.5">
               <div className="flex justify-between">
                 <span>Party Account:</span>
-                <span className="font-semibold text-slate-200">{activeCustomer?.name}</span>
+                <span className="font-bold text-slate-900">{activeCustomer?.name}</span>
               </div>
               <div className="flex justify-between">
                 <span>Current Closing Period:</span>
-                <span className="font-semibold text-slate-200">{monthYearLabel}</span>
+                <span className="font-bold text-slate-900">{monthYearLabel}</span>
               </div>
-              <div className="flex justify-between border-t border-[#1e293b] pt-1.5">
+              <div className="flex justify-between border-t border-sky-200 pt-1.5">
                 <span>Carried-Forward Opening Balance:</span>
-                <span className="font-bold text-emerald-400 font-mono text-xs">₹ {finalPayable.toFixed(2)}</span>
+                <span className="font-bold text-emerald-700 font-mono text-xs">₹ {finalPayable.toFixed(2)}</span>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#1e293b]">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
               <button
                 type="button"
                 onClick={() => setShowCarryForwardModal(false)}
-                className="bg-[#172033] hover:bg-[#1f2b45] text-slate-300 font-semibold px-4 py-1.5 rounded-lg text-xs transition-all"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-semibold px-4 py-1.5 rounded-xl text-xs transition-all cursor-pointer"
               >
                 Cancel
               </button>

@@ -43,10 +43,10 @@ export default function Sidebar({ width = 260 }) {
   return (
     <aside
       style={{ width: `${width}px` }}
-      className="relative bg-[#07090E] text-white border-r border-[#141923] flex flex-col h-screen sticky top-0 z-20 transition-all duration-75 overflow-hidden shadow-xl p-3 space-y-1.5"
+      className="relative bg-[#07090E] text-white border-r border-[#141923] flex flex-col h-screen sticky top-0 z-20 transition-all duration-75 overflow-hidden shadow-xl pt-3 px-0 pb-0"
     >
       {/* Brand Header */}
-      <div className={`pb-3 border-b border-[#141923] flex items-center ${isCompact ? 'justify-center' : 'gap-2.5 px-1'}`}>
+      <div className={`pb-3 mx-3 border-b border-[#141923] flex items-center ${isCompact ? 'justify-center' : 'gap-2.5 px-1'}`}>
         <div
           style={{ background: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)' }}
           className="relative w-8 h-8 rounded-lg flex items-center justify-center text-white shadow-md shadow-sky-500/20 shrink-0"
@@ -68,7 +68,7 @@ export default function Sidebar({ width = 260 }) {
       </div>
 
       {/* Navigation Links */}
-      <nav className="flex-1 overflow-y-auto space-y-1 py-1.5 relative z-10">
+      <nav className="flex-1 overflow-y-auto space-y-1 py-2.5 px-3 relative z-10">
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -105,14 +105,14 @@ export default function Sidebar({ width = 260 }) {
         })}
       </nav>
 
-      {/* Bottom Footer + Curved Sky-Blue to Deep-Azure Decorative Wave */}
-      <div className="relative pt-10 pb-2 border-t border-[#141923] space-y-1.5 px-1 overflow-hidden">
-        {/* Crisp Curved SVG Wave Accent */}
+      {/* Bottom Footer + Full-Width Flush Edge-to-Edge Sky-Blue Decorative Wave */}
+      <div className="relative w-full left-0 right-0 bottom-0 m-0 p-0 pt-10 pb-3 border-t border-[#141923]">
+        {/* Edge-to-edge SVG Wave Accent */}
         <svg
           aria-hidden="true"
           viewBox="0 0 260 90"
           preserveAspectRatio="none"
-          className="pointer-events-none absolute -bottom-2 -left-3 w-[112%] h-24 opacity-95"
+          className="pointer-events-none absolute left-0 right-0 bottom-0 w-full h-24 block"
         >
           <defs>
             <linearGradient id="sidebarSkyWave" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -121,20 +121,20 @@ export default function Sidebar({ width = 260 }) {
             </linearGradient>
           </defs>
           <path
-            d="M0,18 C65,0 95,62 175,58 C215,56 240,68 260,82 L260,90 L0,90 Z"
+            d="M0,26 C62,4 115,62 182,52 C218,46 242,58 260,74 L260,90 L0,90 Z"
             fill="url(#sidebarSkyWave)"
-            opacity="0.32"
+            opacity="0.35"
           />
           <path
-            d="M0,36 C55,14 95,70 168,72 C205,73 230,80 260,90 L0,90 Z"
+            d="M0,42 C58,18 108,72 178,68 C215,66 240,76 260,90 L0,90 Z"
             fill="url(#sidebarSkyWave)"
-            opacity="0.88"
+            opacity="0.92"
           />
         </svg>
 
         {!isAuthenticated ? (
           !isCompact ? (
-            <div className="grid grid-cols-2 gap-1.5 relative z-10">
+            <div className="grid grid-cols-2 gap-1.5 relative z-10 px-3 mb-2">
               <button
                 type="button"
                 onClick={() => openAuthModal('login')}
@@ -154,7 +154,7 @@ export default function Sidebar({ width = 260 }) {
               </button>
             </div>
           ) : (
-            <div className="flex flex-col items-center gap-1 relative z-10">
+            <div className="flex flex-col items-center gap-1 relative z-10 px-2 mb-2">
               <button
                 type="button"
                 onClick={() => openAuthModal('login')}
@@ -176,11 +176,11 @@ export default function Sidebar({ width = 260 }) {
         ) : null}
 
         {!isCompact ? (
-          <p className="relative z-10 text-[10px] font-normal leading-relaxed tracking-tight text-[#CBD5E1] pt-1 text-center">
+          <p className="relative z-10 text-xs font-medium leading-relaxed tracking-tight text-white pt-1 text-center px-3 drop-shadow-xs">
             Developed By <span className="text-white font-semibold">OM Raval</span>
           </p>
         ) : (
-          <div className="relative z-10 text-center text-[9px] font-bold text-[#CBD5E1] pt-1">
+          <div className="relative z-10 text-center text-[9px] font-bold text-white pt-1">
             MY PUMP
           </div>
         )}
