@@ -238,68 +238,68 @@ export default function AuthPortal({ initialMode = 'signin' }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#F4F5F7] text-slate-900 overflow-y-auto p-4 sm:p-6 select-none font-sans">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#E0F2FE] text-[#0B192C] overflow-y-auto p-4 sm:p-6 select-none font-sans">
       {/* Main Container Card */}
-      <div className="relative w-full max-w-4xl bg-white border border-slate-200 rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[580px]">
+      <div className="relative w-full max-w-4xl bg-white border border-sky-200 rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[580px]">
 
-        {/* Left Feature Showcase Banner (Obsidian Charcoal + Warm Amber Theme) */}
-        <div className="hidden md:flex md:col-span-5 bg-[#1E1E24] p-8 flex-col justify-between border-r border-[#2E2E36] relative overflow-hidden text-white">
+        {/* Left Feature Showcase Banner (Deep Pitch/Navy-Black + Vibrant Azure Theme) */}
+        <div className="hidden md:flex md:col-span-5 bg-[#07090E] p-8 flex-col justify-between border-r border-[#141923] relative overflow-hidden text-white">
           <div
             aria-hidden="true"
-            className="absolute -bottom-16 -left-16 w-64 h-64 rounded-full opacity-20 blur-2xl pointer-events-none"
-            style={{ background: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)' }}
+            className="absolute -bottom-16 -left-16 w-64 h-64 rounded-full opacity-25 blur-2xl pointer-events-none"
+            style={{ background: 'linear-gradient(135deg, #38BDF8 0%, #0284C7 100%)' }}
           />
 
           {/* Logo & Brand Header */}
           <div className="space-y-3 z-10">
             <div className="flex items-center gap-3">
               <div
-                style={{ background: 'linear-gradient(135deg, #F59E0B 0%, #EA580C 100%)' }}
-                className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-lg shadow-orange-500/25 text-white"
+                style={{ background: 'linear-gradient(135deg, #0284C7 0%, #38BDF8 100%)' }}
+                className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-lg shadow-sky-500/25 text-white"
               >
                 <Fuel className="w-6 h-6" />
               </div>
               <div>
                 <h1 className="text-xl font-extrabold tracking-tight text-white">MY PUMP</h1>
-                <p className="text-[10px] uppercase font-bold tracking-widest text-[#F59E0B]">Fuel Station ERP</p>
+                <p className="text-[10px] uppercase font-bold tracking-widest text-[#38BDF8]">Fuel Station ERP</p>
               </div>
             </div>
-            <p className="text-xs text-[#A1A1AA] leading-relaxed pt-2">
+            <p className="text-xs text-[#CBD5E1] leading-relaxed pt-2">
               Next-generation fuel station management. Dual Jama-Udhar accounting, real-time nozzle readings, and account-isolated cloud synchronization.
             </p>
           </div>
 
           {/* Value Highlights */}
           <div className="space-y-3 z-10 py-6">
-            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#27272F] border border-[#2E2E36]">
-              <ShieldCheck className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#0B2545] border border-[#163A63]">
+              <ShieldCheck className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-bold text-white">Account-Wise Data Isolation</p>
-                <p className="text-[11px] text-[#A1A1AA]">Strict Row Level Security (RLS). Every station's data is isolated.</p>
+                <p className="text-[11px] text-[#BAE6FD]">Strict Row Level Security (RLS). Every station's data is isolated.</p>
               </div>
             </div>
 
-            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#27272F] border border-[#2E2E36]">
-              <Sparkles className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#0B2545] border border-[#163A63]">
+              <Sparkles className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-bold text-white">Dual Sync Architecture</p>
-                <p className="text-[11px] text-[#A1A1AA]">Instant offline local cache with automated background cloud sync.</p>
+                <p className="text-[11px] text-[#BAE6FD]">Instant offline local cache with automated background cloud sync.</p>
               </div>
             </div>
 
-            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#27272F] border border-[#2E2E36]">
-              <Receipt className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#0B2545] border border-[#163A63]">
+              <Receipt className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-bold text-white">Complete Station Ledger</p>
-                <p className="text-[11px] text-[#A1A1AA]">Rojmel, Stock Patrak, Ushina Khata, and Bank Hisab.</p>
+                <p className="text-[11px] text-[#BAE6FD]">Rojmel, Stock Patrak, Ushina Khata, and Bank Hisab.</p>
               </div>
             </div>
           </div>
 
           {/* Bottom Security Footer */}
-          <div className="z-10 pt-4 border-t border-[#2E2E36] flex items-center justify-between text-[11px] text-[#A1A1AA] font-medium">
+          <div className="z-10 pt-4 border-t border-[#141923] flex items-center justify-between text-[11px] text-[#CBD5E1] font-medium">
             <span>Enterprise 256-bit Security</span>
-            <span className="font-semibold text-[#F59E0B]">Offline Ready</span>
+            <span className="font-semibold text-[#38BDF8]">Offline Ready</span>
           </div>
         </div>
 
@@ -370,7 +370,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="station@mypump.com"
-                    className="w-full bg-slate-50 border border-slate-300 focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-100 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-slate-900 font-medium placeholder:text-slate-400 outline-none transition-all shadow-2xs"
+                    className="w-full bg-slate-50 border border-slate-300 focus:border-[#0284C7] focus:bg-white focus:ring-2 focus:ring-sky-100 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-slate-900 font-medium placeholder:text-slate-400 outline-none transition-all shadow-2xs"
                   />
                 </div>
               </div>
@@ -383,7 +383,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                   <button
                     type="button"
                     onClick={() => switchMode('forgot')}
-                    className="text-xs text-orange-600 hover:text-orange-700 font-bold transition-colors cursor-pointer"
+                    className="text-xs text-[#0284C7] hover:text-[#0369A1] font-bold transition-colors cursor-pointer"
                   >
                     Forgot Password?
                   </button>
@@ -396,7 +396,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full bg-slate-50 border border-slate-300 focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-100 rounded-xl pl-10 pr-10 py-2.5 text-xs text-slate-900 font-mono placeholder:text-slate-400 outline-none transition-all shadow-2xs"
+                    className="w-full bg-slate-50 border border-slate-300 focus:border-[#0284C7] focus:bg-white focus:ring-2 focus:ring-sky-100 rounded-xl pl-10 pr-10 py-2.5 text-xs text-slate-900 font-mono placeholder:text-slate-400 outline-none transition-all shadow-2xs"
                   />
                   <button
                     type="button"
@@ -411,7 +411,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {submitting ? (
                   <>
@@ -431,7 +431,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                 <button
                   type="button"
                   onClick={() => switchMode('signup')}
-                  className="font-extrabold text-orange-600 hover:text-orange-700 underline cursor-pointer"
+                  className="font-extrabold text-[#0284C7] hover:text-[#0369A1] underline cursor-pointer"
                 >
                   Create New Station Account
                 </button>
@@ -455,7 +455,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                       value={stationName}
                       onChange={(e) => setStationName(e.target.value)}
                       placeholder="e.g. SHITAL PETROL PUMP"
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-medium placeholder:text-slate-400 outline-none transition-all uppercase shadow-2xs"
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#0284C7] focus:bg-white focus:ring-2 focus:ring-sky-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-medium placeholder:text-slate-400 outline-none transition-all uppercase shadow-2xs"
                     />
                   </div>
                 </div>
@@ -472,7 +472,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                       value={ownerName}
                       onChange={(e) => setOwnerName(e.target.value)}
                       placeholder="e.g. Rajesh Patel"
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-medium placeholder:text-slate-400 outline-none transition-all shadow-2xs"
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#0284C7] focus:bg-white focus:ring-2 focus:ring-sky-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-medium placeholder:text-slate-400 outline-none transition-all shadow-2xs"
                     />
                   </div>
                 </div>
@@ -491,7 +491,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="station@mypump.com"
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-medium placeholder:text-slate-400 outline-none transition-all shadow-2xs"
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#0284C7] focus:bg-white focus:ring-2 focus:ring-sky-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-medium placeholder:text-slate-400 outline-none transition-all shadow-2xs"
                     />
                   </div>
                 </div>
@@ -507,7 +507,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                       value={mobile}
                       onChange={(e) => setMobile(e.target.value)}
                       placeholder="9876543210"
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder:text-slate-400 outline-none transition-all shadow-2xs"
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#0284C7] focus:bg-white focus:ring-2 focus:ring-sky-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder:text-slate-400 outline-none transition-all shadow-2xs"
                     />
                   </div>
                 </div>
@@ -526,7 +526,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder:text-slate-400 outline-none transition-all shadow-2xs"
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#0284C7] focus:bg-white focus:ring-2 focus:ring-sky-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder:text-slate-400 outline-none transition-all shadow-2xs"
                     />
                   </div>
                 </div>
@@ -543,7 +543,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder:text-slate-400 outline-none transition-all shadow-2xs"
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#0284C7] focus:bg-white focus:ring-2 focus:ring-sky-100 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder:text-slate-400 outline-none transition-all shadow-2xs"
                     />
                   </div>
                 </div>
@@ -552,7 +552,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] active:scale-[0.99] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {submitting ? (
                   <>
@@ -572,7 +572,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                 <button
                   type="button"
                   onClick={() => switchMode('signin')}
-                  className="font-extrabold text-orange-600 hover:text-orange-700 underline cursor-pointer"
+                  className="font-extrabold text-[#0284C7] hover:text-[#0369A1] underline cursor-pointer"
                 >
                   Sign In instead
                 </button>
@@ -595,7 +595,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="station@mypump.com"
-                    className="w-full bg-slate-50 border border-slate-300 focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-100 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-slate-900 font-medium placeholder:text-slate-400 outline-none transition-all shadow-2xs"
+                    className="w-full bg-slate-50 border border-slate-300 focus:border-[#0284C7] focus:bg-white focus:ring-2 focus:ring-sky-100 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-slate-900 font-medium placeholder:text-slate-400 outline-none transition-all shadow-2xs"
                   />
                 </div>
               </div>
@@ -603,7 +603,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {submitting ? (
                   <>
@@ -623,7 +623,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
                 <button
                   type="button"
                   onClick={() => switchMode('signin')}
-                  className="font-extrabold text-orange-600 hover:text-orange-700 underline cursor-pointer"
+                  className="font-extrabold text-[#0284C7] hover:text-[#0369A1] underline cursor-pointer"
                 >
                   Back to Sign In
                 </button>

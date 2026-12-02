@@ -232,7 +232,7 @@ export default function DailyNozzleSheet() {
 
           <button type="button"
             onClick={handleSaveAll}
-            className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
+            className="bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             <span>Save (Ctrl+S)</span>
@@ -244,7 +244,7 @@ export default function DailyNozzleSheet() {
       <div className="bg-[#121927] border border-[#1e293b] rounded-xl shadow-lg overflow-hidden flex flex-col justify-between">
         {nozzles.length === 0 ? (
           <div className="p-8 text-center space-y-3">
-            <div className="w-12 h-12 rounded-xl bg-[#172033] text-orange-400 flex items-center justify-center mx-auto border border-[#23304a]">
+            <div className="w-12 h-12 rounded-xl bg-[#172033] text-[#0284C7] flex items-center justify-center mx-auto border border-[#23304a]">
               <Fuel className="w-6 h-6" />
             </div>
             <div>
@@ -255,7 +255,7 @@ export default function DailyNozzleSheet() {
             </div>
             <button type="button"
               onClick={handleAddNozzle}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white text-xs font-semibold tracking-wide transition-all active:scale-95 cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-xs font-semibold tracking-wide transition-all active:scale-95 cursor-pointer shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>+ Pehla Nozzle Add Karein</span>

@@ -1094,16 +1094,16 @@ export default function ExpenseTracker() {
   return (
     <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text font-sans text-slate-200">
       {/* Top Header Bar */}
-      <div className="card-header-dark bg-[#1E1E24] p-3 rounded-xl border border-[#2E2E36] shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-white">
+      <div className="card-header-dark bg-[#0B2545] p-3 rounded-2xl border border-[#163A63] shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-white">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-[#27272F] text-[#F59E0B] border border-[#3A3A44]">
+          <div className="p-2 rounded-lg bg-[#10325C] text-[#38BDF8] border border-[#1E4B80]">
             <Receipt className="w-4 h-4" />
           </div>
           <div>
             <h1 className="font-bold text-xs text-white flex items-center gap-2 tracking-wide">
               <span>Other Accounts (Vividh Khata Workspace)</span>
             </h1>
-            <p className="text-[11px] text-[#A1A1AA] font-medium">
+            <p className="text-[11px] text-[#BAE6FD] font-medium">
               Dual Jama-Udhar Ushina Khata & Daily Pump Direct Expense Registers
             </p>
           </div>
@@ -1166,7 +1166,7 @@ export default function ExpenseTracker() {
                 </span>
                 <button type="button"
                   onClick={() => setShowNewAccountModal(true)}
-                  className="bg-orange-500 hover:bg-orange-600 text-white font-bold text-[11px] px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
+                  className="bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold text-[11px] px-2.5 py-1 rounded-xl transition-all flex items-center gap-1 cursor-pointer shadow-xs"
                 >
                   <Plus className="w-3 h-3" />
                   <span>+ New Account</span>
@@ -1433,7 +1433,7 @@ export default function ExpenseTracker() {
               <button
                 type="button"
                 onClick={() => setShowNewAccountModal(true)}
-                className="mt-4 bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs px-3.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                className="mt-4 bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold text-xs px-3.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>+ New Account</span>
@@ -1926,7 +1926,7 @@ export default function ExpenseTracker() {
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
                 <button type="button" onClick={() => setShowNewAccountModal(false)} className="px-4 py-2 rounded-xl bg-slate-100 border border-slate-300 text-slate-700 font-bold hover:bg-slate-200">Cancel</button>
-                <button type="submit" className="px-5 py-2 rounded-xl bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 text-white font-bold shadow-md cursor-pointer">Create Account</button>
+                <button type="submit" className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold shadow-md cursor-pointer">Create Account</button>
               </div>
             </form>
           </div>

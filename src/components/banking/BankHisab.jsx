@@ -805,16 +805,16 @@ export default function BankHisab() {
   return (
     <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text font-sans text-slate-200">
       {/* Sleek Top Header Bar */}
-      <div className="card-header-dark bg-[#1E1E24] p-3 rounded-xl border border-[#2E2E36] shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-white">
+      <div className="card-header-dark bg-[#0B2545] p-3 rounded-2xl border border-[#163A63] shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-white">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-[#27272F] text-[#F59E0B] border border-[#3A3A44]">
+          <div className="p-2 rounded-lg bg-[#10325C] text-[#38BDF8] border border-[#1E4B80]">
             <Building2 className="w-4 h-4" />
           </div>
           <div>
             <h1 className="font-bold text-xs text-white flex items-center gap-2 tracking-wide">
               <span>Bank Hisab & Digital Payment Registers</span>
             </h1>
-            <p className="text-[11px] text-[#A1A1AA] font-medium">
+            <p className="text-[11px] text-[#BAE6FD] font-medium">
               Manage bank deposits, UPI QR payments, ATM POS card swipes, & Fleet Smart Money settlements
             </p>
           </div>
@@ -858,7 +858,7 @@ export default function BankHisab() {
                 </span>
                 <button type="button"
                   onClick={() => setShowAddBankModal(true)}
-                  className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white font-semibold text-[11px] px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer shadow-xs"
+                  className="bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-semibold text-[11px] px-2.5 py-1 rounded-xl transition-all flex items-center gap-1 cursor-pointer shadow-xs"
                 >
                   <Plus className="w-3 h-3" />
                   <span>+ Add Bank / Party</span>
@@ -956,12 +956,12 @@ export default function BankHisab() {
                   </div>
                 </div>
 
-                {/* Orange + Add Entry Button */}
+                {/* Azure + Add Entry Button */}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handleAddInlineDepositRow}
-                    className="bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs transition-all active:scale-95 flex items-center gap-1 cursor-pointer"
+                    className="bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs transition-all active:scale-95 flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>+ Add Entry</span>

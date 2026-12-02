@@ -827,16 +827,16 @@ export default function StaffAttendance() {
   return (
     <div className="p-4 space-y-3.5 animate-fadeIn bg-[#0c121d] min-h-screen select-text font-sans text-slate-200">
       {/* Top Action & Month Bar */}
-      <div className="card-header-dark flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-[#1E1E24] p-3 rounded-xl border border-[#2E2E36] shadow-lg text-white">
+      <div className="card-header-dark flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-[#0B2545] p-3 rounded-2xl border border-[#163A63] shadow-sm text-white">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
-            <UserCheck className="w-4 h-4 text-[#F59E0B]" />
+            <UserCheck className="w-4 h-4 text-[#38BDF8]" />
             <span className="font-bold text-xs text-white tracking-wide">Staff Hajri Patrak & Udhar-Jama Settlement</span>
           </div>
 
           {/* Month Selector Dropdown */}
-          <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-900">
-            <CalendarIcon className="w-3.5 h-3.5 text-[#EA580C]" />
+          <div className="flex items-center gap-1.5 bg-white border border-sky-200 rounded-xl px-2.5 py-1 text-xs text-slate-900">
+            <CalendarIcon className="w-3.5 h-3.5 text-[#0284C7]" />
             <span className="text-slate-600 text-xs font-semibold">Month:</span>
             <select
               value={selectedYearMonth}
@@ -856,7 +856,7 @@ export default function StaffAttendance() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button type="button"
             onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-semibold text-xs bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white shadow-sm transition-all active:scale-95 whitespace-nowrap cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-semibold text-xs bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white shadow-sm transition-all active:scale-95 whitespace-nowrap cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
             <span>+ Add Staff Employee</span>
@@ -864,15 +864,15 @@ export default function StaffAttendance() {
 
           <button type="button"
             onClick={handlePrintPDF}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#27272F] border border-[#3A3A44] hover:bg-[#32323C] text-white font-semibold text-xs transition-all active:scale-95 cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#10325C] border border-[#1E4B80] hover:bg-[#164075] text-white font-semibold text-xs transition-all active:scale-95 cursor-pointer"
           >
-            <Printer className="w-3.5 h-3.5 text-[#F59E0B]" />
+            <Printer className="w-3.5 h-3.5 text-[#38BDF8]" />
             <span>Print PDF</span>
           </button>
 
           <button type="button"
             onClick={() => handleSaveSheet()}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white font-semibold text-xs shadow-sm transition-all active:scale-95 cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-semibold text-xs shadow-sm transition-all active:scale-95 cursor-pointer"
           >
             <Save className="w-4 h-4" />
             <span>Save Sheet</span>
@@ -1637,7 +1637,7 @@ export default function StaffAttendance() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-600 hover:to-amber-600 text-white font-bold shadow-md transition-all active:scale-95 cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold shadow-md transition-all active:scale-95 cursor-pointer"
                 >
                   Add Employee to Roster
                 </button>

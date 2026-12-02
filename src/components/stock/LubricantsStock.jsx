@@ -756,16 +756,16 @@ export default function LubricantsStock() {
   return (
     <div className="p-4 space-y-3.5 font-sans bg-[#0c121d] min-h-screen text-slate-200">
       {/* MINIMAL TOP CONTROL STRIP */}
-      <div className="card-header-dark bg-[#1E1E24] border border-[#2E2E36] rounded-xl p-3 shadow-lg flex flex-wrap items-center justify-between gap-3 text-white">
+      <div className="card-header-dark bg-[#0B2545] border border-[#163A63] rounded-2xl p-3 shadow-sm flex flex-wrap items-center justify-between gap-3 text-white">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-[#27272F] text-[#F59E0B] border border-[#3A3A44]">
+          <div className="p-2 rounded-lg bg-[#10325C] text-[#38BDF8] border border-[#1E4B80]">
             <Droplet className="w-4 h-4" />
           </div>
           <div>
             <h1 className="text-xs font-bold text-white uppercase tracking-wide flex items-center gap-2">
               <span>Monthly Lubricants Stock & Sales Register Matrix</span>
             </h1>
-            <p className="text-[11px] text-[#A1A1AA] font-medium">
+            <p className="text-[11px] text-[#BAE6FD] font-medium">
               Monthly ledger tracking opening stock, daily sales (Days 1–{daysInMonth}), and closing inventory.
             </p>
           </div>
@@ -787,19 +787,19 @@ export default function LubricantsStock() {
 
           <button type="button"
             onClick={handleExportCSV}
-            className="bg-[#27272F] hover:bg-[#32323C] border border-[#3A3A44] text-white font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
+            className="bg-[#10325C] hover:bg-[#164075] border border-[#1E4B80] text-white font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
             title="Export Monthly Register Matrix to CSV"
           >
-            <Download className="w-3.5 h-3.5 text-[#F59E0B]" />
+            <Download className="w-3.5 h-3.5 text-[#38BDF8]" />
             <span>Export CSV</span>
           </button>
 
           <button type="button"
             onClick={handlePrintPDF}
-            className="bg-[#27272F] hover:bg-[#32323C] border border-[#3A3A44] text-white font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
+            className="bg-[#10325C] hover:bg-[#164075] border border-[#1E4B80] text-white font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
             title="Print Monthly Spreadsheet Register"
           >
-            <Printer className="w-3.5 h-3.5 text-[#F59E0B]" />
+            <Printer className="w-3.5 h-3.5 text-[#38BDF8]" />
             <span>Print Sheet</span>
           </button>
         </div>
@@ -807,16 +807,16 @@ export default function LubricantsStock() {
 
 
       {/* FILTER STRIP: Month Picker & Search */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs" data-ignore-dirty="true">
+      <div className="bg-white border border-sky-200/80 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs" data-ignore-dirty="true">
         <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-          <Calendar className="w-4 h-4 text-blue-600" />
+          <Calendar className="w-4 h-4 text-[#0284C7]" />
           <span>Select Month:</span>
           <input
             type="month"
             data-ignore-dirty="true"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
-            className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-900 outline-none focus:border-blue-500 cursor-pointer"
+            className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-900 outline-none focus:border-[#0284C7] cursor-pointer"
           />
         </div>
 
@@ -828,21 +828,21 @@ export default function LubricantsStock() {
             placeholder="Search product name..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-56 md:w-72 bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition-all"
+            className="w-56 md:w-72 bg-slate-50 border border-slate-300 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-[#0284C7] focus:bg-white transition-all"
           />
         </div>
       </div>
 
       {/* EXCEL-STYLE MONTHLY LUBRICANT REGISTER SPREADSHEET MATRIX */}
-      <div className="bg-white rounded-2xl border border-slate-300 shadow-sm overflow-hidden" data-grid-container>
-        <div className="card-header-dark p-3 bg-[#1E1E24] border-b border-[#2E2E36] flex items-center justify-between">
+      <div className="bg-white rounded-2xl border border-sky-200/80 shadow-sm overflow-hidden" data-grid-container>
+        <div className="card-header-dark p-3 bg-[#0B2545] border-b border-[#163A63] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-[#F59E0B]" />
+            <FileSpreadsheet className="w-4 h-4 text-[#38BDF8]" />
             <h2 className="text-xs font-black uppercase text-white tracking-wider">
               MONTHLY LUBRICANTS SPREADSHEET MATRIX ({selectedMonth})
             </h2>
           </div>
-          <span className="text-[10px] font-mono font-bold text-[#F59E0B] bg-[#27272F] border border-[#3A3A44] px-2.5 py-0.5 rounded-full">
+          <span className="text-[10px] font-mono font-bold text-[#38BDF8] bg-[#10325C] border border-[#1E4B80] px-2.5 py-0.5 rounded-full">
             {daysInMonth} Days Matrix
           </span>
         </div>
@@ -1201,14 +1201,14 @@ export default function LubricantsStock() {
               <button
                 type="button"
                 onClick={() => setModalTab('product')}
-                className={`text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-all ${modalTab === 'product' ? 'bg-orange-500 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}
+                className={`text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer transition-all ${modalTab === 'product' ? 'bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}
               >
                 Add New Product Row
               </button>
               <button
                 type="button"
                 onClick={() => setModalTab('entry')}
-                className={`text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-all ${modalTab === 'entry' ? 'bg-orange-500 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}
+                className={`text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer transition-all ${modalTab === 'entry' ? 'bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}
               >
                 Manual Daily Sales Entry
               </button>
@@ -1320,7 +1320,7 @@ export default function LubricantsStock() {
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 text-xs font-bold text-white bg-orange-500 hover:bg-orange-600 rounded-xl shadow-md cursor-pointer transition-all active:scale-95"
+                    className="px-5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] rounded-xl shadow-md cursor-pointer transition-all active:scale-95"
                   >
                     Add Product Row
                   </button>
@@ -1437,7 +1437,7 @@ export default function LubricantsStock() {
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs shadow-md cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold text-xs shadow-md cursor-pointer"
                   >
                     Save Entry
                   </button>

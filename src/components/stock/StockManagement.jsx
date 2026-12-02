@@ -673,7 +673,7 @@ export default function StockManagement() {
 
               <button type="button"
                 onClick={handleSaveSheet}
-                className="bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                className="bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Save (Ctrl+S)</span>
@@ -919,7 +919,7 @@ export default function StockManagement() {
                   placeholder="e.g., Diesel Tank 1, Petrol Main, Power Petrol"
                   value={newTank.tankName}
                   onChange={(e) => setNewTank({ ...newTank, tankName: e.target.value })}
-                  className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 outline-none font-bold focus:border-orange-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 outline-none font-bold focus:border-[#0284C7]"
                 />
               </div>
 
@@ -930,7 +930,7 @@ export default function StockManagement() {
                   placeholder="e.g., High Speed Diesel, Motor Spirit (Petrol), XP Speed, CNG"
                   value={newTank.productType}
                   onChange={(e) => setNewTank({ ...newTank, productType: e.target.value })}
-                  className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 outline-none font-bold focus:border-orange-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 outline-none font-bold focus:border-[#0284C7]"
                 />
               </div>
 
@@ -944,7 +944,7 @@ export default function StockManagement() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-600 hover:to-amber-600 text-white font-bold shadow-md transition-all active:scale-95"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold shadow-md transition-all active:scale-95 cursor-pointer"
                 >
                   Create Tank Sheet Tab
                 </button>
@@ -973,7 +973,7 @@ export default function StockManagement() {
                   required
                   value={editTank.tankName}
                   onChange={(e) => setEditTank({ ...editTank, tankName: e.target.value })}
-                  className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 outline-none font-bold focus:border-orange-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 outline-none font-bold focus:border-[#0284C7]"
                 />
               </div>
 
@@ -983,7 +983,7 @@ export default function StockManagement() {
                   type="text"
                   value={editTank.productType}
                   onChange={(e) => setEditTank({ ...editTank, productType: e.target.value })}
-                  className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 outline-none font-bold focus:border-orange-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-slate-900 outline-none font-bold focus:border-[#0284C7]"
                 />
               </div>
 
@@ -997,7 +997,7 @@ export default function StockManagement() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-600 hover:to-amber-600 text-white font-bold shadow-md transition-all active:scale-95"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold shadow-md transition-all active:scale-95 cursor-pointer"
                 >
                   Save Changes
                 </button>

@@ -76,16 +76,16 @@ export default function BackupSettings() {
       <div className="max-w-3xl mx-auto space-y-5">
 
         {/* Header Banner */}
-        <div className="card-header-dark bg-[#1E1E24] p-4 rounded-xl border border-[#2E2E36] shadow-lg text-white">
+        <div className="card-header-dark bg-[#0B2545] p-4 rounded-2xl border border-[#163A63] shadow-sm text-white">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-lg bg-[#27272F] border border-[#3A3A44] text-[#F59E0B]">
+            <div className="p-2.5 rounded-lg bg-[#10325C] border border-[#1E4B80] text-[#38BDF8]">
               <Settings className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-sm font-bold text-white flex items-center gap-2">
                 <span>Station Profile & Configuration</span>
               </h2>
-              <p className="text-[11px] text-[#A1A1AA] mt-0.5">
+              <p className="text-[11px] text-[#BAE6FD] mt-0.5">
                 Manage fuel station business details, GSTIN, and Opening Shree Silak drawer cash balance.
               </p>
             </div>
@@ -195,7 +195,7 @@ export default function BackupSettings() {
               <button
                 type="submit"
                 disabled={isSaving}
-                className="flex items-center gap-2 bg-gradient-to-r from-[#F59E0B] to-[#EA580C] hover:from-[#D97706] hover:to-[#C2410C] active:scale-95 disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-lg shadow-sm transition-all text-xs cursor-pointer"
+                className="flex items-center gap-2 bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] active:scale-95 disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-xl shadow-sm transition-all text-xs cursor-pointer"
               >
                 {isSaving ? (
                   <>
