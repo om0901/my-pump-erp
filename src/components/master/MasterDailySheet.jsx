@@ -619,16 +619,19 @@ export default function MasterDailySheet() {
   };
 
   const normalizeFuelProduct = (val) => {
-    if (!val) return 'MS Petrol';
-    const norm = val.toLowerCase();
+    if (!val) return 'HSD Diesel';
+    const norm = String(val).toLowerCase();
     if (norm.includes('hsd') || norm.includes('diesel')) return 'HSD Diesel';
     if (norm.includes('speed') || norm.includes('xp') || norm.includes('premium')) return 'Speed Petrol';
     if (norm.includes('cng')) return 'CNG';
-    return 'MS Petrol';
+    if (norm.includes('lub') || norm.includes('oil') || norm.includes('urea')) return 'Lubricants';
+    if (norm.includes('ms') || norm.includes('petrol')) return 'MS Petrol';
+    return 'HSD Diesel';
   };
 
   const getFuelRate = (fuelProduct) => {
     const norm = normalizeFuelProduct(fuelProduct);
+    if (norm === 'Lubricants') return 0;
     const r = rates || {};
     if (norm === 'HSD Diesel') {
       const val = r['High Speed Diesel'];
@@ -715,13 +718,13 @@ export default function MasterDailySheet() {
         if (norm === 'HSD Diesel') hsdDebitLitres += l;
         else if (norm === 'Speed Petrol') speedDebitLitres += l;
         else if (norm === 'CNG') cngDebitLitres += l;
-        else msDebitLitres += l;
+        else if (norm === 'MS Petrol') msDebitLitres += l;
       } else if (billType === 'Local Bill') {
         totalLocalBillAmount += amt;
         if (norm === 'HSD Diesel') hsdLocalLitres += l;
         else if (norm === 'Speed Petrol') speedLocalLitres += l;
         else if (norm === 'CNG') cngLocalLitres += l;
-        else msLocalLitres += l;
+        else if (norm === 'MS Petrol') msLocalLitres += l;
       }
     });
 
@@ -810,8 +813,12 @@ export default function MasterDailySheet() {
       const l = parseFloat(item.litres) || 0;
       const r = getFuelRate(normFuel);
       item.rate = r;
-      item.amount = Number((l * r).toFixed(2));
-      item.isManualAmount = false;
+      if (normFuel === 'Lubricants') {
+        item.isManualAmount = true;
+      } else {
+        item.amount = Number((l * r).toFixed(2));
+        item.isManualAmount = false;
+      }
     } else if (field === 'litres') {
       const l = val === '' ? '' : (parseFloat(val) || 0);
       item.litres = l;
@@ -819,12 +826,21 @@ export default function MasterDailySheet() {
       const normFuel = normalizeFuelProduct(item.fuelProduct || item.fuelType);
       const r = getFuelRate(normFuel);
       item.rate = r;
-      item.amount = Number((lNum * r).toFixed(2));
-      item.isManualAmount = false;
+      if (normFuel !== 'Lubricants') {
+        item.amount = Number((lNum * r).toFixed(2));
+        item.isManualAmount = false;
+      }
     } else if (field === 'billType') {
       item.billType = val;
     } else if (field === 'amount') {
       item.amount = val === '' ? '' : (parseFloat(val) || 0);
+      const amtNum = parseFloat(val) || 0;
+      const normFuel = normalizeFuelProduct(item.fuelProduct || item.fuelType);
+      const r = getFuelRate(normFuel);
+      item.rate = r;
+      if (r > 0 && normFuel !== 'Lubricants') {
+        item.litres = val === '' ? '' : Number((amtNum / r).toFixed(2));
+      }
       item.isManualAmount = true;
     }
 
@@ -1653,11 +1669,11 @@ export default function MasterDailySheet() {
           vehicleNo: '',
           billNo: '',
           billType: 'Debit Bill',
-          fuelProduct: 'MS Petrol',
-          fuelType: 'MS Petrol',
+          fuelProduct: 'HSD Diesel',
+          fuelType: 'HSD Diesel',
           litres: 0,
           slipNo: '',
-          rate: rates['Motor Spirit (Petrol)'] ?? 0,
+          rate: getFuelRate('HSD Diesel'),
           amount: 0
         }
       ]);
@@ -3968,10 +3984,11 @@ export default function MasterDailySheet() {
                   onChange={(e) => updateDebitEntry(idx, 'fuelProduct', e.target.value)}
                   className="w-full bg-white border border-slate-300 text-slate-900 font-semibold text-xs px-2 py-1 rounded outline-none cursor-pointer"
                 >
-                  <option value="MS Petrol" className="bg-white text-slate-900">MS (₹{(Number(rates['Motor Spirit (Petrol)'] ?? 0) || 0).toFixed(2)})</option>
                   <option value="HSD Diesel" className="bg-white text-slate-900">HSD (₹{(Number(rates['High Speed Diesel'] ?? 0) || 0).toFixed(2)})</option>
+                  <option value="MS Petrol" className="bg-white text-slate-900">MS (₹{(Number(rates['Motor Spirit (Petrol)'] ?? 0) || 0).toFixed(2)})</option>
                   <option value="Speed Petrol" className="bg-white text-slate-900">XP Speed (₹{(Number(rates['Speed Petrol'] ?? rates['XP Premium Petrol'] ?? 0) || 0).toFixed(2)})</option>
                   <option value="CNG" className="bg-white text-slate-900">CNG (₹{(Number(rates['CNG'] ?? 0) || 0).toFixed(2)})</option>
+                  <option value="Lubricants" className="bg-white text-slate-900">Lubricants</option>
                 </select>
               </div>
 

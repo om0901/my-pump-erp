@@ -467,12 +467,14 @@ export async function processSellPatrakSync(shiftDate, dailyData) {
 
       const fuel = (d.fuelProduct || d.fuelType || d.productName || '').toLowerCase();
       const litres = parseFloat(d.quantityLitres ?? d.litres) || 0;
-      if (fuel.includes('hsd') || fuel.includes('diesel')) {
+      if (!fuel || fuel.includes('hsd') || fuel.includes('diesel')) {
         DBD += litres;
       } else if (fuel.includes('speed') || fuel.includes('xp') || fuel.includes('smart') || fuel.includes('power')) {
         DBSP += litres;
       } else if (fuel.includes('cng')) {
         DBCNG += litres;
+      } else if (fuel.includes('lub') || fuel.includes('oil') || fuel.includes('urea')) {
+        // Lubricants debits do not subtract from liquid fuel Sell Patrak litres
       } else {
         DBP += litres;
       }
@@ -769,7 +771,7 @@ export async function syncDailyEntryToModules(shiftDate, shiftType, dailyData) {
         const d = debitEntries[idx];
         if (parseFloat(d.amount) > 0) {
           const detId = d.syncId || `SYNC-E-${activeDate}-${activeShift}-${d.id || idx}`;
-          const prodName = d.fuelProduct || d.productName || d.fuelType || 'MS Petrol';
+          const prodName = d.fuelProduct || d.productName || d.fuelType || 'HSD Diesel';
           const litresVal = parseFloat(d.quantityLitres ?? d.litres) || 0;
           const rateVal = parseFloat(d.rate) || (litresVal > 0 ? Number((parseFloat(d.amount) / litresVal).toFixed(2)) : 0);
 
