@@ -18,6 +18,7 @@ import TaxManagement from './components/tax/TaxManagement';
 import StaffAttendance from './components/staff/StaffAttendance';
 import BankHisab from './components/banking/BankHisab';
 import BackupSettings from './components/settings/BackupSettings';
+import ShiftArchive from './components/archive/ShiftArchive';
 import OnboardingModal from './components/onboarding/OnboardingModal';
 import UnsavedChangesModal from './components/common/UnsavedChangesModal';
 
@@ -209,6 +210,8 @@ function AppContent() {
     switch (activeTab) {
       case 'master-sheet':
         return <MasterDailySheet />;
+      case 'shift-archive':
+        return <ShiftArchive />;
       case 'dashboard':
         return <Dashboard />;
       case 'stock':

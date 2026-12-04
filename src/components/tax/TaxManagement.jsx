@@ -94,11 +94,18 @@ export default function TaxManagement() {
   const [newCategoryItemName, setNewCategoryItemName] = useState("");
   const [newProductTaxType, setNewProductTaxType] = useState("GST");
 
-  // Month-Year Selector
+  // Month-Year Selector synced with Global Master Working Date
   const [selectedYearMonth, setSelectedYearMonth] = useState(() => {
     const d = new Date(selectedDate || Date.now());
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
+
+  useEffect(() => {
+    if (selectedDate) {
+      const ym = selectedDate.slice(0, 7);
+      setSelectedYearMonth(prev => (prev === ym ? prev : ym));
+    }
+  }, [selectedDate]);
 
   // State arrays for 5 sections
   const [taxData, setTaxData] = useState({

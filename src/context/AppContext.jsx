@@ -7,6 +7,8 @@ import { useAuth } from './AuthContext';
 import { syncStationDataToCloud, pullStationDataFromCloud } from '../services/supabaseSyncService';
 import { fetchUserStationData, upsertUserStationData } from '../services/dbStorageService';
 import { supabase } from '../lib/supabaseClient';
+import { getTodayDateStr, getShiftRecordKey, normalizeShiftTag, formatShortShiftLabel } from '../utils/dateUtils';
+import { buildShiftReportFileName } from '../utils/shiftPdfGenerator';
 
 const AppContext = createContext();
 
@@ -53,13 +55,6 @@ export function AppProvider({ children }) {
   const { currentUser, setCurrentUser, logout } = useAuth();
   const [activeTab, setActiveTabState] = useState('master-sheet');
   const isDarkMode = false;
-  const getTodayDateStr = () => {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
   const [selectedDate, setSelectedDateState] = useState(getTodayDateStr);
   const [activeShift, setActiveShiftState] = useState('Day Shift (Morning 6am - 6pm)');
   const [dbReady, setDbReady] = useState(false);
@@ -597,6 +592,45 @@ export function AppProvider({ children }) {
     return DEFAULT_STATION_PROFILE;
   });
 
+  // --- GLOBAL OPENING SHREE SILAK & DATE-KEYED RECORDS / PDF VAULT ---
+  const [openingShreeSilak, setOpeningShreeSilak] = useState(() => {
+    return parseFloat(stationProfile?.openingShreeSilak) || 0;
+  });
+
+  const [recordsByDate, setRecordsByDate] = useState(() => {
+    try {
+      const activeUser = localStorage.getItem('mypump_current_user');
+      const userId = activeUser ? JSON.parse(activeUser)?.id : null;
+      if (userId) {
+        const raw = localStorage.getItem(`mypump_${userId}_records_by_date`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') return parsed;
+        }
+      }
+    } catch (e) {}
+    return {};
+  });
+  const recordsByDateRef = useRef(recordsByDate);
+  recordsByDateRef.current = recordsByDate;
+
+  const [pdfArchive, setPdfArchive] = useState(() => {
+    try {
+      const activeUser = localStorage.getItem('mypump_current_user');
+      const userId = activeUser ? JSON.parse(activeUser)?.id : null;
+      if (userId) {
+        const raw = localStorage.getItem(`mypump_${userId}_pdf_archive`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      }
+    } catch (e) {}
+    return [];
+  });
+  const pdfArchiveRef = useRef(pdfArchive);
+  pdfArchiveRef.current = pdfArchive;
+
   // Load Station Profile, Product Catalog & Bank Accounts from IndexedDB on DB Ready
   useEffect(() => {
     const loadDbSettings = async () => {
@@ -714,8 +748,40 @@ export function AppProvider({ children }) {
 
   // Enterprise Supabase Cloud Data Hydration on Sign-In
   useEffect(() => {
-    if (!currentUser?.id) return;
+    if (!currentUser?.id) {
+      recordsByDateRef.current = {};
+      setRecordsByDate({});
+      pdfArchiveRef.current = [];
+      setPdfArchive([]);
+      return;
+    }
     isHydratingRef.current = true;
+
+    // 0. Hydrate user-scoped local recordsByDate and pdfArchive immediately
+    try {
+      const localRecs = localStorage.getItem(`mypump_${currentUser.id}_records_by_date`);
+      if (localRecs) {
+        const parsedRecs = JSON.parse(localRecs);
+        if (parsedRecs && typeof parsedRecs === 'object') {
+          recordsByDateRef.current = parsedRecs;
+          setRecordsByDate(parsedRecs);
+        }
+      } else {
+        recordsByDateRef.current = {};
+        setRecordsByDate({});
+      }
+      const localPdf = localStorage.getItem(`mypump_${currentUser.id}_pdf_archive`);
+      if (localPdf) {
+        const parsedPdf = JSON.parse(localPdf);
+        if (Array.isArray(parsedPdf)) {
+          pdfArchiveRef.current = parsedPdf;
+          setPdfArchive(parsedPdf);
+        }
+      } else {
+        pdfArchiveRef.current = [];
+        setPdfArchive([]);
+      }
+    } catch (e) {}
 
     // 1. First check user-scoped local cache to avoid overwriting with stale signup metadata
     let hasLocalUserConfig = false;
@@ -842,6 +908,40 @@ export function AppProvider({ children }) {
           } else if (isNew) {
             setBankAccountsMaster([]);
             localStorage.setItem(`mypump_${currentUser.id}_pump_bank_accounts`, JSON.stringify([]));
+          }
+
+          // Hydrate Date-Indexed Records (daily_records / other_accounts.dailyRecords)
+          const cloudDailyRecords =
+            (stationRow.daily_records && typeof stationRow.daily_records === 'object' ? stationRow.daily_records : null) ||
+            (stationRow.other_accounts?.dailyRecords && typeof stationRow.other_accounts.dailyRecords === 'object' ? stationRow.other_accounts.dailyRecords : null);
+          if (cloudDailyRecords) {
+            const mergedRecs = { ...(recordsByDateRef.current || {}), ...cloudDailyRecords };
+            recordsByDateRef.current = mergedRecs;
+            setRecordsByDate(mergedRecs);
+            try {
+              localStorage.setItem(`mypump_${currentUser.id}_records_by_date`, JSON.stringify(mergedRecs));
+            } catch (e) {}
+          }
+
+          // Hydrate Permanent Shift PDF Archive Vault (pdf_archive / other_accounts.pdfArchive)
+          const cloudPdfArchive =
+            (Array.isArray(stationRow.pdf_archive) ? stationRow.pdf_archive : null) ||
+            (Array.isArray(stationRow.other_accounts?.pdfArchive) ? stationRow.other_accounts.pdfArchive : null);
+          if (cloudPdfArchive) {
+            const byId = new Map();
+            [...(pdfArchiveRef.current || []), ...cloudPdfArchive].forEach(item => {
+              if (item && item.id) byId.set(item.id, item);
+            });
+            const mergedPdf = Array.from(byId.values()).sort((a, b) => new Date(b.generatedAt || 0) - new Date(a.generatedAt || 0));
+            pdfArchiveRef.current = mergedPdf;
+            setPdfArchive(mergedPdf);
+            try {
+              localStorage.setItem(`mypump_${currentUser.id}_pdf_archive`, JSON.stringify(mergedPdf));
+            } catch (e) {}
+          }
+
+          if (dbReady) {
+            await loadDateSnapshot(workingStateRef.current.selectedDate || getTodayDateStr(), workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)');
           }
         } else {
           // Fallback to metadata snapshot if Postgres row not yet available
@@ -1164,18 +1264,225 @@ export function AppProvider({ children }) {
 
   const toggleTheme = () => {};
 
+  // --- HELPER: FIND PREVIOUS SAVED DATE/SHIFT'S CLOSING SHREE SILAK FOR CARRY-FORWARD ---
+  const findPreviousClosingSilak = useCallback(async (targetDate, targetShift) => {
+    try {
+      const targetTag = normalizeShiftTag(targetShift);
+      const map = recordsByDateRef.current || {};
+      const candidates = [];
+
+      Object.entries(map).forEach(([dateKey, dayObj]) => {
+        if (!dayObj || typeof dayObj !== 'object') return;
+        ['dayShift', 'nightShift'].forEach((sKey) => {
+          const rec = dayObj[sKey];
+          if (!rec || typeof rec !== 'object') return;
+          const entryTag = sKey === 'nightShift' ? 'NIGHT' : 'DAY';
+          const isStrictlyBefore =
+            dateKey < targetDate ||
+            (dateKey === targetDate && targetTag === 'NIGHT' && entryTag === 'DAY');
+          if (isStrictlyBefore) {
+            const cVal = rec.closingSilak ?? rec.closingShreeSilak ?? rec.closing_cash;
+            if (cVal !== undefined && cVal !== null && !Number.isNaN(Number(cVal))) {
+              candidates.push({
+                sortKey: `${dateKey}_${entryTag === 'DAY' ? '0' : '1'}`,
+                closingSilak: Number(cVal)
+              });
+            }
+          }
+        });
+      });
+
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+        return candidates[candidates.length - 1].closingSilak;
+      }
+
+      const prevSnapshot = await getLatestPreviousShiftSnapshot(targetDate, targetShift);
+      if (prevSnapshot) {
+        const cVal = prevSnapshot.closingShreeSilak ?? prevSnapshot.closingSilak ?? prevSnapshot.closing_cash;
+        if (cVal !== undefined && cVal !== null && !Number.isNaN(Number(cVal))) {
+          return Number(cVal);
+        }
+      }
+    } catch (e) {}
+    return parseFloat(stationProfile?.openingShreeSilak) || 0;
+  }, [stationProfile?.openingShreeSilak]);
+
+  // --- HELPER: SAVE DATE-INDEXED RECORD (dateRecords[activeWorkingDate]) ---
+  const saveDateRecordForDate = useCallback(async (targetDate, targetShift, shiftPayload = {}, extraDateFields = {}, { syncCloud = true } = {}) => {
+    const dateKey = targetDate || workingStateRef.current.selectedDate || getTodayDateStr();
+    const shiftKey = getShiftRecordKey(targetShift || workingStateRef.current.activeShift);
+    const s = workingStateRef.current;
+
+    const cleanShiftEntry = {
+      nozzles: cloneSafe(shiftPayload.nozzles ?? s.nozzles ?? []),
+      tanks: cloneSafe(shiftPayload.tanks ?? shiftPayload.dips ?? s.dips ?? {}),
+      dips: cloneSafe(shiftPayload.dips ?? shiftPayload.tanks ?? s.dips ?? {}),
+      rates: cloneSafe(shiftPayload.rates ?? s.rates ?? {}),
+      secB: cloneSafe(shiftPayload.secB ?? shiftPayload.lubricants ?? s.lubricants ?? []),
+      lubricants: cloneSafe(shiftPayload.lubricants ?? shiftPayload.secB ?? s.lubricants ?? []),
+      secC: cloneSafe(shiftPayload.secC ?? shiftPayload.jamaEntries ?? s.jamaEntries ?? []),
+      jamaEntries: cloneSafe(shiftPayload.jamaEntries ?? shiftPayload.secC ?? s.jamaEntries ?? []),
+      secD: cloneSafe(shiftPayload.secD ?? shiftPayload.otherIncomeEntries ?? s.otherIncomeEntries ?? []),
+      otherIncomeEntries: cloneSafe(shiftPayload.otherIncomeEntries ?? shiftPayload.secD ?? s.otherIncomeEntries ?? []),
+      secE: cloneSafe(shiftPayload.secE ?? shiftPayload.debitEntries ?? s.debitEntries ?? []),
+      debitEntries: cloneSafe(shiftPayload.debitEntries ?? shiftPayload.secE ?? s.debitEntries ?? []),
+      secF: {
+        digitalPayEntries: cloneSafe(shiftPayload.digitalPayEntries ?? shiftPayload.secF?.digitalPayEntries ?? s.digitalPayEntries ?? []),
+        smartMoneyEntries: cloneSafe(shiftPayload.smartMoneyEntries ?? shiftPayload.secF?.smartMoneyEntries ?? s.smartMoneyEntries ?? []),
+        smartBalanceEntries: cloneSafe(shiftPayload.smartBalanceEntries ?? shiftPayload.secF?.smartBalanceEntries ?? s.smartBalanceEntries ?? [])
+      },
+      digitalPayEntries: cloneSafe(shiftPayload.digitalPayEntries ?? shiftPayload.secF?.digitalPayEntries ?? s.digitalPayEntries ?? []),
+      smartMoneyEntries: cloneSafe(shiftPayload.smartMoneyEntries ?? shiftPayload.secF?.smartMoneyEntries ?? s.smartMoneyEntries ?? []),
+      smartBalanceEntries: cloneSafe(shiftPayload.smartBalanceEntries ?? shiftPayload.secF?.smartBalanceEntries ?? s.smartBalanceEntries ?? []),
+      secG: cloneSafe(shiftPayload.secG ?? shiftPayload.expenseEntries ?? s.expenseEntries ?? []),
+      expenseEntries: cloneSafe(shiftPayload.expenseEntries ?? shiftPayload.secG ?? s.expenseEntries ?? []),
+      secH: cloneSafe(shiftPayload.secH ?? shiftPayload.bankEntries ?? s.bankEntries ?? []),
+      bankEntries: cloneSafe(shiftPayload.bankEntries ?? shiftPayload.secH ?? s.bankEntries ?? []),
+      denominations: cloneSafe(shiftPayload.denominations ?? s.denominations ?? {}),
+      openingSilak: Number(shiftPayload.openingSilak ?? shiftPayload.openingShreeSilak ?? s.openingShreeSilak ?? 0),
+      closingSilak: Number(shiftPayload.closingSilak ?? shiftPayload.closingShreeSilak ?? 0),
+      status: shiftPayload.status || (isLocked ? 'LOCKED' : 'DRAFT'),
+      savedAt: shiftPayload.savedAt || new Date().toISOString()
+    };
+
+    const currentMap = recordsByDateRef.current || {};
+    const prevDateObj = (currentMap[dateKey] && typeof currentMap[dateKey] === 'object') ? currentMap[dateKey] : {};
+    const updatedDateObj = {
+      ...prevDateObj,
+      [shiftKey]: cleanShiftEntry,
+      ...(extraDateFields.otherAccounts !== undefined ? { otherAccounts: extraDateFields.otherAccounts } : {}),
+      ...(extraDateFields.bankHisab !== undefined ? { bankHisab: extraDateFields.bankHisab } : {}),
+      ...(extraDateFields.staffAttendance !== undefined ? { staffAttendance: extraDateFields.staffAttendance } : {}),
+      ...(extraDateFields.lubricantsDaily !== undefined ? { lubricantsDaily: extraDateFields.lubricantsDaily } : {})
+    };
+
+    const nextMap = {
+      ...currentMap,
+      [dateKey]: updatedDateObj
+    };
+    recordsByDateRef.current = nextMap;
+    setRecordsByDate(nextMap);
+
+    if (currentUser?.id) {
+      try {
+        localStorage.setItem(`mypump_${currentUser.id}_records_by_date`, JSON.stringify(nextMap));
+      } catch (e) {}
+
+      if (syncCloud) {
+        upsertUserStationData(currentUser.id, {
+          dailyRecords: nextMap,
+          pdfArchive: pdfArchiveRef.current
+        }).catch(() => {});
+      }
+    }
+
+    return nextMap;
+  }, [currentUser?.id, isLocked]);
+
+  // --- HELPER: PERMANENT SHIFT PDF ARCHIVE VAULT ---
+  const addPdfArchiveEntry = useCallback(async (snapshotData, { forceNew = false } = {}) => {
+    if (!snapshotData) return null;
+    const shiftDate = snapshotData.date || snapshotData.shiftDate || workingStateRef.current.selectedDate || getTodayDateStr();
+    const rawShift = snapshotData.shiftType || workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
+    const shiftType = formatShortShiftLabel(rawShift);
+    const fileName = buildShiftReportFileName(shiftDate, rawShift);
+    const generatedAt = snapshotData.savedAt || new Date().toISOString();
+
+    const pLitres = Number(snapshotData.nozzleTotals?.petrolLitres || 0);
+    const dLitres = Number(snapshotData.nozzleTotals?.dieselLitres || 0);
+    const sLitres = Number(snapshotData.nozzleTotals?.speedLitres || 0);
+    const cngKg = Number(snapshotData.totalCngKgCombined ?? snapshotData.nozzleTotals?.cngKg ?? 0);
+    const totalFuelLitres = Number((pLitres + dLitres + sLitres + cngKg).toFixed(2));
+    const totalFuelRevenue = Number(parseFloat(snapshotData.totalFuelSalesAmount) || 0);
+    const lubricantsRevenue = Number(parseFloat(snapshotData.totalOilCngAmount) || 0);
+    const totalJama = Number(parseFloat(snapshotData.totalJamaRecovered) || 0);
+    const totalOtherInc = Number(parseFloat(snapshotData.totalOtherIncome) || 0);
+    const totalCollections = Number((lubricantsRevenue + totalJama + totalOtherInc).toFixed(2));
+    const totalDeductions = Number(parseFloat(snapshotData.totalOutflowDeductions) || 0);
+    const openingSilak = Number(parseFloat(snapshotData.openingShreeSilak ?? snapshotData.openingSilak) || 0);
+    const closingSilak = Number(parseFloat(snapshotData.closingShreeSilak ?? snapshotData.closingSilak) || 0);
+
+    const generatedId = snapshotData.pdfArchiveId || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pdf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+
+    const archiveEntry = {
+      id: generatedId,
+      shiftDate,
+      shiftType,
+      rawShiftType: rawShift,
+      generatedAt,
+      fileName,
+      summaryMetrics: {
+        totalFuelLitres,
+        totalFuelRevenue,
+        lubricantsRevenue,
+        totalCollections,
+        totalDeductions,
+        openingSilak,
+        closingSilak
+      },
+      fullSnapshotData: cloneSafe({
+        ...snapshotData,
+        date: shiftDate,
+        pdfArchiveId: generatedId
+      })
+    };
+
+    const currentList = Array.isArray(pdfArchiveRef.current) ? [...pdfArchiveRef.current] : [];
+    const existingIdx = forceNew
+      ? currentList.findIndex(item => item.id === generatedId)
+      : currentList.findIndex(item => item.id === generatedId || (item.shiftDate === shiftDate && item.shiftType === shiftType));
+
+    let nextArchive;
+    if (existingIdx >= 0) {
+      nextArchive = [...currentList];
+      nextArchive[existingIdx] = archiveEntry;
+    } else {
+      nextArchive = [archiveEntry, ...currentList];
+    }
+    nextArchive.sort((a, b) => new Date(b.generatedAt || 0) - new Date(a.generatedAt || 0));
+
+    pdfArchiveRef.current = nextArchive;
+    setPdfArchive(nextArchive);
+
+    if (currentUser?.id) {
+      try {
+        localStorage.setItem(`mypump_${currentUser.id}_pdf_archive`, JSON.stringify(nextArchive));
+      } catch (e) {}
+
+      upsertUserStationData(currentUser.id, {
+        pdfArchive: nextArchive,
+        dailyRecords: recordsByDateRef.current
+      }).catch(() => {});
+    }
+
+    return archiveEntry;
+  }, [currentUser?.id]);
+
   // --- DATE-BASED HISTORICAL RETRIEVAL & CARRY-FORWARD ENGINE ---
   const loadDateSnapshot = useCallback(async (targetDate, targetShift) => {
     if (!dbReady) return;
     isHydratingRef.current = true;
 
     try {
-      // 1. Check if archived snapshot exists for targetDate
-      const { snapshot: rawSnapshot, isExact } = await getShiftSnapshotForDate(targetDate, targetShift);
-      const exactSnapshot = rawSnapshot?.snapshot || rawSnapshot;
+      const shiftKey = getShiftRecordKey(targetShift);
+      const dateRecordShift = recordsByDateRef.current?.[targetDate]?.[shiftKey] || null;
 
-      if (isExact && exactSnapshot) {
-        // Hydrate full state from exact archived shift snapshot with defensive schema merging
+      // 1. Check dateRecords[targetDate][shiftKey] OR archived snapshot for targetDate
+      const { snapshot: rawSnapshot, isExact } = await getShiftSnapshotForDate(targetDate, targetShift);
+      const archivedSnap = rawSnapshot?.snapshot || rawSnapshot;
+
+      let exactSnapshot = null;
+      if (dateRecordShift && isExact && archivedSnap) {
+        const recTime = new Date(dateRecordShift.savedAt || 0).getTime();
+        const archTime = new Date(archivedSnap.savedAt || 0).getTime();
+        exactSnapshot = recTime >= archTime ? dateRecordShift : archivedSnap;
+      } else {
+        exactSnapshot = dateRecordShift || (isExact ? archivedSnap : null);
+      }
+
+      if (exactSnapshot) {
+        // Hydrate full state from exact date record / archived shift snapshot
         const rawNozzles = exactSnapshot.sectionA_Nozzles || exactSnapshot.nozzles || exactSnapshot.nozzle_readings || [];
         if (Array.isArray(rawNozzles) && rawNozzles.length > 0) {
           const sanitizedNozzles = rawNozzles.map((n, idx) => {
@@ -1207,7 +1514,7 @@ export function AppProvider({ children }) {
           setNozzles([]);
         }
 
-        const dipVal = exactSnapshot.tankDips || exactSnapshot.tank_stocks || exactSnapshot.dips;
+        const dipVal = exactSnapshot.tankDips || exactSnapshot.tank_stocks || exactSnapshot.tanks || exactSnapshot.dips;
         setDips({
           msDipCm: 0,
           msDipLiters: 0,
@@ -1219,46 +1526,48 @@ export function AppProvider({ children }) {
         });
 
         const rateVal = exactSnapshot.fuelRates || exactSnapshot.fuel_rates || exactSnapshot.rates;
-        setRates({
-          'Motor Spirit (Petrol)': 0,
-          'High Speed Diesel': 0,
-          'Speed Petrol': 0,
-          'CNG': 0,
-          ...(typeof rateVal === 'object' && rateVal !== null ? rateVal : {})
-        });
+        if (rateVal && typeof rateVal === 'object') {
+          setRates(prev => ({
+            ...prev,
+            ...rateVal
+          }));
+        }
 
-        const lubeList = exactSnapshot.sectionB_Lubricants || exactSnapshot.lubricants || exactSnapshot.lubricants_sold || [];
+        const lubeList = exactSnapshot.sectionB_Lubricants || exactSnapshot.secB || exactSnapshot.lubricants || exactSnapshot.lubricants_sold || [];
         setLubricants(Array.isArray(lubeList) ? lubeList.map((l, idx) => ({
           id: l?.id || `lube-${idx}`,
-          productName: l?.productName || '2T Engine Oil (Pouches/Bottles)',
-          litreVolume: parseFloat(l?.litreVolume ?? l?.volume) || 0.04,
-          volume: parseFloat(l?.volume ?? l?.litreVolume) || 0.04,
+          productName: l?.productName || '',
+          litreVolume: parseFloat(l?.litreVolume ?? l?.volume) || 0,
+          volume: parseFloat(l?.volume ?? l?.litreVolume) || 0,
           soldQty: parseFloat(l?.soldQty ?? l?.soldCount) || 0,
           soldCount: parseFloat(l?.soldCount ?? l?.soldQty) || 0,
-          unitPrice: parseFloat(l?.unitPrice ?? l?.rate) || 15,
-          rate: parseFloat(l?.rate ?? l?.unitPrice) || 15,
+          unitPrice: parseFloat(l?.unitPrice ?? l?.rate) || 0,
+          rate: parseFloat(l?.rate ?? l?.unitPrice) || 0,
           totalAmount: parseFloat(l?.totalAmount) || 0
         })) : []);
 
-        const jamaList = exactSnapshot.sectionC_Crediters || exactSnapshot.jamaEntries || exactSnapshot.customer_transactions?.sectionC_jamaRecoveries;
+        const jamaList = exactSnapshot.sectionC_Crediters || exactSnapshot.secC || exactSnapshot.jamaEntries || exactSnapshot.customer_transactions?.sectionC_jamaRecoveries;
         setJamaEntries(Array.isArray(jamaList) ? jamaList : []);
 
-        const incList = exactSnapshot.sectionD_OtherIncome || exactSnapshot.otherIncomeEntries || exactSnapshot.digital_settlements?.otherIncomeEntries;
+        const incList = exactSnapshot.sectionD_OtherIncome || exactSnapshot.secD || exactSnapshot.otherIncomeEntries || exactSnapshot.digital_settlements?.otherIncomeEntries;
         setOtherIncomeEntries(Array.isArray(incList) ? incList : []);
 
-        const debitList = exactSnapshot.sectionE_Debiters || exactSnapshot.debitEntries || exactSnapshot.customer_transactions?.sectionE_debitSlips;
+        const debitList = exactSnapshot.sectionE_Debiters || exactSnapshot.secE || exactSnapshot.debitEntries || exactSnapshot.customer_transactions?.sectionE_debitSlips;
         setDebitEntries(Array.isArray(debitList) ? debitList : []);
 
-        const digitalList = exactSnapshot.sectionF_DigitalPay || exactSnapshot.digitalPayEntries || exactSnapshot.smartBalanceEntries || exactSnapshot.digital_settlements?.smartBalanceEntries;
-        setSmartBalanceEntries(Array.isArray(digitalList) ? digitalList : []);
+        const digitalPayList = exactSnapshot.digitalPayEntries || exactSnapshot.secF?.digitalPayEntries || exactSnapshot.digital_settlements?.digitalPayEntries || [];
+        setDigitalPayEntries(Array.isArray(digitalPayList) ? digitalPayList : []);
 
-        const smList = exactSnapshot.smartMoneyEntries || exactSnapshot.digital_settlements?.smartMoneyEntries;
+        const smartBalList = exactSnapshot.sectionF_DigitalPay || exactSnapshot.secF?.smartBalanceEntries || exactSnapshot.smartBalanceEntries || exactSnapshot.digital_settlements?.smartBalanceEntries || digitalPayList;
+        setSmartBalanceEntries(Array.isArray(smartBalList) ? smartBalList : []);
+
+        const smList = exactSnapshot.smartMoneyEntries || exactSnapshot.secF?.smartMoneyEntries || exactSnapshot.digital_settlements?.smartMoneyEntries;
         setSmartMoneyEntries(Array.isArray(smList) ? smList : []);
 
-        const expList = exactSnapshot.sectionG_Expenses || exactSnapshot.expenseEntries || exactSnapshot.expense_records;
+        const expList = exactSnapshot.sectionG_Expenses || exactSnapshot.secG || exactSnapshot.expenseEntries || exactSnapshot.expense_records;
         setExpenseEntries(Array.isArray(expList) ? expList : []);
 
-        const bankList = exactSnapshot.sectionH_BankHisab || exactSnapshot.bankEntries || exactSnapshot.bank_records;
+        const bankList = exactSnapshot.sectionH_BankHisab || exactSnapshot.secH || exactSnapshot.bankEntries || exactSnapshot.bank_records;
         setBankEntries(Array.isArray(bankList) ? bankList : []);
 
         const denoms = exactSnapshot.denominations || exactSnapshot.cash_denominations;
@@ -1266,6 +1575,14 @@ export function AppProvider({ children }) {
           n2000: 0, n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0, coins: 0,
           ...(typeof denoms === 'object' && denoms !== null ? denoms : {})
         });
+
+        const snapOpening = exactSnapshot.openingSilak ?? exactSnapshot.openingShreeSilak ?? exactSnapshot.opening_cash;
+        if (snapOpening !== undefined && snapOpening !== null && !Number.isNaN(Number(snapOpening))) {
+          setOpeningShreeSilak(Number(snapOpening));
+        } else {
+          const carriedOpening = await findPreviousClosingSilak(targetDate, targetShift);
+          setOpeningShreeSilak(carriedOpening);
+        }
 
         setIsLocked(Boolean(exactSnapshot.status === 'LOCKED' || exactSnapshot.isLocked === true));
         return;
@@ -1437,10 +1754,14 @@ export function AppProvider({ children }) {
       setJamaEntries([]);
       setOtherIncomeEntries([]);
       setDebitEntries([]);
+      setDigitalPayEntries([]);
+      setSmartMoneyEntries([]);
       setSmartBalanceEntries([]);
       setExpenseEntries([]);
       setBankEntries([]);
       setDenominations({ n2000: 0, n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0, coins: 0 });
+      const carriedOpeningSilak = await findPreviousClosingSilak(targetDate, targetShift);
+      setOpeningShreeSilak(carriedOpeningSilak);
       setIsLocked(false);
 
     } catch (err) {
@@ -1448,7 +1769,7 @@ export function AppProvider({ children }) {
     } finally {
       scheduleHydrationSettle(150);
     }
-  }, [dbReady]);
+  }, [dbReady, findPreviousClosingSilak]);
 
   const currentLoadedShiftKeyRef = useRef('');
 
@@ -1472,6 +1793,7 @@ export function AppProvider({ children }) {
   workingStateRef.current = {
     selectedDate,
     activeShift,
+    openingShreeSilak,
     dips,
     rates,
     nozzles,
@@ -1498,6 +1820,7 @@ export function AppProvider({ children }) {
     return {
       selectedDate: s.selectedDate,
       activeShift: s.activeShift,
+      openingShreeSilak: Number(s.openingShreeSilak) || 0,
       dips: cloneSafe(s.dips),
       rates: cloneSafe(s.rates),
       nozzles: cloneSafe(s.nozzles),
@@ -1569,6 +1892,7 @@ export function AppProvider({ children }) {
 
     const saved = lastSavedSnapshotRef.current;
     const comparableKeys = [
+      'openingShreeSilak',
       'dips',
       'rates',
       'nozzles',
@@ -1598,6 +1922,7 @@ export function AppProvider({ children }) {
       setHasUnsavedChanges(false);
     }
   }, [
+    openingShreeSilak,
     dips,
     rates,
     nozzles,
@@ -1709,6 +2034,22 @@ export function AppProvider({ children }) {
         }
       }
 
+      const fuelSalesSum = (s.nozzles || []).reduce((acc, n) => acc + (parseFloat(n.totalAmount) || 0), 0);
+      const lubeSalesSum = (s.lubricants || []).reduce((acc, l) => {
+        const qty = parseFloat(l.soldQty ?? l.soldCount) || 0;
+        const unitP = parseFloat(l.unitPrice ?? l.rate) || 0;
+        return acc + (qty * unitP);
+      }, 0);
+      const jamaSum = (s.jamaEntries || []).reduce((acc, j) => acc + (parseFloat(j.amount) || 0), 0);
+      const otherIncSum = (s.otherIncomeEntries || []).reduce((acc, o) => acc + (parseFloat(o.amount) || 0), 0);
+      const debitSum = (s.debitEntries || []).reduce((acc, d) => acc + (parseFloat(d.amount) || 0), 0);
+      const digiSum = (s.digitalPayEntries || []).reduce((acc, d) => acc + (parseFloat(d.amount) || 0), 0) +
+        (s.smartMoneyEntries || []).reduce((acc, m) => acc + (parseFloat(m.amount) || 0), 0);
+      const expSum = (s.expenseEntries || []).reduce((acc, e) => acc + (parseFloat(e.amount) || 0), 0);
+      const bankSum = (s.bankEntries || []).reduce((acc, b) => acc + (parseFloat(b.amount) || 0), 0);
+      const openSilakNum = parseFloat(s.openingShreeSilak) || 0;
+      const computedClosingSilak = (openSilakNum + fuelSalesSum + lubeSalesSum + jamaSum + otherIncSum) - (debitSum + digiSum + expSum + bankSum);
+
       await saveShiftSnapshotToArchive({
         date: s.selectedDate,
         shiftType: s.activeShift,
@@ -1726,8 +2067,36 @@ export function AppProvider({ children }) {
         digitalPayEntries: s.digitalPayEntries,
         smartMoneyEntries: s.smartMoneyEntries,
         denominations: s.denominations,
+        openingShreeSilak: openSilakNum,
+        closingShreeSilak: computedClosingSilak,
         savedAt: new Date().toISOString()
       });
+
+      const updatedRecordsMap = await saveDateRecordForDate(
+        s.selectedDate,
+        s.activeShift,
+        {
+          nozzles: s.nozzles,
+          tanks: s.dips,
+          dips: s.dips,
+          rates: s.rates,
+          lubricants: s.lubricants,
+          jamaEntries: s.jamaEntries,
+          otherIncomeEntries: s.otherIncomeEntries,
+          debitEntries: s.debitEntries,
+          digitalPayEntries: s.digitalPayEntries,
+          smartMoneyEntries: s.smartMoneyEntries,
+          smartBalanceEntries: s.smartBalanceEntries,
+          expenseEntries: s.expenseEntries,
+          bankEntries: s.bankEntries,
+          denominations: s.denominations,
+          openingSilak: openSilakNum,
+          closingSilak: computedClosingSilak,
+          status: isLocked ? 'LOCKED' : 'DRAFT'
+        },
+        {},
+        { syncCloud: false }
+      );
 
       await syncDailyEntryToModules(s.selectedDate, s.activeShift, {
         lubricants: s.lubricants,
@@ -1750,6 +2119,8 @@ export function AppProvider({ children }) {
           nozzles: s.nozzles,
           rates: s.rates,
           dips: s.dips,
+          dailyRecords: updatedRecordsMap,
+          pdfArchive: pdfArchiveRef.current,
           dailyShifts: [
             {
               date: s.selectedDate,
@@ -1780,7 +2151,7 @@ export function AppProvider({ children }) {
       console.error('Explicit save error:', err);
       throw err;
     }
-  }, [currentUser?.id, customerList, isLocked]);
+  }, [currentUser?.id, customerList, isLocked, saveDateRecordForDate]);
 
   const commitAllChanges = useCallback(async ({ silent = false } = {}) => {
     try {
@@ -1807,6 +2178,7 @@ export function AppProvider({ children }) {
     isHydratingRef.current = true;
     const snap = lastSavedSnapshotRef.current;
     if (snap) {
+      if (snap.openingShreeSilak !== undefined) setOpeningShreeSilak(Number(snap.openingShreeSilak) || 0);
       if (snap.dips) setDips(cloneSafe(snap.dips));
       if (snap.rates) setRates(cloneSafe(snap.rates));
       if (snap.nozzles) setNozzles(cloneSafe(snap.nozzles));
@@ -1993,39 +2365,26 @@ export function AppProvider({ children }) {
       });
     });
 
-    // Reset operational entries smoothly
-    setLubricants([
-      { productName: '2T Engine Oil (Pouches/Bottles)', litreVolume: 0.04, volume: 0.04, soldQty: 0, soldCount: 0, unitPrice: 15, rate: 15, totalAmount: 0 }
-    ]);
-    setJamaEntries([{ customerName: '', paymentMode: 'Cash', amount: 0, notes: '' }]);
+    // Reset operational entries smoothly in clean zero-state
+    setLubricants([]);
+    setJamaEntries([]);
     setCustomerLedgerState([]);
     setSellPatrakLiveFeed({
       'PETROL (MS)': { totalDispensed: 0, debitLitres: 0, cashLitres: 0 },
       'DIESEL (HSD)': { totalDispensed: 0, debitLitres: 0, cashLitres: 0 },
       'SMART FUEL': { totalDispensed: 0, debitLitres: 0, cashLitres: 0 }
     });
-    let nextPartyName = ushinaDirectory[0]?.name || '';
-    if (!nextPartyName) {
-      try {
-        const savedUsh = localStorage.getItem('ushina_accounts') || localStorage.getItem('pump_ushina_directory');
-        if (savedUsh) {
-          const parsed = JSON.parse(savedUsh);
-          if (Array.isArray(parsed) && parsed.length > 0) nextPartyName = parsed[0]?.name || '';
-        }
-      } catch (e) {}
-    }
-    setOtherIncomeEntries([{ category: nextPartyName || 'om', description: '', amount: 0 }]);
+    setOtherIncomeEntries([]);
     setDebitEntries([]);
     setDigitalPayEntries([]);
     setSmartMoneyEntries([]);
-    setSmartBalanceEntries([{ provider: 'PhonePe QR', txnId: '', txnCount: 0, settledAmount: 0, feeDeduction: 0, netReceived: 0 }]);
+    setSmartBalanceEntries([]);
     setExpenseEntries([]);
     setBankEntries([]);
     setDenominations({ n2000: 0, n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0, coins: 0 });
 
-    // 3. Visually advance the date without triggering unsaved prompt
+    // 3. Preserve activeWorkingDate cleanly without jumping to future dates or triggering unsaved prompt
     isHydratingRef.current = true;
-    setSelectedDateState(nextDate);
     scheduleHydrationSettle(150);
 
     // 4. Show confirmation toast
@@ -2040,6 +2399,36 @@ export function AppProvider({ children }) {
       window.dispatchEvent(new Event('ledger_updated'));
     } catch (e) {}
   }, [selectedDate, fuelStockState, showToast]);
+
+  const loadArchiveReportIntoRojmel = useCallback(async (archiveEntry) => {
+    if (!archiveEntry) return;
+    const targetDate = archiveEntry.shiftDate || archiveEntry.fullSnapshotData?.date || selectedDate;
+    const targetShift = archiveEntry.rawShiftType || archiveEntry.fullSnapshotData?.shiftType || activeShift;
+    if (hasUnsavedChangesRef.current) {
+      setPendingTransition({ type: 'date', targetDate });
+      return;
+    }
+    if (archiveEntry.fullSnapshotData && targetDate) {
+      await saveDateRecordForDate(
+        targetDate,
+        targetShift,
+        {
+          ...archiveEntry.fullSnapshotData,
+          openingSilak: archiveEntry.summaryMetrics?.openingSilak ?? archiveEntry.fullSnapshotData?.openingShreeSilak ?? 0,
+          closingSilak: archiveEntry.summaryMetrics?.closingSilak ?? archiveEntry.fullSnapshotData?.closingShreeSilak ?? 0
+        },
+        {},
+        { syncCloud: false }
+      );
+    }
+    currentLoadedShiftKeyRef.current = '';
+    setSelectedDateState(targetDate);
+    setActiveShiftState(targetShift);
+    setActiveTabState('master-sheet');
+    if (dbReady) {
+      await loadDateSnapshot(targetDate, targetShift);
+    }
+  }, [selectedDate, activeShift, dbReady, saveDateRecordForDate, loadDateSnapshot]);
 
   return (
     <AppContext.Provider
@@ -2064,8 +2453,17 @@ export function AppProvider({ children }) {
         toggleTheme,
         selectedDate,
         setSelectedDate,
+        activeWorkingDate: selectedDate,
+        setActiveWorkingDate: setSelectedDate,
         activeShift,
         setActiveShift,
+        openingShreeSilak,
+        setOpeningShreeSilak,
+        recordsByDate,
+        saveDateRecordForDate,
+        pdfArchive,
+        addPdfArchiveEntry,
+        loadArchiveReportIntoRojmel,
         dbReady,
         showToast,
         toastMessage,
@@ -2182,10 +2580,19 @@ export function useApp() {
       showToast: () => {},
       isDarkMode: false,
       toggleTheme: () => {},
-      selectedDate: new Date().toISOString().split('T')[0],
+      selectedDate: getTodayDateStr(),
       setSelectedDate: () => {},
+      activeWorkingDate: getTodayDateStr(),
+      setActiveWorkingDate: () => {},
       activeShift: 'Day Shift (Morning 6am - 6pm)',
       setActiveShift: () => {},
+      openingShreeSilak: 0,
+      setOpeningShreeSilak: () => {},
+      recordsByDate: {},
+      saveDateRecordForDate: async () => ({}),
+      pdfArchive: [],
+      addPdfArchiveEntry: async () => null,
+      loadArchiveReportIntoRojmel: async () => {},
       dbReady: true,
       isLocked: false,
       setIsLocked: () => {},

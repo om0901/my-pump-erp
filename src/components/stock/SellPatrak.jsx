@@ -83,6 +83,13 @@ export default function SellPatrak() {
   const activeProduct = FUEL_PRODUCTS.find(p => p.key === activeProductKey) || FUEL_PRODUCTS[0];
 
   useEffect(() => {
+    if (selectedDate) {
+      const ym = selectedDate.slice(0, 7);
+      setSelectedYearMonth(prev => (prev === ym ? prev : ym));
+    }
+  }, [selectedDate]);
+
+  useEffect(() => {
     let isMounted = true;
     const firstDay = `${selectedYearMonth}-01`;
     const lastDay = `${selectedYearMonth}-${getLastDayOfMonth(selectedYearMonth)}`;

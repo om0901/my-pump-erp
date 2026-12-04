@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS public.pump_station_data (
     fuel_rates JSONB DEFAULT '{}'::jsonb,
     dip_levels JSONB DEFAULT '{}'::jsonb,
     daily_shifts JSONB DEFAULT '[]'::jsonb,
+    daily_records JSONB DEFAULT '{}'::jsonb,
+    pdf_archive JSONB DEFAULT '[]'::jsonb,
     other_accounts JSONB DEFAULT '{}'::jsonb,
     bank_hisab JSONB DEFAULT '[]'::jsonb,
     staff_attendance JSONB DEFAULT '{}'::jsonb,

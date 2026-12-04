@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getDailyFinancialSummary } from '../../db/storageService';
 import { calculateDealerMisMetrics } from '../../utils/petroleumMath';
+import { formatDateDDMMYYYY, getTodayDateStr } from '../../utils/dateUtils';
+import { db } from '../../db/database';
 import {
   IndianRupee,
   Fuel,
@@ -25,38 +27,105 @@ import {
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 
 export default function Dashboard() {
-  const { selectedDate, setActiveTab } = useApp();
+  const {
+    selectedDate,
+    activeWorkingDate = selectedDate,
+    setActiveTab,
+    nozzles = [],
+    lubricants = [],
+    debitEntries = [],
+    expenseEntries = [],
+    fuelStockState = {}
+  } = useApp();
   const [summary, setSummary] = useState(null);
+  const todayStr = getTodayDateStr();
 
   useEffect(() => {
     loadDashboardData();
-  }, [selectedDate]);
+  }, [activeWorkingDate, nozzles, lubricants, debitEntries, expenseEntries, fuelStockState]);
 
   const loadDashboardData = async () => {
-    const data = await getDailyFinancialSummary(selectedDate);
-    const formattedData = {
+    const data = await getDailyFinancialSummary(activeWorkingDate);
+
+    // Live reactive metrics for activeWorkingDate (no mock fallbacks — strictly 0 if empty)
+    const liveFuelSales = (nozzles || []).reduce((s, n) => s + (parseFloat(n.totalAmount) || 0), 0);
+    const liveLubeSales = (lubricants || []).reduce((s, l) => {
+      const qty = parseFloat(l.soldQty ?? l.soldCount) || 0;
+      const unitP = parseFloat(l.unitPrice ?? l.rate) || 0;
+      return s + (qty * unitP);
+    }, 0);
+    const liveDebits = (debitEntries || []).reduce((s, d) => s + (parseFloat(d.amount) || 0), 0);
+    const liveExpenses = (expenseEntries || []).reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
+
+    let closingStockLiters = 0;
+    try {
+      const tankRows = await db.tankLedger.where('date').equals(activeWorkingDate).toArray();
+      if (tankRows && tankRows.length > 0) {
+        closingStockLiters = tankRows.reduce((s, r) => s + (parseFloat(r.closingStock) || 0), 0);
+      } else {
+        closingStockLiters = Object.values(fuelStockState || {}).reduce((s, t) => s + (parseFloat(t?.closingStock) || 0), 0);
+      }
+    } catch {
+      closingStockLiters = Object.values(fuelStockState || {}).reduce((s, t) => s + (parseFloat(t?.closingStock) || 0), 0);
+    }
+
+    let todayInvoicesCount = 0;
+    try {
+      const invs = await db.invoices.where('date').equals(activeWorkingDate).toArray();
+      todayInvoicesCount = invs ? invs.length : 0;
+    } catch {}
+
+    let presentStaffCount = 0;
+    try {
+      const savedAtt = localStorage.getItem('pump_attendance_records');
+      if (savedAtt) {
+        const parsed = JSON.parse(savedAtt);
+        Object.values(parsed || {}).forEach(empDates => {
+          const dayRec = empDates?.[activeWorkingDate];
+          if (dayRec && (dayRec.dayShift === 'P' || dayRec.nightShift === 'P' || dayRec.status === 'PRESENT')) {
+            presentStaffCount += 1;
+          }
+        });
+      }
+    } catch {}
+
+    let taxLiabilityMonth = 0;
+    try {
+      const ym = (activeWorkingDate || '').slice(0, 7);
+      const tRecs = await db.taxRecords.where('monthYear').equals(ym).toArray();
+      if (tRecs && tRecs.length > 0) {
+        taxLiabilityMonth = tRecs.reduce((s, r) => s + (parseFloat(r.taxAmount || r.amount) || 0), 0);
+      }
+    } catch {}
+
+    const totalFuelSales = liveFuelSales > 0 ? liveFuelSales : (data?.totalFuelSales || 0);
+    const lubeSalesToday = liveLubeSales > 0 ? liveLubeSales : (data?.lubeSalesToday || data?.lubeSales || 0);
+    const totalCustomerDebits = liveDebits > 0 ? liveDebits : (data?.totalCustomerDebits || 0);
+    const totalExpenses = liveExpenses > 0 ? liveExpenses : (data?.totalExpenses || 0);
+
+    setSummary({
       ...data,
-      totalFuelSales: data?.totalFuelSales || 142850,
-      closingStockLiters: data?.closingStockLiters || 48450,
-      lubeSalesToday: data?.lubeSalesToday || data?.lubeSales || 18500,
-      sellPatrakTotal: data?.sellPatrakTotal || ((data?.totalFuelSales || 142850) + (data?.lubeSales || 18500)),
-      totalCustomerDebits: data?.totalCustomerDebits || 42500,
-      todayInvoicesCount: data?.todayInvoicesCount || 14,
-      taxLiabilityMonth: data?.taxLiabilityMonth || 134246.40,
-      presentStaffCount: data?.presentStaffCount || 8
-    };
-    setSummary(formattedData);
+      totalFuelSales: Number(totalFuelSales.toFixed(2)),
+      closingStockLiters: Number(closingStockLiters.toFixed(2)),
+      lubeSalesToday: Number(lubeSalesToday.toFixed(2)),
+      sellPatrakTotal: Number((totalFuelSales + lubeSalesToday).toFixed(2)),
+      totalCustomerDebits: Number(totalCustomerDebits.toFixed(2)),
+      totalExpenses: Number(totalExpenses.toFixed(2)),
+      todayInvoicesCount,
+      taxLiabilityMonth: Number(taxLiabilityMonth.toFixed(2)),
+      presentStaffCount
+    });
   };
 
   const misMetrics = calculateDealerMisMetrics({
-    msLitres: summary?.msLitres || 12500,
-    hsdLitres: summary?.hsdLitres || 18400,
+    msLitres: summary?.msLitres || 0,
+    hsdLitres: summary?.hsdLitres || 0,
     msMarginPerLitre: 3.25,
     hsdMarginPerLitre: 2.10,
-    lubeRevenue: summary?.lubeSalesToday || 18500,
+    lubeRevenue: summary?.lubeSalesToday || 0,
     lubeMarginPct: 0.15,
-    handlingLosses: 1200,
-    operationalExpenses: summary?.totalExpenses || 4500
+    handlingLosses: 0,
+    operationalExpenses: summary?.totalExpenses || 0
   });
 
   const chartData = [
@@ -83,9 +152,17 @@ export default function Dashboard() {
           <Fuel className="w-64 h-64 text-[#38BDF8]" />
         </div>
         <div className="relative z-10 space-y-2.5 max-w-3xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#10325C] text-xs font-semibold text-[#38BDF8] border border-[#1E4B80]">
-            <Zap className="w-3.5 h-3.5 text-[#38BDF8] animate-pulse" />
-            <span>MY PUMP Enterprise Fuel Station Suite</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#10325C] text-xs font-semibold text-[#38BDF8] border border-[#1E4B80]">
+              <Zap className="w-3.5 h-3.5 text-[#38BDF8] animate-pulse" />
+              <span>MY PUMP Enterprise Fuel Station Suite</span>
+            </div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0284C7] text-white text-xs font-bold font-mono shadow-xs">
+              <span>Active Register Date: {formatDateDDMMYYYY(activeWorkingDate)}</span>
+              {activeWorkingDate !== todayStr && (
+                <span className="ml-1 px-1.5 py-0.2 rounded bg-amber-300 text-slate-900 text-[10px] font-bold">Backdated</span>
+              )}
+            </div>
           </div>
           <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
             Station Daily Dashboard &amp; Financial Hisab

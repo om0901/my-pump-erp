@@ -224,6 +224,15 @@ export default function LubricantsStock() {
     totalSaleAmount: 0
   });
 
+  // Sync month & newEntry date whenever Master Working Date (selectedDate) updates
+  useEffect(() => {
+    if (selectedDate) {
+      const ym = selectedDate.slice(0, 7);
+      setSelectedMonth(prev => (prev === ym ? prev : ym));
+      setNewEntry(prev => ({ ...prev, date: selectedDate }));
+    }
+  }, [selectedDate]);
+
   // Load Lubricants Sales Records from IndexedDB
   useEffect(() => {
     loadLubeSalesRecords(true);

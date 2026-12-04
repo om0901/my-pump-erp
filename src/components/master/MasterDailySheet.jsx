@@ -8,6 +8,8 @@ import { upsertUserStationData } from '../../services/dbStorageService';
 import { db } from '../../db/database';
 import { syncSectionBToLubricants, syncDailyEntryToModules, syncNozzlesToStockPatrak, calculateLubricantRowTotal, saveShiftSnapshotToArchive, getShiftSnapshotForDate } from '../../db/storageService';
 import { processShiftSave } from '../../services/shiftPipelineService';
+import { getTodayDateStr as getLocalTodayDateStr, formatDateDDMMYYYY, getShiftRecordKey } from '../../utils/dateUtils';
+import { generateShiftSummaryPdf as generateShiftPdfUtil } from '../../utils/shiftPdfGenerator';
 import { getMasterBankAccounts } from '../../utils/bankMaster';
 import { getMasterParties } from '../../utils/partyMaster';
 import {
@@ -58,7 +60,14 @@ export default function MasterDailySheet() {
   const {
     selectedDate,
     setSelectedDate,
+    activeWorkingDate = selectedDate,
+    setActiveWorkingDate = setSelectedDate,
     activeShift,
+    openingShreeSilak = 0,
+    setOpeningShreeSilak = () => {},
+    recordsByDate = {},
+    saveDateRecordForDate,
+    addPdfArchiveEntry,
     showToast,
     setActiveTab,
     isLocked,
@@ -102,9 +111,11 @@ export default function MasterDailySheet() {
     let isMounted = true;
     const checkArchived = async () => {
       try {
+        const shiftKey = getShiftRecordKey(activeShift);
+        const recLocked = recordsByDate?.[selectedDate]?.[shiftKey]?.status === 'LOCKED';
         const { snapshot } = await getShiftSnapshotForDate(selectedDate, activeShift);
         if (isMounted) {
-          setIsArchivedView(Boolean(snapshot && (snapshot.status === 'LOCKED' || snapshot.isLocked === true)));
+          setIsArchivedView(Boolean(recLocked || (snapshot && (snapshot.status === 'LOCKED' || snapshot.isLocked === true))));
         }
       } catch (e) {
         if (isMounted) setIsArchivedView(false);
@@ -116,16 +127,9 @@ export default function MasterDailySheet() {
       isMounted = false;
       window.removeEventListener('daily_shift_archived', checkArchived);
     };
-  }, [selectedDate, activeShift]);
+  }, [selectedDate, activeShift, recordsByDate]);
 
-  const getTodayDateStr = () => {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
-  const todayStr = getTodayDateStr();
+  const todayStr = getLocalTodayDateStr();
   const isHistoricalView = selectedDate < todayStr;
   const isShiftArchived = Boolean(isArchivedView || isLocked);
 
@@ -538,19 +542,6 @@ export default function MasterDailySheet() {
   }, 0);
 
   const grandTotalSellAmount = lubricants.reduce((acc, l) => acc + calculateLubricantRowTotal(l), 0);
-
-  const [openingShreeSilak, setOpeningShreeSilak] = useState(() => {
-    if (stationProfile && stationProfile.openingShreeSilak !== undefined && stationProfile.openingShreeSilak !== '') {
-      return parseFloat(stationProfile.openingShreeSilak) || 0;
-    }
-    return 50000;
-  });
-
-  useEffect(() => {
-    if (stationProfile && stationProfile.openingShreeSilak !== undefined && stationProfile.openingShreeSilak !== '') {
-      setOpeningShreeSilak(parseFloat(stationProfile.openingShreeSilak) || 0);
-    }
-  }, [stationProfile]);
 
   const totalOilCngAmount = grandTotalSellAmount;
   const totalFuelAndOilRevenue = totalFuelSalesAmount + totalOilCngAmount;
@@ -1209,7 +1200,12 @@ export default function MasterDailySheet() {
       setShiftPdfSnapshot(completedShiftSnapshot);
       setShowShiftPdfModal(true);
 
-      // 1. STEP A: Compile & Save Today's Complete Snapshot into my_pump_daily_shifts_archive
+      // Permanently store this generated shift report in PDF Archive Vault immediately (even if user clicks Dismiss)
+      if (addPdfArchiveEntry) {
+        await addPdfArchiveEntry(completedShiftSnapshot, { forceNew: true });
+      }
+
+      // 1. STEP A: Compile & Save Today's Complete Snapshot into my_pump_daily_shifts_archive & recordsByDate
       const shiftSnapshot = {
         date: selectedDate,
         shiftType: activeShift,
@@ -1238,8 +1234,17 @@ export default function MasterDailySheet() {
         denominations,
         openingShreeSilak,
         closingShreeSilak,
+        status: 'LOCKED',
         savedAt: new Date().toISOString()
       };
+      if (saveDateRecordForDate) {
+        await saveDateRecordForDate(selectedDate, activeShift, {
+          ...shiftSnapshot,
+          openingSilak: parseFloat(openingShreeSilak) || 0,
+          closingSilak: closingShreeSilak,
+          status: 'LOCKED'
+        });
+      }
       // 2. Trigger Simulation Shift Handover immediately for instant, smooth, zero-error UI advancement
       if (simulateSaveToNextShift) {
         simulateSaveToNextShift();
@@ -1339,8 +1344,24 @@ export default function MasterDailySheet() {
       setExpenseEntries([]);
       setBankEntries([]);
       setDenominations({ n2000: 0, n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0, coins: 0 });
+      if (markWorkspaceClean) {
+        markWorkspaceClean({
+          openingShreeSilak: nextOpeningCash,
+          nozzles: refreshedNozzles,
+          lubricants: [],
+          jamaEntries: [],
+          otherIncomeEntries: [],
+          debitEntries: [],
+          digitalPayEntries: [],
+          smartMoneyEntries: [],
+          smartBalanceEntries: [],
+          expenseEntries: [],
+          bankEntries: [],
+          denominations: { n2000: 0, n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0, coins: 0 }
+        });
+      }
 
-      showToast(`Shift data for ${selectedDate} saved & synced to all modules successfully! Entry workspace is refreshed and ready for the next shift.`, 'success');
+      showToast(`Shift data for ${formatDateDDMMYYYY(selectedDate)} saved & archived! Workspace is ready for the next shift.`, 'success');
     } catch (err) {
       console.error('Handled action error without reloading in handleSaveToNextShift:', err);
       showToast('Error saving shift: ' + err.message, 'error');
@@ -2055,425 +2076,56 @@ export default function MasterDailySheet() {
     }
   };
 
-  // --- Client-Side High-Density Shift Summary PDF Generator (Triggered After Save To Next Shift) ---
-  const generateShiftSummaryPdf = (data) => {
+  const buildCurrentShiftPdfSnapshot = () => ({
+    stationName: stationProfile?.fuelStationName || 'SHITAL PETROL PUMP',
+    gstin: stationProfile?.gstin || '24AAAAA0000A1Z5',
+    address: stationProfile?.address || 'State Highway, Kheralu',
+    date: selectedDate,
+    shiftType: activeShift,
+    timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
+    rates: { ...rates },
+    dips: { ...dips },
+    nozzles: nozzles.map((n, idx) => ({
+      ...n,
+      mpdId: n.mpdId || getMpdIdForNozzle(n, idx),
+      productName: getNormalizedProductName(n.productName)
+    })),
+    nozzleTotals: { ...nozzleTotals },
+    totalCngKgCombined,
+    totalCngAmtCombined,
+    totalFuelSalesAmount,
+    lubricants: lubricants.map(l => ({ ...l, rowTotal: calculateLubricantRowTotal(l) })),
+    totalOilCngAmount,
+    jamaEntries: jamaEntries.map(j => ({ ...j })),
+    totalJamaRecovered,
+    otherIncomeEntries: otherIncomeEntries.map(i => ({ ...i })),
+    totalOtherIncome,
+    openingShreeSilak: parseFloat(openingShreeSilak) || 0,
+    totalInflowGrossCashIn,
+    debitEntries: debitEntries.map(d => ({ ...d })),
+    totalCustomerDebits,
+    sectionETotals: { ...sectionETotals },
+    digitalPayEntries: digitalPayEntries.map(d => ({ ...d })),
+    smartMoneyEntries: smartMoneyEntries.map(s => ({ ...s })),
+    totalDigitalPay,
+    totalSmartMoney,
+    totalSmartBalance,
+    expenseEntries: expenseEntries.map(e => ({ ...e })),
+    totalExpensesKharch,
+    bankEntries: bankEntries.map(b => ({ ...b })),
+    totalBankDeposits,
+    totalOutflowDeductions,
+    closingShreeSilak,
+    savedAt: new Date().toISOString()
+  });
+
+  // --- Client-Side High-Density Shift Summary PDF Generator (Shared Utility + Permanent Archive) ---
+  const generateShiftSummaryPdf = async (data, { autoArchive = true } = {}) => {
     if (!data) return;
-    try {
-      const doc = new jsPDF({
-        orientation: 'p',
-        unit: 'mm',
-        format: 'a4'
-      });
-
-      const formatRs = (val) => `Rs. ${(parseFloat(val) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const pageHeight = doc.internal.pageSize.getHeight();
-      const stationName = data.stationName || stationProfile?.fuelStationName || 'SHITAL PETROL PUMP';
-      const cleanDate = (data.date || '').replace(/\//g, '-');
-      const cleanShift = (data.shiftType || 'Shift').replace(/[^\w-]/g, '_');
-      const filename = `Shift_Report_${cleanDate}_${cleanShift}.pdf`;
-
-      // 1. HEADER SECTION (Obsidian Charcoal + Warm Amber Accent)
-      doc.setFillColor(30, 30, 36); // #1E1E24
-      doc.rect(0, 0, pageWidth, 26, 'F');
-
-      // Warm Amber Accent strip
-      doc.setFillColor(245, 158, 11); // #F59E0B
-      doc.rect(0, 24.5, pageWidth, 1.5, 'F');
-
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(14);
-      doc.text(stationName.toUpperCase(), 14, 10);
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(251, 191, 36); // #FBBF24
-      doc.text('DAILY SHIFT CLOSING SUMMARY & SETTLEMENT REPORT', 14, 15.5);
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
-      doc.setTextColor(212, 212, 216);
-      doc.text(`Shift Date: ${data.date}   |   Shift: ${data.shiftType}   |   Generated: ${data.timestamp || new Date().toLocaleTimeString('en-IN')}`, 14, 21);
-      doc.text(`GSTIN: ${data.gstin || '24AAAAA0000A1Z5'}   |   ${data.address || 'State Highway, Kheralu'}`, pageWidth - 14, 21, { align: 'right' });
-
-      let currentY = 31;
-
-      const checkPageBreak = (neededHeight) => {
-        if (currentY + neededHeight > pageHeight - 18) {
-          doc.addPage();
-          currentY = 15;
-          return true;
-        }
-        return false;
-      };
-
-      const drawSectionHeader = (title) => {
-        checkPageBreak(24);
-        doc.setFillColor(30, 30, 36); // #1E1E24
-        doc.rect(14, currentY, 182, 6.5, 'F');
-        doc.setFillColor(245, 158, 11); // #F59E0B
-        doc.rect(14, currentY, 2, 6.5, 'F');
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(10);
-        doc.setTextColor(255, 255, 255);
-        doc.text(title, 18.5, currentY + 4.5);
-        currentY += 8;
-      };
-
-      // 2. TABLE 1: FUEL NOZZLE DISPENSED SUMMARY (SECTION A)
-      drawSectionHeader('1. FUEL NOZZLE DISPENSED SUMMARY (SECTION A)');
-
-      const nozzleRows = (data.nozzles || []).map((n, idx) => {
-        const mpdLabel = n.mpdId || `MPD-${Math.floor(idx / 4) + 1}`;
-        const nozzleLabel = n.nozzleId || `N${idx + 1}`;
-        return [
-          `${mpdLabel} / ${nozzleLabel}`,
-          n.productName || 'Fuel',
-          (parseFloat(n.openingReading) || 0).toLocaleString('en-IN'),
-          (parseFloat(n.closingReading) || 0).toLocaleString('en-IN'),
-          (parseFloat(n.testingLitres) || 0).toString(),
-          (parseFloat(n.salesLitres) || 0).toFixed(2),
-          formatRs(n.rate || 0),
-          formatRs(n.totalAmount || 0)
-        ];
-      });
-
-      const pLitres = data.nozzleTotals?.petrolLitres || 0;
-      const pAmt = data.nozzleTotals?.petrolAmount || 0;
-      const dLitres = data.nozzleTotals?.dieselLitres || 0;
-      const dAmt = data.nozzleTotals?.dieselAmount || 0;
-      const sLitres = data.nozzleTotals?.speedLitres || 0;
-      const sAmt = data.nozzleTotals?.speedAmount || 0;
-      const cngKg = data.totalCngKgCombined || data.nozzleTotals?.cngKg || 0;
-      const cngAmt = data.totalCngAmtCombined || data.nozzleTotals?.cngAmount || 0;
-      const fuelTotalAmt = data.totalFuelSalesAmount || (pAmt + dAmt + sAmt + cngAmt);
-
-      // Dedicated full-width product-wise summary row + crisp Total row
-      nozzleRows.push([
-        {
-          content: `MS Petrol: ${pLitres.toFixed(2)} L (${formatRs(pAmt)})   |   HSD Diesel: ${dLitres.toFixed(2)} L (${formatRs(dAmt)})   |   Speed: ${sLitres.toFixed(2)} L (${formatRs(sAmt)})   |   CNG: ${cngKg.toFixed(2)} Kg (${formatRs(cngAmt)})`,
-          colSpan: 8,
-          styles: { fillColor: [248, 250, 252], textColor: [30, 30, 36], fontStyle: 'bold', fontSize: 8, halign: 'left' }
-        }
-      ]);
-      nozzleRows.push([
-        {
-          content: 'TOTAL FUEL SALES (SECTION A):',
-          colSpan: 6,
-          styles: { fillColor: [241, 245, 249], textColor: [30, 30, 36], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
-        },
-        {
-          content: formatRs(fuelTotalAmt),
-          colSpan: 2,
-          styles: { fillColor: [254, 243, 199], textColor: [180, 83, 9], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
-        }
-      ]);
-
-      autoTable(doc, {
-        startY: currentY,
-        head: [['MPD / Nozzle', 'Product', 'Opening', 'Closing', 'Test (L)', 'Net Sale (L)', 'Rate (Rs.)', 'Total (Rs.)']],
-        body: nozzleRows,
-        theme: 'grid',
-        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
-        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', halign: 'center', cellPadding: 2.5 },
-        alternateRowStyles: { fillColor: [250, 250, 250] },
-        columnStyles: {
-          0: { cellWidth: 24 },
-          1: { cellWidth: 28 },
-          2: { halign: 'right', cellWidth: 26 },
-          3: { halign: 'right', cellWidth: 26 },
-          4: { halign: 'right', cellWidth: 18 },
-          5: { halign: 'right', cellWidth: 22 },
-          6: { halign: 'right', cellWidth: 16 },
-          7: { halign: 'right', cellWidth: 22 }
-        },
-        margin: { left: 14, right: 14 }
-      });
-
-      currentY = doc.lastAutoTable.finalY + 6;
-
-      // 3. TABLE 2: COLLECTIONS & RECOVERIES (SECTIONS B, C, D)
-      drawSectionHeader('2. COLLECTIONS & RECOVERIES (SECTIONS B, C, D)');
-
-      const collectionsRows = [];
-
-      // Section B: Lubricants
-      const soldLubes = (data.lubricants || []).filter(l => (parseFloat(l.soldQty ?? l.soldCount ?? 0)) > 0);
-      if (soldLubes.length > 0) {
-        soldLubes.forEach(l => {
-          collectionsRows.push([
-            'Section B: Lubricants',
-            `${l.productName} (${parseFloat(l.litreVolume ?? l.volume) || 0}L)`,
-            `Qty: ${l.soldQty ?? l.soldCount ?? 0} @ ${formatRs(l.unitPrice || l.rate || 0)}`,
-            formatRs(l.rowTotal ?? l.totalAmount ?? 0)
-          ]);
-        });
-      } else {
-        collectionsRows.push(['Section B: Lubricants', 'No lubricant items sold', '-', 'Rs. 0.00']);
-      }
-
-      // Section C: Creditors / Jama Recovery
-      const activeJama = (data.jamaEntries || []).filter(j => (parseFloat(j.amount) || 0) > 0);
-      if (activeJama.length > 0) {
-        activeJama.forEach(j => {
-          collectionsRows.push([
-            'Section C: Creditor Jama',
-            j.customerName || 'Customer Recovery',
-            `Mode: ${j.paymentMode || 'Cash'} ${j.notes ? `(${j.notes})` : ''}`,
-            formatRs(j.amount || 0)
-          ]);
-        });
-      } else {
-        collectionsRows.push(['Section C: Creditor Jama', 'No creditor recovery entries', '-', 'Rs. 0.00']);
-      }
-
-      // Section D: Other Income
-      const activeOther = (data.otherIncomeEntries || []).filter(i => (parseFloat(i.amount) || 0) > 0);
-      if (activeOther.length > 0) {
-        activeOther.forEach(i => {
-          collectionsRows.push([
-            'Section D: Other Income',
-            i.category || 'Other Source',
-            i.description || 'Station Income',
-            formatRs(i.amount || 0)
-          ]);
-        });
-      } else {
-        collectionsRows.push(['Section D: Other Income', 'No other income entries', '-', 'Rs. 0.00']);
-      }
-
-      const totalCollections = (parseFloat(data.totalOilCngAmount) || 0) + (parseFloat(data.totalJamaRecovered) || 0) + (parseFloat(data.totalOtherIncome) || 0);
-      collectionsRows.push([
-        {
-          content: `Subtotals -> Lubes: ${formatRs(data.totalOilCngAmount || 0)}   |   Jama Recovery: ${formatRs(data.totalJamaRecovered || 0)}   |   Other Income: ${formatRs(data.totalOtherIncome || 0)}`,
-          colSpan: 4,
-          styles: { fillColor: [248, 250, 252], textColor: [30, 30, 36], fontStyle: 'bold', fontSize: 8, halign: 'left' }
-        }
-      ]);
-      collectionsRows.push([
-        {
-          content: 'TOTAL COLLECTIONS (SECTIONS B, C, D):',
-          colSpan: 3,
-          styles: { fillColor: [241, 245, 249], textColor: [30, 30, 36], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
-        },
-        {
-          content: formatRs(totalCollections),
-          styles: { fillColor: [209, 250, 229], textColor: [4, 120, 87], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
-        }
-      ]);
-
-      autoTable(doc, {
-        startY: currentY,
-        head: [['Category / Section', 'Source / Party Name', 'Details / Mode / Remarks', 'Amount (Rs.)']],
-        body: collectionsRows,
-        theme: 'grid',
-        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
-        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', halign: 'center', cellPadding: 2.5 },
-        alternateRowStyles: { fillColor: [250, 250, 250] },
-        columnStyles: {
-          0: { cellWidth: 42 },
-          1: { cellWidth: 55 },
-          2: { cellWidth: 53 },
-          3: { halign: 'right', cellWidth: 32 }
-        },
-        margin: { left: 14, right: 14 }
-      });
-
-      currentY = doc.lastAutoTable.finalY + 6;
-
-      // 4. TABLE 3: DEDUCTIONS & SETTLEMENTS (SECTIONS E, F, G, H)
-      drawSectionHeader('3. DEDUCTIONS & SETTLEMENTS (SECTIONS E, F, G, H)');
-
-      const deductionsRows = [];
-
-      // Section E: Customer Debits
-      const activeDebits = (data.debitEntries || []).filter(d => (parseFloat(d.amount) || 0) > 0);
-      const debitMs = data.sectionETotals?.msDebitLitres || 0;
-      const debitHsd = data.sectionETotals?.hsdDebitLitres || 0;
-      const debitSpeed = data.sectionETotals?.speedDebitLitres || 0;
-      const debitCng = data.sectionETotals?.cngDebitLitres || 0;
-
-      if (activeDebits.length > 0) {
-        deductionsRows.push([
-          'Section E: Customer Debits',
-          `${activeDebits.length} credit slips (MS: ${debitMs.toFixed(1)}L, HSD: ${debitHsd.toFixed(1)}L, Speed: ${debitSpeed.toFixed(1)}L, CNG: ${debitCng.toFixed(1)}Kg)`,
-          `Customers: ${activeDebits.slice(0, 3).map(d => d.customerName).join(', ')}${activeDebits.length > 3 ? ` +${activeDebits.length - 3} more` : ''}`,
-          `- ${formatRs(data.totalCustomerDebits || 0)}`
-        ]);
-      } else {
-        deductionsRows.push(['Section E: Customer Debits', 'No credit slips issued', '-', 'Rs. 0.00']);
-      }
-
-      // Section F: Digital Settlements
-      const upiAmt = (data.digitalPayEntries || []).filter(d => d.method === 'UPI').reduce((s, d) => s + (parseFloat(d.amount) || 0), 0);
-      const cardAmt = (data.digitalPayEntries || []).filter(d => d.method === 'CARD').reduce((s, d) => s + (parseFloat(d.amount) || 0), 0);
-      const smartAmt = (data.smartMoneyEntries || []).reduce((s, d) => s + (parseFloat(d.amount) || 0), 0);
-      const totalDigital = upiAmt + cardAmt + smartAmt;
-
-      deductionsRows.push([
-        'Section F: Digital Settlements',
-        `UPI/QR: ${formatRs(upiAmt)} | Card/POS: ${formatRs(cardAmt)}`,
-        `Smart Fleet Cards: ${formatRs(smartAmt)}`,
-        `- ${formatRs(totalDigital)}`
-      ]);
-
-      // Section G: Daily Expenses
-      const activeExpenses = (data.expenseEntries || []).filter(e => (parseFloat(e.amount) || 0) > 0);
-      if (activeExpenses.length > 0) {
-        activeExpenses.forEach(e => {
-          deductionsRows.push([
-            `Section G: ${e.category || 'Expense'}`,
-            e.description || 'Daily Expense',
-            'Cash / Shift Outflow',
-            `- ${formatRs(e.amount || 0)}`
-          ]);
-        });
-      } else {
-        deductionsRows.push(['Section G: Daily Expenses', 'No expense kharch entries', '-', 'Rs. 0.00']);
-      }
-
-      // Section H: Bank Deposits
-      const activeBanks = (data.bankEntries || []).filter(b => (parseFloat(b.amount) || 0) > 0);
-      if (activeBanks.length > 0) {
-        activeBanks.forEach(b => {
-          deductionsRows.push([
-            'Section H: Bank Deposit',
-            b.bankName || 'Bank',
-            `Slip: ${b.slipNo || 'DEP'} | A/C: ${b.accountNumber || '-'}`,
-            `- ${formatRs(b.amount || 0)}`
-          ]);
-        });
-      } else {
-        deductionsRows.push(['Section H: Bank Deposits', 'No bank deposit slips', '-', 'Rs. 0.00']);
-      }
-
-      deductionsRows.push([
-        {
-          content: `Debits: ${formatRs(data.totalCustomerDebits || 0)}   |   Digital: ${formatRs(totalDigital)}   |   Kharch: ${formatRs(data.totalExpensesKharch || 0)}   |   Bank: ${formatRs(data.totalBankDeposits || 0)}`,
-          colSpan: 4,
-          styles: { fillColor: [248, 250, 252], textColor: [30, 30, 36], fontStyle: 'bold', fontSize: 8, halign: 'left' }
-        }
-      ]);
-      deductionsRows.push([
-        {
-          content: 'TOTAL DEDUCTIONS (SECTIONS E, F, G, H):',
-          colSpan: 3,
-          styles: { fillColor: [241, 245, 249], textColor: [30, 30, 36], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
-        },
-        {
-          content: `- ${formatRs(data.totalOutflowDeductions || 0)}`,
-          styles: { fillColor: [255, 228, 230], textColor: [190, 18, 60], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
-        }
-      ]);
-
-      autoTable(doc, {
-        startY: currentY,
-        head: [['Section / Deduction Type', 'Particulars / Parties', 'Payment Mode / Details', 'Amount (Rs.)']],
-        body: deductionsRows,
-        theme: 'grid',
-        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
-        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', halign: 'center', cellPadding: 2.5 },
-        alternateRowStyles: { fillColor: [250, 250, 250] },
-        columnStyles: {
-          0: { cellWidth: 42 },
-          1: { cellWidth: 55 },
-          2: { cellWidth: 53 },
-          3: { halign: 'right', cellWidth: 32 }
-        },
-        margin: { left: 14, right: 14 }
-      });
-
-      currentY = doc.lastAutoTable.finalY + 6;
-
-      // 5. FOOTER BALANCE SHEET (FINAL SHREE SILAK SUMMARY)
-      drawSectionHeader('4. FINAL SHREE SILAK (DRAWER CASH BALANCE SHEET)');
-
-      const balanceSheetRows = [
-        ['1. Opening Shree Silak (Prev. Cash)', `+ ${formatRs(data.openingShreeSilak)}`, '1. Customer Debits (Sec E)', `- ${formatRs(data.totalCustomerDebits)}`],
-        ['2. Fuel Sales Revenue (Sec A)', `+ ${formatRs(data.totalFuelSalesAmount)}`, '2. Digital & Smart Money (Sec F)', `- ${formatRs(totalDigital)}`],
-        ['3. Lubricants / Oil Sales (Sec B)', `+ ${formatRs(data.totalOilCngAmount)}`, '3. Expenses Kharch (Sec G)', `- ${formatRs(data.totalExpensesKharch)}`],
-        ['4. Creditor Jama Recovery (Sec C)', `+ ${formatRs(data.totalJamaRecovered)}`, '4. Bank Deposits (Sec H)', `- ${formatRs(data.totalBankDeposits)}`],
-        ['5. Other Station Income (Sec D)', `+ ${formatRs(data.totalOtherIncome)}`, 'TOTAL OPERATIONAL DEDUCTIONS', `- ${formatRs(data.totalOutflowDeductions)}`],
-        [
-          {
-            content: `TOTAL GROSS INFLOW: ${formatRs(data.totalInflowGrossCashIn)}`,
-            colSpan: 2,
-            styles: { fillColor: [236, 253, 245], textColor: [4, 120, 87], fontStyle: 'bold', fontSize: 8.5 }
-          },
-          {
-            content: `TOTAL DEDUCTIONS: - ${formatRs(data.totalOutflowDeductions)}`,
-            colSpan: 2,
-            styles: { fillColor: [255, 241, 242], textColor: [190, 18, 60], fontStyle: 'bold', fontSize: 8.5, halign: 'right' }
-          }
-        ]
-      ];
-
-      autoTable(doc, {
-        startY: currentY,
-        head: [['CASH INFLOW (AAVAJ / JAMME)', 'AMOUNT (Rs.)', 'DEDUCTIONS (UDHAR / NIKAS)', 'AMOUNT (Rs.)']],
-        body: balanceSheetRows,
-        theme: 'grid',
-        styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
-        headStyles: { fillColor: [30, 30, 36], textColor: 255, fontSize: 8.5, fontStyle: 'bold', halign: 'center', cellPadding: 2.5 },
-        columnStyles: {
-          0: { cellWidth: 58 },
-          1: { cellWidth: 33, halign: 'right' },
-          2: { cellWidth: 58 },
-          3: { cellWidth: 33, halign: 'right' }
-        },
-        margin: { left: 14, right: 14 }
-      });
-
-      currentY = doc.lastAutoTable.finalY + 5;
-
-      // Closing Shree Silak Hero Box
-      checkPageBreak(25);
-      doc.setFillColor(30, 30, 36); // #1E1E24
-      doc.roundedRect(14, currentY, 182, 15, 2, 2, 'F');
-      doc.setFillColor(245, 158, 11); // #F59E0B
-      doc.rect(14, currentY, 2.5, 15, 'F');
-
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10);
-      doc.text('FINAL CLOSING SHREE SILAK (ACTUAL DRAWER CASH IN-HAND)', 19, currentY + 6);
-
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(212, 212, 216);
-      doc.text(`Math: (Gross Inflow ${formatRs(data.totalInflowGrossCashIn)}) - (Total Deductions ${formatRs(data.totalOutflowDeductions)})`, 19, currentY + 11.5);
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(12);
-      doc.setTextColor(52, 211, 153); // emerald-400
-      doc.text(formatRs(data.closingShreeSilak), pageWidth - 18, currentY + 9.5, { align: 'right' });
-
-      currentY += 20;
-
-      // Signatures & Footer
-      checkPageBreak(15);
-      doc.setDrawColor(203, 213, 225);
-      doc.line(14, currentY, pageWidth - 14, currentY);
-
-      currentY += 6;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(71, 85, 105);
-      doc.text('Shift Manager Signature: _______________________', 14, currentY);
-      doc.text('Cashier Signature: _______________________', pageWidth - 14, currentY, { align: 'right' });
-
-      currentY += 6;
-      doc.setFontSize(7.5);
-      doc.setTextColor(148, 163, 184);
-      doc.text('MY PUMP ERP - Automated Shift Closing Register   |   Instructed by Shaileshkumar Raval & OM Raval', 14, currentY);
-
-      doc.save(filename);
-      showToast(`Downloaded: ${filename}`, 'success');
-    } catch (err) {
-      console.error('Shift Summary PDF Generation Error:', err);
-      showToast('Error generating PDF: ' + err.message, 'error');
+    if (autoArchive && addPdfArchiveEntry) {
+      await addPdfArchiveEntry(data);
     }
+    generateShiftPdfUtil(data, { showToast, stationProfile });
   };
 
   // --- UNIFIED AUTOMATIC CROSS-MODULE SYNCHRONIZATION ENGINE ---
@@ -2878,6 +2530,23 @@ export default function MasterDailySheet() {
       window.dispatchEvent(new Event('pump_product_catalog_updated'));
       window.dispatchEvent(new Event('lubricant_matrix_updated'));
 
+      // Persist into Date-Indexed Record Architecture (recordsByDate[activeWorkingDate])
+      let updatedDateRecordsMap = recordsByDate;
+      if (saveDateRecordForDate) {
+        updatedDateRecordsMap = await saveDateRecordForDate(
+          selectedDate,
+          activeShift,
+          {
+            ...shiftSnapshot,
+            openingSilak: parseFloat(openingShreeSilak) || 0,
+            closingSilak: closingShreeSilak,
+            status: isLocked ? 'LOCKED' : 'DRAFT'
+          },
+          {},
+          { syncCloud: false }
+        );
+      }
+
       // Supabase Cloud Shift Snapshot Sync (Account-isolated into pump_station_data)
       let cloudError = null;
       if (currentUser?.id) {
@@ -2891,6 +2560,7 @@ export default function MasterDailySheet() {
             nozzles,
             rates,
             dips,
+            dailyRecords: updatedDateRecordsMap,
             dailyShifts: [
               {
                 date: selectedDate,
@@ -2955,8 +2625,8 @@ export default function MasterDailySheet() {
 
   return (
     <div className="p-3.5 space-y-3.5 animate-fadeIn pb-20 bg-[#E0F2FE]/45 min-h-screen text-slate-900 font-sans">
-      {/* HISTORICAL ARCHIVE READ-ONLY BANNER */}
-      {(isArchivedView || isLocked || isHistoricalView) && (
+      {/* HISTORICAL ARCHIVE READ-ONLY BANNER (Shown when selected shift is explicitly closed/locked) */}
+      {(isArchivedView || isLocked) && (
         <HistoricalBanner
           date={selectedDate}
           shiftType={activeShift}
@@ -2965,9 +2635,9 @@ export default function MasterDailySheet() {
         />
       )}
 
-      {/* 1. HEADER & GLOBAL BAR */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-sky-200/80 shadow-sm">
-        <div className="flex items-center gap-2.5">
+      {/* 1. HEADER & GLOBAL MASTER WORKING DATE BAR */}
+      <div className="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-sky-200/80 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Fuel className="w-5 h-5 text-[#0284C7]" />
           <div className="flex items-center gap-2">
             <h2 className="text-[14px] font-bold text-slate-900 tracking-wide">
@@ -2976,6 +2646,43 @@ export default function MasterDailySheet() {
             <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-sky-50 text-[#0369A1] border border-sky-200">
               Rojmel
             </span>
+          </div>
+
+          {/* Primary Master Working Date Selector (Controls Entire ERP) */}
+          <div className="flex flex-wrap items-center gap-2 bg-[#F0F9FF] border border-sky-200 rounded-xl px-2.5 py-1">
+            <Calendar className="w-3.5 h-3.5 text-[#0284C7] shrink-0" />
+            <input
+              type="date"
+              value={activeWorkingDate}
+              max={todayStr}
+              data-ignore-dirty="true"
+              onChange={(e) => {
+                const val = e.target.value;
+                if (!val) return;
+                if (val > todayStr) setActiveWorkingDate(todayStr);
+                else setActiveWorkingDate(val);
+              }}
+              className="bg-white border border-sky-300 text-slate-900 font-mono font-bold text-xs px-2 py-1 rounded-lg outline-none focus:border-[#0284C7] cursor-pointer"
+              title="Select Master Working Date for entire MY PUMP ERP"
+            />
+            <span className="text-[11px] font-bold text-[#0B2545] font-mono px-2 py-0.5 rounded-lg bg-white border border-sky-200">
+              Active Register Date: {formatDateDDMMYYYY(activeWorkingDate)}
+            </span>
+            {isHistoricalView && (
+              <>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold uppercase tracking-wider">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
+                  Backdated Entry Mode
+                </span>
+                <button
+                  type="button"
+                  onClick={goToToday}
+                  className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white cursor-pointer transition-colors"
+                >
+                  Today
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -3008,8 +2715,8 @@ export default function MasterDailySheet() {
           </button>
 
           {hasUnsavedChanges && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-600 animate-pulse" />
               <span>Unsaved Changes •</span>
             </span>
           )}
@@ -4774,14 +4481,30 @@ export default function MasterDailySheet() {
           </button>
 
           {!isShiftArchived ? (
-            <button
-              type="button"
-              onClick={handleSaveToNextShift}
-              className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm tracking-wide shadow-md transition-all cursor-pointer active:scale-95"
-            >
-              <span>Save To Next Shift</span>
-              <ArrowRightCircle className="w-4 h-4 text-white" />
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={async (e) => {
+                  if (e && e.preventDefault) e.preventDefault();
+                  if (e && e.stopPropagation) e.stopPropagation();
+                  await generateShiftSummaryPdf(buildCurrentShiftPdfSnapshot(), { autoArchive: true });
+                }}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-95"
+                title="Generate & Archive Shift Summary PDF Report"
+              >
+                <FileText className="w-4 h-4 text-white" />
+                <span>Download Shift PDF</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSaveToNextShift}
+                className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm tracking-wide shadow-md transition-all cursor-pointer active:scale-95"
+              >
+                <span>Save To Next Shift</span>
+                <ArrowRightCircle className="w-4 h-4 text-white" />
+              </button>
+            </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-slate-800 text-slate-100 font-semibold text-sm shadow-inner cursor-not-allowed border border-slate-700 select-none">
@@ -4813,61 +4536,21 @@ export default function MasterDailySheet() {
 
               <button
                 type="button"
-                onClick={(e) => {
+                onClick={async (e) => {
                   if (e && e.preventDefault) e.preventDefault();
                   if (e && e.stopPropagation) e.stopPropagation();
                   try {
-                    const snapshotToPrint = shiftPdfSnapshot || {
-                      stationName: stationProfile?.fuelStationName || 'SHITAL PETROL PUMP',
-                      gstin: stationProfile?.gstin || '24AAAAA0000A1Z5',
-                      address: stationProfile?.address || 'State Highway, Kheralu',
-                      date: selectedDate,
-                      shiftType: activeShift,
-                      timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
-                      rates: { ...rates },
-                      dips: { ...dips },
-                      nozzles: nozzles.map((n, idx) => ({
-                        ...n,
-                        mpdId: n.mpdId || getMpdIdForNozzle(n, idx),
-                        productName: getNormalizedProductName(n.productName)
-                      })),
-                      nozzleTotals: { ...nozzleTotals },
-                      totalCngKgCombined,
-                      totalCngAmtCombined,
-                      totalFuelSalesAmount,
-                      lubricants: lubricants.map(l => ({ ...l, rowTotal: calculateLubricantRowTotal(l) })),
-                      totalOilCngAmount,
-                      jamaEntries: jamaEntries.map(j => ({ ...j })),
-                      totalJamaRecovered,
-                      otherIncomeEntries: otherIncomeEntries.map(i => ({ ...i })),
-                      totalOtherIncome,
-                      openingShreeSilak: parseFloat(openingShreeSilak) || 0,
-                      totalInflowGrossCashIn,
-                      debitEntries: debitEntries.map(d => ({ ...d })),
-                      totalCustomerDebits,
-                      sectionETotals: { ...sectionETotals },
-                      digitalPayEntries: digitalPayEntries.map(d => ({ ...d })),
-                      smartMoneyEntries: smartMoneyEntries.map(s => ({ ...s })),
-                      totalDigitalPay,
-                      totalSmartMoney,
-                      totalSmartBalance,
-                      expenseEntries: expenseEntries.map(e => ({ ...e })),
-                      totalExpensesKharch,
-                      bankEntries: bankEntries.map(b => ({ ...b })),
-                      totalBankDeposits,
-                      totalOutflowDeductions,
-                      closingShreeSilak
-                    };
-                    generateShiftSummaryPdf(snapshotToPrint);
+                    const snapshotToPrint = shiftPdfSnapshot || buildCurrentShiftPdfSnapshot();
+                    await generateShiftSummaryPdf(snapshotToPrint, { autoArchive: true });
                   } catch (err) {
                     console.error('Handled PDF error:', err);
                   }
                 }}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-indigo-500/40 bg-indigo-500/10 text-indigo-200 hover:bg-indigo-500/20 hover:border-indigo-500 font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-95"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-95"
                 title="Download Shift Summary PDF Report"
               >
-                <FileText className="w-4 h-4 text-indigo-400" />
-                <span>📄 Download Shift PDF</span>
+                <FileText className="w-4 h-4 text-white" />
+                <span>Download Shift PDF</span>
               </button>
             </div>
           )}
@@ -4903,7 +4586,7 @@ export default function MasterDailySheet() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  Shift: <strong className="text-indigo-300">{shiftPdfSnapshot.date}</strong> ({shiftPdfSnapshot.shiftType}) • Final Drawer Cash: <strong className="text-emerald-400 font-mono">₹{shiftPdfSnapshot.closingShreeSilak?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                  Shift: <strong className="text-sky-300">{formatDateDDMMYYYY(shiftPdfSnapshot.date)}</strong> ({shiftPdfSnapshot.shiftType}) • Final Drawer Cash: <strong className="text-emerald-400 font-mono">₹{shiftPdfSnapshot.closingShreeSilak?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
                 </p>
               </div>
             </div>
@@ -4911,11 +4594,11 @@ export default function MasterDailySheet() {
             <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
               <button
                 type="button"
-                onClick={(e) => {
+                onClick={async (e) => {
                   if (e && e.preventDefault) e.preventDefault();
                   if (e && e.stopPropagation) e.stopPropagation();
                   try {
-                    generateShiftSummaryPdf(shiftPdfSnapshot);
+                    await generateShiftSummaryPdf(shiftPdfSnapshot, { autoArchive: false });
                   } catch (err) {
                     console.error('Handled modal PDF error:', err);
                   }

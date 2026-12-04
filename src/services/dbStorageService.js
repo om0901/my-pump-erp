@@ -558,6 +558,20 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       }
       if (row.bank_hisab) setScopedLocalData(userId, 'pump_bank_accounts_master', row.bank_hisab);
 
+      const cloudDailyRecords =
+        (row.daily_records && typeof row.daily_records === 'object' ? row.daily_records : null) ||
+        (row.other_accounts?.dailyRecords && typeof row.other_accounts.dailyRecords === 'object' ? row.other_accounts.dailyRecords : null);
+      if (cloudDailyRecords) {
+        setScopedLocalData(userId, 'records_by_date', cloudDailyRecords);
+      }
+
+      const cloudPdfArchive =
+        (Array.isArray(row.pdf_archive) ? row.pdf_archive : null) ||
+        (Array.isArray(row.other_accounts?.pdfArchive) ? row.other_accounts.pdfArchive : null);
+      if (cloudPdfArchive) {
+        setScopedLocalData(userId, 'pdf_archive', cloudPdfArchive);
+      }
+
       return { data: row, isNew: false, error: null };
     }
 
@@ -595,7 +609,9 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       daily_shifts: [],
       other_accounts: {
         ushinaDirectory: defaultOverrides.ushinaDirectory || [],
-        pumpExpenses: defaultOverrides.pumpExpenses || []
+        pumpExpenses: defaultOverrides.pumpExpenses || [],
+        dailyRecords: {},
+        pdfArchive: []
       },
       bank_hisab: defaultOverrides.bank_hisab || [],
       staff_attendance: {},
@@ -636,6 +652,8 @@ export async function upsertUserStationData(userId, snapshot = {}) {
   try {
     const existingCached = getScopedLocalData(userId, 'data', {}) || {};
     const existingLubeStock = getScopedLocalData(userId, 'lubricants', null);
+    const existingRecordsByDate = getScopedLocalData(userId, 'records_by_date', null);
+    const existingPdfArchive = getScopedLocalData(userId, 'pdf_archive', null);
     const incomingOther = snapshot.otherAccounts || snapshot.other_accounts || {};
     const mergedOtherAccounts = {
       ...(typeof existingCached.other_accounts === 'object' && existingCached.other_accounts !== null ? existingCached.other_accounts : {}),
@@ -643,6 +661,20 @@ export async function upsertUserStationData(userId, snapshot = {}) {
     };
     if (!incomingOther?.lubricantsStock && existingLubeStock) {
       mergedOtherAccounts.lubricantsStock = existingLubeStock;
+    }
+
+    const incomingDailyRecords = snapshot.dailyRecords || snapshot.recordsByDate;
+    if (incomingDailyRecords && typeof incomingDailyRecords === 'object') {
+      mergedOtherAccounts.dailyRecords = incomingDailyRecords;
+    } else if (!mergedOtherAccounts.dailyRecords && existingRecordsByDate && typeof existingRecordsByDate === 'object') {
+      mergedOtherAccounts.dailyRecords = existingRecordsByDate;
+    }
+
+    const incomingPdfArchive = snapshot.pdfArchive;
+    if (Array.isArray(incomingPdfArchive)) {
+      mergedOtherAccounts.pdfArchive = incomingPdfArchive;
+    } else if (!Array.isArray(mergedOtherAccounts.pdfArchive) && Array.isArray(existingPdfArchive)) {
+      mergedOtherAccounts.pdfArchive = existingPdfArchive;
     }
 
     const payload = {
@@ -660,6 +692,12 @@ export async function upsertUserStationData(userId, snapshot = {}) {
 
     if (mergedOtherAccounts.lubricantsStock) {
       setScopedLocalData(userId, 'lubricants', mergedOtherAccounts.lubricantsStock);
+    }
+    if (mergedOtherAccounts.dailyRecords && typeof mergedOtherAccounts.dailyRecords === 'object') {
+      setScopedLocalData(userId, 'records_by_date', mergedOtherAccounts.dailyRecords);
+    }
+    if (Array.isArray(mergedOtherAccounts.pdfArchive)) {
+      setScopedLocalData(userId, 'pdf_archive', mergedOtherAccounts.pdfArchive);
     }
 
     // 1. Immediately update namespaced local cache so UI is instantaneous

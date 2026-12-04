@@ -108,6 +108,15 @@ export default function BankHisab() {
   const [fromDate, setFromDate] = useState(selectedDate || new Date().toISOString().split('T')[0]);
   const [toDate, setToDate] = useState(selectedDate || new Date().toISOString().split('T')[0]);
 
+  useEffect(() => {
+    if (selectedDate) {
+      const ym = selectedDate.slice(0, 7);
+      setSelectedYearMonth(prev => (prev === ym ? prev : ym));
+      setFromDate(selectedDate);
+      setToDate(selectedDate);
+    }
+  }, [selectedDate]);
+
   // Modals State
   const [showAddBankModal, setShowAddBankModal] = useState(false);
   const [showUpiModal, setShowUpiModal] = useState(false);

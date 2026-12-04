@@ -153,6 +153,13 @@ export default function StaffAttendance() {
   const monthName = new Date(selYear, selMonthIndex, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
 
   useEffect(() => {
+    if (selectedDate) {
+      const ym = selectedDate.slice(0, 7);
+      setSelectedYearMonth(prev => (prev === ym ? prev : ym));
+    }
+  }, [selectedDate]);
+
+  useEffect(() => {
     loadAttendanceSheet();
   }, [selectedYearMonth]);
 

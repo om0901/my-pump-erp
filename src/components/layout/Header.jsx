@@ -1,12 +1,15 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { Clock, LogOut, ChevronDown, UserCheck, LogIn, UserPlus, Power, Save, Loader2 } from 'lucide-react';
+import { Clock, LogOut, ChevronDown, UserCheck, LogIn, UserPlus, Power, Save, Loader2, Calendar } from 'lucide-react';
+import { getTodayDateStr, formatDateDDMMYYYY } from '../../utils/dateUtils';
 
 export default function Header() {
   const {
     selectedDate,
     setSelectedDate,
+    activeWorkingDate = selectedDate,
+    setActiveWorkingDate = setSelectedDate,
     activeShift,
     setActiveShift,
     stationProfile,
@@ -20,21 +23,14 @@ export default function Header() {
   const [isSavingHeader, setIsSavingHeader] = useState(false);
   const menuRef = useRef(null);
 
-  const getTodayDateStr = () => {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
   const todayStr = getTodayDateStr();
 
   const handleDateChange = (val) => {
     if (!val) return;
     if (val > todayStr) {
-      setSelectedDate(todayStr);
+      setActiveWorkingDate(todayStr);
     } else {
-      setSelectedDate(val);
+      setActiveWorkingDate(val);
     }
   };
 
@@ -66,15 +62,26 @@ export default function Header() {
 
       {/* Clean Header Controls */}
       <div className="flex items-center gap-2.5">
-        {/* Standard Clean White Date Pill */}
-        <div className="relative flex items-center">
+        {/* Global Master Working Date Pill (Synced with Rojmel) */}
+        <div className="relative flex items-center gap-1.5 bg-white border border-sky-300 rounded-xl px-2.5 py-1 shadow-2xs">
+          <Calendar className="w-3.5 h-3.5 text-[#0284C7] shrink-0" />
           <input
             type="date"
-            value={selectedDate}
+            value={activeWorkingDate}
             max={todayStr}
+            data-ignore-dirty="true"
             onChange={(e) => handleDateChange(e.target.value)}
-            className="bg-white border border-sky-300 text-[#0B192C] font-semibold text-xs font-mono px-2.5 py-1.5 rounded-xl focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] outline-none cursor-pointer shadow-2xs"
+            className="bg-transparent text-[#0B192C] font-semibold text-xs font-mono outline-none cursor-pointer"
+            title="Active Register Date (Synced with Rojmel)"
           />
+          <span className="hidden lg:inline text-[11px] font-mono font-bold text-[#0369A1] bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded-md">
+            {formatDateDDMMYYYY(activeWorkingDate)}
+          </span>
+          {activeWorkingDate !== todayStr && (
+            <span className="hidden md:inline text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+              Backdated
+            </span>
+          )}
         </div>
 
         {/* Deep Marine Navy Shift Selector */}

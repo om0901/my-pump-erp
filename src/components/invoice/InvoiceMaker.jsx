@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { FileText, Printer, CheckCircle2, Flame, User, Truck, Phone, IndianRupee } from 'lucide-react';
 
@@ -17,6 +17,16 @@ export default function InvoiceMaker() {
     paymentMode: 'Cash',
     isGst: false,
   });
+
+  useEffect(() => {
+    if (selectedDate) {
+      setInvoice(prev => ({
+        ...prev,
+        date: selectedDate,
+        rate: rates?.[prev.productName] ?? prev.rate
+      }));
+    }
+  }, [selectedDate, rates]);
 
   const subtotal = invoice.litres * invoice.rate;
   const taxAmount = invoice.isGst ? subtotal * 0.18 : 0;
