@@ -2700,7 +2700,7 @@ export default function MasterDailySheet() {
           <div className="lg:col-span-6 bg-white border border-sky-200/80 rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm">
             <div className="card-header-dark bg-[#0B2545] px-3 py-2 flex items-center justify-between">
               <h4 className="text-[13px] font-bold text-white tracking-wide flex items-center gap-1.5">
-                <Database className="w-4 h-4 text-[#38BDF8]" /> Underground Tank Reconciliation
+                <Database className="w-4 h-4 text-[#38BDF8]" /> Underground Tanks
               </h4>
               <span className="text-[11px] font-medium text-[#BAE6FD] font-mono">Tank Dip & Density</span>
             </div>
