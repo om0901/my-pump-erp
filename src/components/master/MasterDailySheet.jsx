@@ -47,12 +47,10 @@ import {
   Coins,
   X,
   FolderArchive,
-  FileText,
-  Unlock
+  FileText
 } from 'lucide-react';
 import NumericInput from '../common/NumericInput';
 import CashDenominationModal from '../common/CashDenominationModal';
-import HistoricalBanner from '../common/HistoricalBanner';
 import { persistShiftClosure } from '../../services/dbStorageService';
 
 export default function MasterDailySheet() {
@@ -105,33 +103,9 @@ export default function MasterDailySheet() {
     registerModuleHandlers
   } = useApp();
 
-  const [isArchivedView, setIsArchivedView] = useState(false);
-
-  useEffect(() => {
-    let isMounted = true;
-    const checkArchived = async () => {
-      try {
-        const shiftKey = getShiftRecordKey(activeShift);
-        const recLocked = recordsByDate?.[selectedDate]?.[shiftKey]?.status === 'LOCKED';
-        const { snapshot } = await getShiftSnapshotForDate(selectedDate, activeShift);
-        if (isMounted) {
-          setIsArchivedView(Boolean(recLocked || (snapshot && (snapshot.status === 'LOCKED' || snapshot.isLocked === true))));
-        }
-      } catch (e) {
-        if (isMounted) setIsArchivedView(false);
-      }
-    };
-    checkArchived();
-    window.addEventListener('daily_shift_archived', checkArchived);
-    return () => {
-      isMounted = false;
-      window.removeEventListener('daily_shift_archived', checkArchived);
-    };
-  }, [selectedDate, activeShift, recordsByDate]);
-
   const todayStr = getLocalTodayDateStr();
   const isHistoricalView = selectedDate < todayStr;
-  const isShiftArchived = Boolean(isArchivedView || isLocked);
+  const isShiftArchived = false;
 
   const [bankOptions, setBankOptions] = useState(() => getMasterBankAccounts());
 
@@ -1081,10 +1055,6 @@ export default function MasterDailySheet() {
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
     try {
-      if (isShiftArchived) {
-        showToast('Cannot reset nozzles on an archived/locked shift.', 'warning');
-        return;
-      }
       if (!Array.isArray(nozzles) || nozzles.length === 0) return;
       if (window.confirm('Are you sure you want to reset all current nozzle closing readings?')) {
         const reset = nozzles.map(n => {
@@ -2625,16 +2595,6 @@ export default function MasterDailySheet() {
 
   return (
     <div className="p-3.5 space-y-3.5 animate-fadeIn pb-20 bg-[#E0F2FE]/45 min-h-screen text-slate-900 font-sans">
-      {/* HISTORICAL ARCHIVE READ-ONLY BANNER (Shown when selected shift is explicitly closed/locked) */}
-      {(isArchivedView || isLocked) && (
-        <HistoricalBanner
-          date={selectedDate}
-          shiftType={activeShift}
-          savedAt={shiftPdfSnapshot?.savedAt || null}
-          onReturnToToday={goToToday}
-        />
-      )}
-
       {/* 1. HEADER & GLOBAL MASTER WORKING DATE BAR */}
       <div className="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-sky-200/80 shadow-sm">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -4465,95 +4425,40 @@ export default function MasterDailySheet() {
         </div>
 
         {/* BOTTOM ACTION BUTTONS BAR */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200">
           <button
             type="button"
             onClick={handleClearAllNozzles}
-            disabled={isShiftArchived}
-            className={
-              isShiftArchived
-                ? "flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-700 bg-slate-800/60 text-slate-500 font-semibold text-sm cursor-not-allowed shadow-none"
-                : "flex items-center gap-2 px-4 py-2.5 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:border-red-300 font-semibold text-sm transition-colors shadow-sm cursor-pointer active:scale-95"
-            }
+            className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:border-red-300 font-semibold text-sm transition-colors shadow-sm cursor-pointer active:scale-95"
           >
-            <RotateCcw className={`w-4 h-4 ${isShiftArchived ? 'text-slate-500' : 'text-red-600'}`} />
+            <RotateCcw className="w-4 h-4 text-red-600" />
             <span>Reset Nozzle Readings (Clear All)</span>
           </button>
 
-          {!isShiftArchived ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={async (e) => {
-                  if (e && e.preventDefault) e.preventDefault();
-                  if (e && e.stopPropagation) e.stopPropagation();
-                  await generateShiftSummaryPdf(buildCurrentShiftPdfSnapshot(), { autoArchive: true });
-                }}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-95"
-                title="Generate & Archive Shift Summary PDF Report"
-              >
-                <FileText className="w-4 h-4 text-white" />
-                <span>Download Shift PDF</span>
-              </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={async (e) => {
+                if (e && e.preventDefault) e.preventDefault();
+                if (e && e.stopPropagation) e.stopPropagation();
+                await generateShiftSummaryPdf(buildCurrentShiftPdfSnapshot(), { autoArchive: true });
+              }}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-95"
+              title="Generate & Archive Shift Summary PDF Report"
+            >
+              <FileText className="w-4 h-4 text-white" />
+              <span>Download Shift PDF</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={handleSaveToNextShift}
-                className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm tracking-wide shadow-md transition-all cursor-pointer active:scale-95"
-              >
-                <span>Save To Next Shift</span>
-                <ArrowRightCircle className="w-4 h-4 text-white" />
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-slate-800 text-slate-100 font-semibold text-sm shadow-inner cursor-not-allowed border border-slate-700 select-none">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span>✓ Shift Closed & Archived</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  if (e && e.preventDefault) e.preventDefault();
-                  if (e && e.stopPropagation) e.stopPropagation();
-                  try {
-                    if (window.confirm('Unlock and re-open this shift for editing? Any modifications will update this shift upon saving.')) {
-                      setIsLocked(false);
-                      setIsArchivedView(false);
-                      showToast('Shift unlocked for editing.', 'info');
-                    }
-                  } catch (err) {
-                    console.error('Error unlocking shift:', err);
-                  }
-                }}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500 font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-95"
-                title="Unlock this shift to make corrections or edits"
-              >
-                <Unlock className="w-4 h-4 text-amber-400" />
-                <span>Re-open Shift / Edit</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={async (e) => {
-                  if (e && e.preventDefault) e.preventDefault();
-                  if (e && e.stopPropagation) e.stopPropagation();
-                  try {
-                    const snapshotToPrint = shiftPdfSnapshot || buildCurrentShiftPdfSnapshot();
-                    await generateShiftSummaryPdf(snapshotToPrint, { autoArchive: true });
-                  } catch (err) {
-                    console.error('Handled PDF error:', err);
-                  }
-                }}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-95"
-                title="Download Shift Summary PDF Report"
-              >
-                <FileText className="w-4 h-4 text-white" />
-                <span>Download Shift PDF</span>
-              </button>
-            </div>
-          )}
+            <button
+              type="button"
+              onClick={handleSaveToNextShift}
+              className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm tracking-wide shadow-md transition-all cursor-pointer active:scale-95"
+            >
+              <span>Save To Next Shift</span>
+              <ArrowRightCircle className="w-4 h-4 text-white" />
+            </button>
+          </div>
         </div>
       </div>
 

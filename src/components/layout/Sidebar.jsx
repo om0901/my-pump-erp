@@ -80,21 +80,18 @@ export default function Sidebar({ width = 260 }) {
               key={item.id}
               onClick={() => setActiveTab(item.id)}
               title={isCompact ? item.label : undefined}
-              className={`w-full flex items-center ${
-                isCompact ? 'justify-center px-0 py-2' : 'justify-between px-3 py-2'
-              } text-xs transition-all duration-150 group cursor-pointer rounded-xl ${
-                isActive
+              className={`w-full flex items-center ${isCompact ? 'justify-center px-0 py-2' : 'justify-between px-3 py-2'
+                } text-xs transition-all duration-150 group cursor-pointer rounded-xl ${isActive
                   ? 'bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] text-white font-semibold shadow-md shadow-sky-500/25'
                   : 'text-[#CBD5E1] hover:text-white hover:bg-[#111622] font-medium'
-              }`}
+                }`}
             >
               <div className={`flex items-center ${isCompact ? 'justify-center' : 'gap-2.5'} shrink-0`}>
                 <Icon
-                  className={`w-4 h-4 transition-transform duration-150 group-hover:scale-105 ${
-                    isActive
+                  className={`w-4 h-4 transition-transform duration-150 group-hover:scale-105 ${isActive
                       ? 'text-white'
                       : 'text-[#CBD5E1] group-hover:text-[#38BDF8]'
-                  }`}
+                    }`}
                 />
                 {!isCompact && <span className="truncate">{item.label}</span>}
               </div>

@@ -1584,7 +1584,7 @@ export function AppProvider({ children }) {
           setOpeningShreeSilak(carriedOpening);
         }
 
-        setIsLocked(Boolean(exactSnapshot.status === 'LOCKED' || exactSnapshot.isLocked === true));
+        setIsLocked(false);
         return;
       }
 
@@ -1654,9 +1654,8 @@ export function AppProvider({ children }) {
             coins: cashRec.coins || 0,
           });
         }
-        const masterRec = await db.masterShifts.where({ date: targetDate, shiftId: targetShift }).first();
-        // Only lock if snapshot indicates LOCKED
-        setIsLocked(masterRec ? (masterRec.status === 'LOCKED' || masterRec.isLocked === true) : false);
+        // Keep backdated / saved dates unlocked & editable
+        setIsLocked(false);
         return;
       }
 
