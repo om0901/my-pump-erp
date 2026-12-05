@@ -337,70 +337,105 @@ export function AppProvider({ children }) {
     });
   }, [selectedDate]);
 
-  // --- SHARED LUBRICANTS PRODUCTS MASTER ---
+  // --- SHARED LUBRICANTS PRODUCTS MASTER (STRICTLY PER-USER) ---
+  const readUserLubricantProducts = useCallback((uid) => {
+    if (!uid) return [];
+    try {
+      const scoped = localStorage.getItem(`mypump_${uid}_lubricant_products`);
+      if (scoped) {
+        const parsed = JSON.parse(scoped);
+        if (Array.isArray(parsed)) return parsed;
+      }
+      const userLubes = localStorage.getItem(`mypump_${uid}_lubricants`);
+      if (userLubes) {
+        const parsedLubes = JSON.parse(userLubes);
+        if (Array.isArray(parsedLubes?.products)) return parsedLubes.products;
+      }
+    } catch (e) {}
+    return [];
+  }, []);
+
+  const persistUserLubricantProducts = useCallback((nextProducts, uid = currentUser?.id) => {
+    const safeList = Array.isArray(nextProducts) ? nextProducts : [];
+    try {
+      if (uid) {
+        localStorage.setItem(`mypump_${uid}_lubricant_products`, JSON.stringify(safeList));
+        let prevLubes = {};
+        try {
+          const raw = localStorage.getItem(`mypump_${uid}_lubricants`);
+          if (raw) prevLubes = JSON.parse(raw) || {};
+        } catch (e) {}
+        const updatedLubes = {
+          ...prevLubes,
+          products: safeList,
+          updatedAt: new Date().toISOString()
+        };
+        localStorage.setItem(`mypump_${uid}_lubricants`, JSON.stringify(updatedLubes));
+        upsertUserStationData(uid, {
+          lubricantProducts: safeList,
+          otherAccounts: { lubricantsStock: updatedLubes }
+        }).catch(err => console.warn('[AppContext] Cloud lubricant products sync warning:', err));
+      }
+      localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify(safeList));
+      window.dispatchEvent(new Event('lubricant_matrix_updated'));
+    } catch (e) {}
+  }, [currentUser?.id]);
+
   const [lubricantProducts, setLubricantProducts] = useState(() => {
     try {
       const activeUser = localStorage.getItem('mypump_current_user');
       const userId = activeUser ? JSON.parse(activeUser)?.id : null;
-      const key = userId ? `mypump_${userId}_lubricant_products` : 'pump_lubricant_monthly_matrix';
-      const saved = localStorage.getItem(key);
+      if (!userId) return [];
+      const saved = localStorage.getItem(`mypump_${userId}_lubricant_products`);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
+      }
+      const userLubes = localStorage.getItem(`mypump_${userId}_lubricants`);
+      if (userLubes) {
+        const parsedLubes = JSON.parse(userLubes);
+        if (Array.isArray(parsedLubes?.products)) return parsedLubes.products;
       }
     } catch (e) {}
     return [];
   });
 
   const updateLubricantProducts = useCallback((newProducts) => {
-    setLubricantProducts(newProducts);
-    try {
-      localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify(newProducts));
-      window.dispatchEvent(new Event('lubricant_matrix_updated'));
-    } catch (e) {}
-  }, []);
+    const safeList = Array.isArray(newProducts) ? newProducts : [];
+    setLubricantProducts(safeList);
+    persistUserLubricantProducts(safeList);
+  }, [persistUserLubricantProducts]);
 
   const addLubricantProduct = useCallback((product) => {
     setLubricantProducts(prev => {
-      const exists = prev.some(p => p.name.trim().toLowerCase() === (product.name || '').trim().toLowerCase());
+      const exists = prev.some(p => (p.name || '').trim().toLowerCase() === (product.name || '').trim().toLowerCase());
       if (exists) return prev;
       const next = [...prev, product];
-      try {
-        localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify(next));
-        window.dispatchEvent(new Event('lubricant_matrix_updated'));
-      } catch (e) {}
+      persistUserLubricantProducts(next);
       return next;
     });
-  }, []);
+  }, [persistUserLubricantProducts]);
 
   const deleteLubricantProduct = useCallback((targetId, targetName) => {
     setLubricantProducts(prev => {
       const next = prev.filter(p => {
         const matchId = targetId && p.id === targetId;
-        const matchName = targetName && p.name.trim().toLowerCase() === targetName.trim().toLowerCase();
+        const matchName = targetName && (p.name || '').trim().toLowerCase() === targetName.trim().toLowerCase();
         return !matchId && !matchName;
       });
-      try {
-        localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify(next));
-        window.dispatchEvent(new Event('lubricant_matrix_updated'));
-      } catch (e) {}
+      persistUserLubricantProducts(next);
       return next;
     });
-  }, []);
+  }, [persistUserLubricantProducts]);
 
-  // Sync lubricantProducts changes across browser events
+  // Sync lubricantProducts changes across browser events for active user
   useEffect(() => {
     let isMounted = true;
     const handleLubeSync = () => {
-      if (!isMounted) return;
+      if (!isMounted || !currentUser?.id) return;
       try {
-        const saved = localStorage.getItem('pump_lubricant_monthly_matrix');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            setLubricantProducts(prev => (JSON.stringify(prev) === JSON.stringify(parsed) ? prev : parsed));
-          }
-        }
+        const list = readUserLubricantProducts(currentUser.id);
+        setLubricantProducts(prev => (JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
       } catch (e) {}
     };
     window.addEventListener('lubricant_matrix_updated', handleLubeSync);
@@ -410,7 +445,7 @@ export function AppProvider({ children }) {
       window.removeEventListener('lubricant_matrix_updated', handleLubeSync);
       window.removeEventListener('storage', handleLubeSync);
     };
-  }, []);
+  }, [currentUser?.id, readUserLubricantProducts]);
 
   // --- LIVE CNG DISPENSED VOLUME FROM ACTIVE NOZZLES ---
   const [cngDispensedLive, setCngDispensedLive] = useState(0);
@@ -773,11 +808,20 @@ export function AppProvider({ children }) {
       setPdfArchive([]);
       tankConfigsRef.current = DEFAULT_TANK_CONFIGS;
       setTankConfigs(DEFAULT_TANK_CONFIGS);
+      setLubricantProducts([]);
+      try {
+        localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify([]));
+      } catch (e) {}
       return;
     }
     isHydratingRef.current = true;
 
-    // 0. Hydrate user-scoped local recordsByDate, pdfArchive, and tankConfigs immediately
+    // 0. Hydrate user-scoped local recordsByDate, pdfArchive, tankConfigs, and lubricantProducts immediately
+    try {
+      const localLubeProducts = readUserLubricantProducts(currentUser.id);
+      setLubricantProducts(localLubeProducts);
+      localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify(localLubeProducts));
+    } catch (e) {}
     try {
       const localRecs = localStorage.getItem(`mypump_${currentUser.id}_records_by_date`);
       if (localRecs) {
@@ -988,6 +1032,26 @@ export function AppProvider({ children }) {
             setTankConfigs(DEFAULT_TANK_CONFIGS);
             try {
               localStorage.setItem(`mypump_${currentUser.id}_tank_configs`, JSON.stringify(DEFAULT_TANK_CONFIGS));
+            } catch (e) {}
+          }
+
+          // Hydrate Lubricant Products exclusively per user
+          const cloudLubeProducts =
+            (Array.isArray(stationRow.lubricants_data) ? stationRow.lubricants_data : null) ||
+            (Array.isArray(stationRow.other_accounts?.lubricantsStock?.products) ? stationRow.other_accounts.lubricantsStock.products : null);
+          if (cloudLubeProducts) {
+            setLubricantProducts(cloudLubeProducts);
+            try {
+              localStorage.setItem(`mypump_${currentUser.id}_lubricant_products`, JSON.stringify(cloudLubeProducts));
+              localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify(cloudLubeProducts));
+              window.dispatchEvent(new Event('lubricant_matrix_updated'));
+            } catch (e) {}
+          } else if (isNew) {
+            setLubricantProducts([]);
+            try {
+              localStorage.setItem(`mypump_${currentUser.id}_lubricant_products`, JSON.stringify([]));
+              localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify([]));
+              window.dispatchEvent(new Event('lubricant_matrix_updated'));
             } catch (e) {}
           }
 

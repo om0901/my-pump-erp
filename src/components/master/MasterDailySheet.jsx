@@ -272,76 +272,26 @@ export default function MasterDailySheet() {
     };
   }, []);
 
-  // Combined Active Lubricant Products for Section B Dropdown
+  // Exclusive Active Lubricant Products from User's Lubricants Module (zero hardcoded fallback)
   const activeLubricantOptions = React.useMemo(() => {
     const map = new Map();
 
-    // 1. Primary Source: shared lubricantProducts master from AppContext
+    // Read strictly from active user's lubricantProducts master synced with Lubricants module
     if (Array.isArray(lubricantProducts) && lubricantProducts.length > 0) {
       lubricantProducts.forEach(p => {
         if (p && p.name && !removedLubes.includes(p.id) && !removedLubes.includes(p.name)) {
-          map.set(p.name.toLowerCase(), {
+          map.set(p.name.trim().toLowerCase(), {
             id: p.id || p.name,
-            name: p.name,
-            volume: p.volume || p.packVolume || 1.0,
-            price: p.price || 0
+            name: p.name.trim(),
+            volume: parseFloat(p.packVolume ?? p.volume ?? p.defaultVolume) || 1.0,
+            price: parseFloat(p.unitPrice ?? p.price ?? p.defaultPrice) || 0
           });
         }
       });
     }
 
-    // 2. Add products registered in Lubricants Monthly Matrix sheet
-    if (Array.isArray(matrixProducts)) {
-      matrixProducts.forEach(p => {
-        if (p && p.name && !removedLubes.includes(p.id) && !removedLubes.includes(p.name)) {
-          if (!map.has(p.name.toLowerCase())) {
-            map.set(p.name.toLowerCase(), {
-              id: p.id || p.name,
-              name: p.name,
-              volume: p.packVolume || p.volume || 1.0,
-              price: p.price || 0
-            });
-          }
-        }
-      });
-    }
-
-    // 3. Add products registered in AppContext product catalog
-    if (Array.isArray(productCatalog)) {
-      productCatalog.forEach(group => {
-        const c = (group.category || '').toLowerCase();
-        if (c.includes('lube') || c.includes('oil') || c.includes('additive') || c.includes('specialt') || !c.includes('fuel')) {
-          if (Array.isArray(group.items)) {
-            group.items.forEach(item => {
-              if (item && item.name && !removedLubes.includes(item.id) && !removedLubes.includes(item.name)) {
-                if (!map.has(item.name.toLowerCase())) {
-                  map.set(item.name.toLowerCase(), {
-                    id: item.id || item.name,
-                    name: item.name,
-                    volume: item.defaultVolume || 1.0,
-                    price: item.defaultPrice || 0
-                  });
-                }
-              }
-            });
-          }
-        }
-      });
-    }
-
-    if (map.size === 0) {
-      return [
-        { id: '1', name: '2T Engine Oil (Pouches/Bottles)', volume: 0.04, price: 15 },
-        { id: '2', name: '4T 20W-40 Bike Oil', volume: 1.0, price: 380 },
-        { id: '3', name: '15W-40 Heavy Diesel Engine Oil', volume: 1.0, price: 420 },
-        { id: '4', name: 'Gear Oil EP 90/140', volume: 1.0, price: 350 },
-        { id: '5', name: 'Grease AP3 / MP', volume: 1.0, price: 280 },
-        { id: '6', name: 'DEF / AdBlue (EcoClean)', volume: 1.0, price: 65 }
-      ];
-    }
-
     return Array.from(map.values());
-  }, [lubricantProducts, matrixProducts, productCatalog, removedLubes]);
+  }, [lubricantProducts, removedLubes]);
 
   const getFirstValidLubricant = (index = 0) => {
     if (activeLubricantOptions.length > index && activeLubricantOptions[index]?.name) {
@@ -350,13 +300,13 @@ export default function MasterDailySheet() {
     if (activeLubricantOptions.length > 0 && activeLubricantOptions[0]?.name) {
       return activeLubricantOptions[0].name;
     }
-    return '2T Engine Oil (Pouches/Bottles)';
+    return '';
   };
 
   const createDefaultLubricantRow = (index = 0) => {
     const pName = getFirstValidLubricant(index);
     const match = activeLubricantOptions.find(opt => opt.name === pName);
-    const defaultVol = match ? match.volume : 1.0;
+    const defaultVol = match ? match.volume : 0;
     const defaultPrice = match ? match.price : 0;
 
     return {
@@ -408,14 +358,14 @@ export default function MasterDailySheet() {
   };
 
   useEffect(() => {
-    if (!lubricants || lubricants.length === 0) return;
+    if (!lubricants || lubricants.length === 0 || activeLubricantOptions.length === 0) return;
     let needsFix = false;
     const fixed = lubricants.map((l, idx) => {
       if (!l.productName || l.productName === 'Select Product / Lubricant') {
         needsFix = true;
         const defaultProd = getFirstValidLubricant(idx);
         const match = activeLubricantOptions.find(opt => opt.name === defaultProd);
-        const defaultVol = match ? match.volume : 1.0;
+        const defaultVol = match ? match.volume : 0;
         const defaultPrice = match ? match.price : 0;
         return {
           ...l,
@@ -1621,6 +1571,9 @@ export default function MasterDailySheet() {
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
     try {
+      if (activeLubricantOptions.length === 0) {
+        showToast('No products added in Lubricants module yet. Add products in Lubricants first.', 'info');
+      }
       setLubricants(prev => [
         ...(Array.isArray(prev) ? prev : []),
         createDefaultLubricantRow(Array.isArray(prev) ? prev.length : 0)
@@ -3266,26 +3219,42 @@ export default function MasterDailySheet() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {lubricants.map((l, idx) => {
-                  const total = calculateLubricantRowTotal(l);
-                  return (
-                    <tr key={l.id || l.syncId || `lube-${idx}`} className="bg-white hover:bg-sky-50/40 transition-colors">
-                      <td className="p-1.5">
-                        <select
-                          value={l.productName || getFirstValidLubricant(idx)}
-                          onChange={(e) => updateLubricantItem(idx, 'productName', e.target.value)}
-                          className="w-full bg-white border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-semibold outline-none cursor-pointer"
-                        >
-                          {l.productName && !activeLubricantOptions.some(opt => opt.name === l.productName) && (
-                            <option value={l.productName} className="bg-white text-slate-900">{l.productName}</option>
-                          )}
-                          {activeLubricantOptions.map((opt) => (
-                            <option key={opt.id || opt.name} value={opt.name} className="bg-white text-slate-900">
-                              {opt.name} ({opt.volume}L)
-                            </option>
-                          ))}
-                        </select>
-                      </td>
+                {lubricants.length === 0 ? (
+                  <tr className="bg-white">
+                    <td colSpan={6} className="p-4 text-center text-xs text-slate-500 font-medium">
+                      {activeLubricantOptions.length === 0
+                        ? 'No products added in Lubricants module yet. Add products in Lubricants to sell them here.'
+                        : 'No lubricant sales added for this shift yet. Click "+ Add Lubricant" to record a sale.'}
+                    </td>
+                  </tr>
+                ) : (
+                  lubricants.map((l, idx) => {
+                    const total = calculateLubricantRowTotal(l);
+                    const hasMatchingProduct = Boolean(l.productName && activeLubricantOptions.some(opt => opt.name === l.productName));
+                    const selectValue = hasMatchingProduct ? l.productName : (l.productName || getFirstValidLubricant(idx) || '');
+                    return (
+                      <tr key={l.id || l.syncId || `lube-${idx}`} className="bg-white hover:bg-sky-50/40 transition-colors">
+                        <td className="p-1.5">
+                          <select
+                            value={selectValue}
+                            onChange={(e) => updateLubricantItem(idx, 'productName', e.target.value)}
+                            className="w-full bg-white border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-semibold outline-none cursor-pointer"
+                          >
+                            {activeLubricantOptions.length === 0 && (
+                              <option value="" disabled className="bg-white text-slate-400">
+                                No products added in Lubricants module yet
+                              </option>
+                            )}
+                            {l.productName && !activeLubricantOptions.some(opt => opt.name === l.productName) && (
+                              <option value={l.productName} className="bg-white text-slate-900">{l.productName}</option>
+                            )}
+                            {activeLubricantOptions.map((opt) => (
+                              <option key={opt.id || opt.name} value={opt.name} className="bg-white text-slate-900">
+                                {opt.name} ({opt.volume}L)
+                              </option>
+                            ))}
+                          </select>
+                        </td>
                       <td className="p-1.5 text-right">
                         <NumericInput
                           step="0.001"
@@ -3327,8 +3296,9 @@ export default function MasterDailySheet() {
                         </button>
                       </td>
                     </tr>
-                  );
-                })}
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>

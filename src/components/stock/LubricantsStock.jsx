@@ -47,15 +47,21 @@ export default function LubricantsStock() {
   });
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Removed Products State (Persisted in localStorage)
-  const [removedProducts, setRemovedProducts] = useState(() => {
+  // Removed Products State (Persisted per-user in localStorage)
+  const readRemovedProducts = (uid) => {
     try {
-      const saved = localStorage.getItem('lube_removed_products');
+      const key = uid ? `mypump_${uid}_lube_removed_products` : 'lube_removed_products';
+      const saved = localStorage.getItem(key);
       return saved ? JSON.parse(saved) : [];
     } catch (e) {
       return [];
     }
-  });
+  };
+  const [removedProducts, setRemovedProducts] = useState(() => readRemovedProducts(currentUser?.id));
+
+  useEffect(() => {
+    setRemovedProducts(readRemovedProducts(currentUser?.id));
+  }, [currentUser?.id]);
 
   const readSavedMatrixForMonth = (month, userId) => {
     try {
@@ -72,6 +78,7 @@ export default function LubricantsStock() {
             return parsedLubes.stockMatrixByMonth[month];
           }
         }
+        return {};
       }
       const saved = localStorage.getItem(`lube_stock_matrix_${month}`);
       return saved ? JSON.parse(saved) : {};
@@ -94,7 +101,6 @@ export default function LubricantsStock() {
 
   const persistStockMatrix = async (updatedMatrix, monthToSave = selectedMonth) => {
     try {
-      localStorage.setItem(`lube_stock_matrix_${monthToSave}`, JSON.stringify(updatedMatrix));
       if (currentUser?.id) {
         localStorage.setItem(`mypump_${currentUser.id}_lube_stock_matrix_${monthToSave}`, JSON.stringify(updatedMatrix));
         let prevStore = {};
@@ -105,6 +111,7 @@ export default function LubricantsStock() {
 
         const lubricantsStore = {
           ...prevStore,
+          products: Array.isArray(lubricantProducts) ? lubricantProducts : (prevStore.products || []),
           stockMatrixByMonth: {
             ...(prevStore.stockMatrixByMonth || {}),
             [monthToSave]: updatedMatrix
@@ -115,8 +122,11 @@ export default function LubricantsStock() {
 
         if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
         await upsertUserStationData(currentUser.id, {
+          lubricantProducts: lubricantsStore.products,
           otherAccounts: { lubricantsStock: lubricantsStore }
         }).catch(err => console.warn('[LubricantsStock] Cloud sync warning:', err));
+      } else {
+        localStorage.setItem(`lube_stock_matrix_${monthToSave}`, JSON.stringify(updatedMatrix));
       }
     } catch (err) {
       console.error('Error saving stock matrix to local storage:', err);
@@ -262,11 +272,10 @@ export default function LubricantsStock() {
     };
   }, [selectedMonth]);
 
-  // Extract catalog products list from shared lubricantProducts / productCatalog
+  // Extract catalog products strictly from active user's lubricantProducts master (zero hardcoded fallback)
   const catalogProducts = useMemo(() => {
-    let list = [];
+    const list = [];
 
-    // 1. First priority: shared lubricantProducts from AppContext
     if (Array.isArray(lubricantProducts) && lubricantProducts.length > 0) {
       lubricantProducts.forEach(item => {
         if (item && item.name) {
@@ -277,50 +286,16 @@ export default function LubricantsStock() {
             unit: item.unit || item.defaultUnit || 'Liter',
             volume: vol,
             packVolume: vol,
-            price: item.price || item.defaultPrice || 0
+            price: parseFloat(item.price || item.defaultPrice) || 0
           });
         }
       });
     }
 
-    // 2. Also incorporate any catalog items not yet in list
-    if (productCatalog && Array.isArray(productCatalog)) {
-      productCatalog.forEach(group => {
-        const catName = (group.category || '').toLowerCase();
-        if (catName.includes('lube') || catName.includes('oil') || catName.includes('additive') || catName.includes('specialt') || !catName.includes('fuel')) {
-          if (Array.isArray(group.items)) {
-            group.items.forEach(item => {
-              if (item && item.name && !list.some(p => p.name.toLowerCase() === item.name.toLowerCase())) {
-                const vol = item.defaultVolume || (item.name.toLowerCase().includes('40ml') ? 0.04 : item.name.toLowerCase().includes('500ml') ? 0.50 : 1.0);
-                list.push({
-                  id: item.id || item.name,
-                  name: item.name,
-                  unit: item.defaultUnit || 'Liter',
-                  volume: vol,
-                  packVolume: vol,
-                  price: item.defaultPrice || 0
-                });
-              }
-            });
-          }
-        }
-      });
-    }
-
-    if (list.length === 0) {
-      list = [
-        { id: '1', name: '2T Engine Oil (Pouches/Bottles)', unit: 'Liter', volume: 0.04, packVolume: 0.04, price: 15 },
-        { id: '2', name: '4T 20W-40 Bike Oil', unit: 'Liter', volume: 1.0, packVolume: 1.0, price: 380 },
-        { id: '3', name: '15W-40 Heavy Diesel Engine Oil', unit: 'Liter', volume: 1.0, packVolume: 1.0, price: 420 },
-        { id: '4', name: 'Gear Oil EP 90/140', unit: 'Liter', volume: 1.0, packVolume: 1.0, price: 350 },
-        { id: '5', name: 'Grease AP3 / MP', unit: 'Kg', volume: 1.0, packVolume: 1.0, price: 280 },
-        { id: '6', name: 'DEF / AdBlue (EcoClean)', unit: 'Liter', volume: 1.0, packVolume: 1.0, price: 65 }
-      ];
-    }
     return list.filter(p => !removedProducts.includes(p.id) && !removedProducts.includes(p.name));
-  }, [lubricantProducts, productCatalog, removedProducts]);
+  }, [lubricantProducts, removedProducts]);
 
-  // Sync active register products to shared localStorage key 'pump_lubricant_monthly_matrix'
+  // Sync active register products to user-scoped storage
   useEffect(() => {
     try {
       const activeMatrixList = catalogProducts.map(p => ({
@@ -330,12 +305,14 @@ export default function LubricantsStock() {
         unit: p.unit || 'Liter',
         price: p.price || 0
       }));
+      if (currentUser?.id) {
+        localStorage.setItem(`mypump_${currentUser.id}_lubricant_products`, JSON.stringify(activeMatrixList));
+      }
       localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify(activeMatrixList));
-      window.dispatchEvent(new Event('lubricant_matrix_updated'));
     } catch (err) {
-      console.error('Error syncing pump_lubricant_monthly_matrix:', err);
+      console.error('Error syncing lubricant products:', err);
     }
-  }, [catalogProducts]);
+  }, [catalogProducts, currentUser?.id]);
 
   // Filter products by search term
   const filteredProducts = useMemo(() => {
@@ -574,12 +551,13 @@ export default function LubricantsStock() {
       openingLiters: openLiters
     });
 
-    // Un-remove if previously deleted
+    // Un-remove if previously deleted (user-scoped)
     if (removedProducts.includes(prodName)) {
       const updatedRemoved = removedProducts.filter(p => p !== prodName);
       setRemovedProducts(updatedRemoved);
       try {
-        localStorage.setItem('lube_removed_products', JSON.stringify(updatedRemoved));
+        const key = currentUser?.id ? `mypump_${currentUser.id}_lube_removed_products` : 'lube_removed_products';
+        localStorage.setItem(key, JSON.stringify(updatedRemoved));
       } catch (err) {}
     }
 
@@ -604,11 +582,12 @@ export default function LubricantsStock() {
     }
 
     try {
-      // 1. Add to local removed list (failsafe & instant UI update)
+      // 1. Add to user-scoped removed list
       const newRemoved = Array.from(new Set([...removedProducts, targetId, targetName]));
       setRemovedProducts(newRemoved);
       try {
-        localStorage.setItem('lube_removed_products', JSON.stringify(newRemoved));
+        const key = currentUser?.id ? `mypump_${currentUser.id}_lube_removed_products` : 'lube_removed_products';
+        localStorage.setItem(key, JSON.stringify(newRemoved));
       } catch (err) {
         console.error('Error saving removed products to local storage:', err);
       }
@@ -918,7 +897,9 @@ export default function LubricantsStock() {
               ) : filteredProducts.length === 0 ? (
                 <tr>
                   <td colSpan={10 + daysArray.length * 2} className="p-8 text-center text-slate-400 font-bold">
-                    No products found matching "{searchTerm}"
+                    {searchTerm.trim()
+                      ? `No products found matching "${searchTerm}"`
+                      : 'No lubricant products added yet. Click "+ Add New Product Row" to add your station lubricants.'}
                   </td>
                 </tr>
               ) : (

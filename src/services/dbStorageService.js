@@ -222,13 +222,13 @@ export function sanitizeShiftRecord(savedRecord) {
   const sanitizedLubes = Array.isArray(rawLubes)
     ? rawLubes.map((l, idx) => ({
         id: l?.id || `lube-${idx}`,
-        productName: l?.productName || '2T Engine Oil (Pouches/Bottles)',
-        litreVolume: parseFloat(l?.litreVolume ?? l?.volume) || 0.04,
-        volume: parseFloat(l?.volume ?? l?.litreVolume) || 0.04,
+        productName: l?.productName || '',
+        litreVolume: parseFloat(l?.litreVolume ?? l?.volume) || 0,
+        volume: parseFloat(l?.volume ?? l?.litreVolume) || 0,
         soldQty: parseFloat(l?.soldQty ?? l?.soldCount) || 0,
         soldCount: parseFloat(l?.soldCount ?? l?.soldQty) || 0,
-        unitPrice: parseFloat(l?.unitPrice ?? l?.rate) || 15,
-        rate: parseFloat(l?.rate ?? l?.unitPrice) || 15,
+        unitPrice: parseFloat(l?.unitPrice ?? l?.rate) || 0,
+        rate: parseFloat(l?.rate ?? l?.unitPrice) || 0,
         totalAmount: parseFloat(l?.totalAmount) || 0
       }))
     : [];
@@ -546,6 +546,9 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       if (row.other_accounts?.ushinaDirectory) setScopedLocalData(userId, 'pump_ushina_directory', row.other_accounts.ushinaDirectory);
       if (row.other_accounts?.lubricantsStock) {
         setScopedLocalData(userId, 'lubricants', row.other_accounts.lubricantsStock);
+        if (Array.isArray(row.other_accounts.lubricantsStock.products)) {
+          setScopedLocalData(userId, 'lubricant_products', row.other_accounts.lubricantsStock.products);
+        }
         const byMonth = row.other_accounts.lubricantsStock.stockMatrixByMonth || {};
         Object.entries(byMonth).forEach(([monthKey, matrix]) => {
           if (monthKey && matrix && typeof matrix === 'object') {
@@ -555,6 +558,31 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
             } catch (e) {}
           }
         });
+      }
+      if (Array.isArray(row.lubricants_data)) {
+        setScopedLocalData(userId, 'lubricant_products', row.lubricants_data);
+      }
+      if (row.staff_attendance && typeof row.staff_attendance === 'object') {
+        if (Array.isArray(row.staff_attendance.roster)) {
+          setScopedLocalData(userId, 'staff_roster', row.staff_attendance.roster);
+        }
+        if (row.staff_attendance.attendanceRecords && typeof row.staff_attendance.attendanceRecords === 'object') {
+          setScopedLocalData(userId, 'attendance_records', row.staff_attendance.attendanceRecords);
+        }
+        if (row.staff_attendance.attendanceByMonth && typeof row.staff_attendance.attendanceByMonth === 'object') {
+          Object.entries(row.staff_attendance.attendanceByMonth).forEach(([ym, map]) => {
+            if (ym && map && typeof map === 'object') {
+              setScopedLocalData(userId, `staff_monthly_attendance_${ym}`, map);
+            }
+          });
+        }
+        if (row.staff_attendance.advancesByMonth && typeof row.staff_attendance.advancesByMonth === 'object') {
+          Object.entries(row.staff_attendance.advancesByMonth).forEach(([ym, adv]) => {
+            if (ym && adv && typeof adv === 'object') {
+              setScopedLocalData(userId, `staff_advances_${ym}`, adv);
+            }
+          });
+        }
       }
       if (row.bank_hisab) setScopedLocalData(userId, 'pump_bank_accounts_master', row.bank_hisab);
 
@@ -617,12 +645,13 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       other_accounts: {
         ushinaDirectory: defaultOverrides.ushinaDirectory || [],
         pumpExpenses: defaultOverrides.pumpExpenses || [],
+        lubricantsStock: { products: [], stockMatrixByMonth: {} },
         dailyRecords: {},
         pdfArchive: [],
         tankConfigs: defaultOverrides.tankConfigs || []
       },
       bank_hisab: defaultOverrides.bank_hisab || [],
-      staff_attendance: {},
+      staff_attendance: { roster: [], attendanceRecords: {}, attendanceByMonth: {}, advancesByMonth: {} },
       updated_at: new Date().toISOString()
     };
 
@@ -660,6 +689,7 @@ export async function upsertUserStationData(userId, snapshot = {}) {
   try {
     const existingCached = getScopedLocalData(userId, 'data', {}) || {};
     const existingLubeStock = getScopedLocalData(userId, 'lubricants', null);
+    const existingLubeProducts = getScopedLocalData(userId, 'lubricant_products', null);
     const existingRecordsByDate = getScopedLocalData(userId, 'records_by_date', null);
     const existingPdfArchive = getScopedLocalData(userId, 'pdf_archive', null);
     const existingTankConfigs = getScopedLocalData(userId, 'tank_configs', null);
@@ -670,6 +700,20 @@ export async function upsertUserStationData(userId, snapshot = {}) {
     };
     if (!incomingOther?.lubricantsStock && existingLubeStock) {
       mergedOtherAccounts.lubricantsStock = existingLubeStock;
+    }
+    if (Array.isArray(snapshot.lubricantProducts)) {
+      mergedOtherAccounts.lubricantsStock = {
+        ...(typeof mergedOtherAccounts.lubricantsStock === 'object' && mergedOtherAccounts.lubricantsStock !== null ? mergedOtherAccounts.lubricantsStock : {}),
+        products: snapshot.lubricantProducts
+      };
+    } else if (
+      Array.isArray(existingLubeProducts) &&
+      !(mergedOtherAccounts.lubricantsStock && Array.isArray(mergedOtherAccounts.lubricantsStock.products))
+    ) {
+      mergedOtherAccounts.lubricantsStock = {
+        ...(typeof mergedOtherAccounts.lubricantsStock === 'object' && mergedOtherAccounts.lubricantsStock !== null ? mergedOtherAccounts.lubricantsStock : {}),
+        products: existingLubeProducts
+      };
     }
 
     const incomingDailyRecords = snapshot.dailyRecords || snapshot.recordsByDate;
@@ -693,6 +737,24 @@ export async function upsertUserStationData(userId, snapshot = {}) {
       mergedOtherAccounts.tankConfigs = existingTankConfigs;
     }
 
+    const incomingStaff = snapshot.staffAttendance || snapshot.staff_attendance || {};
+    const existingStaff =
+      typeof existingCached.staff_attendance === 'object' && existingCached.staff_attendance !== null
+        ? existingCached.staff_attendance
+        : {};
+    const mergedStaffAttendance = {
+      ...existingStaff,
+      ...(typeof incomingStaff === 'object' && incomingStaff !== null ? incomingStaff : {}),
+      attendanceByMonth: {
+        ...(existingStaff.attendanceByMonth || {}),
+        ...(incomingStaff?.attendanceByMonth || {})
+      },
+      advancesByMonth: {
+        ...(existingStaff.advancesByMonth || {}),
+        ...(incomingStaff?.advancesByMonth || {})
+      }
+    };
+
     const payload = {
       user_id: userId,
       station_profile: snapshot.stationProfile || snapshot.station_profile || existingCached.station_profile || {},
@@ -702,12 +764,21 @@ export async function upsertUserStationData(userId, snapshot = {}) {
       daily_shifts: snapshot.dailyShifts || snapshot.daily_shifts || existingCached.daily_shifts || [],
       other_accounts: mergedOtherAccounts,
       bank_hisab: snapshot.bankEntries || snapshot.bank_hisab || existingCached.bank_hisab || [],
-      staff_attendance: snapshot.staffAttendance || snapshot.staff_attendance || existingCached.staff_attendance || {},
+      staff_attendance: mergedStaffAttendance,
       updated_at: new Date().toISOString()
     };
 
     if (mergedOtherAccounts.lubricantsStock) {
       setScopedLocalData(userId, 'lubricants', mergedOtherAccounts.lubricantsStock);
+      if (Array.isArray(mergedOtherAccounts.lubricantsStock.products)) {
+        setScopedLocalData(userId, 'lubricant_products', mergedOtherAccounts.lubricantsStock.products);
+      }
+    }
+    if (Array.isArray(mergedStaffAttendance.roster)) {
+      setScopedLocalData(userId, 'staff_roster', mergedStaffAttendance.roster);
+    }
+    if (mergedStaffAttendance.attendanceRecords && typeof mergedStaffAttendance.attendanceRecords === 'object') {
+      setScopedLocalData(userId, 'attendance_records', mergedStaffAttendance.attendanceRecords);
     }
     if (mergedOtherAccounts.dailyRecords && typeof mergedOtherAccounts.dailyRecords === 'object') {
       setScopedLocalData(userId, 'records_by_date', mergedOtherAccounts.dailyRecords);
