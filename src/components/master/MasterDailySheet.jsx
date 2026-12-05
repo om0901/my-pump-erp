@@ -47,11 +47,19 @@ import {
   Coins,
   X,
   FolderArchive,
-  FileText
+  FileText,
+  Settings
 } from 'lucide-react';
 import NumericInput from '../common/NumericInput';
 import CashDenominationModal from '../common/CashDenominationModal';
+import TanksSetupModal from './TanksSetupModal';
 import { persistShiftClosure } from '../../services/dbStorageService';
+import {
+  DEFAULT_TANK_CONFIGS,
+  formatTankCapacityTag,
+  getTankBadgeStyles,
+  normalizeTankFuelProduct
+} from '../../utils/tankConfig';
 
 export default function MasterDailySheet() {
   const { currentUser } = useAuth();
@@ -100,8 +108,61 @@ export default function MasterDailySheet() {
     pumpExpenseCategories = [],
     hasUnsavedChanges,
     markWorkspaceClean,
-    registerModuleHandlers
+    registerModuleHandlers,
+    tankConfigs = DEFAULT_TANK_CONFIGS,
+    updateTankConfigs
   } = useApp();
+
+  const [isTanksSetupOpen, setIsTanksSetupOpen] = useState(false);
+
+  const activeTankList = React.useMemo(() => {
+    return Array.isArray(tankConfigs) && tankConfigs.length > 0 ? tankConfigs : [];
+  }, [tankConfigs]);
+
+  const getLegacyDipKeysForTank = (tank, idx) => {
+    const norm = normalizeTankFuelProduct(tank?.fuelProduct);
+    const firstIdx = activeTankList.findIndex(t => normalizeTankFuelProduct(t?.fuelProduct) === norm);
+    if (firstIdx === idx) {
+      if (norm === 'MS (Petrol)') return { cmKey: 'msDipCm', litKey: 'msDipLiters' };
+      if (norm === 'HSD (Diesel)') return { cmKey: 'hsdDipCm', litKey: 'hsdDipLiters' };
+      if (norm === 'XP (Speed)') return { cmKey: 'speedDipCm', litKey: 'speedDipLiters' };
+    }
+    return null;
+  };
+
+  const getTankDipValue = (tank, idx, field) => {
+    const byTank = dips?.byTankId?.[tank.id];
+    if (byTank && byTank[field] !== undefined && byTank[field] !== null) {
+      return byTank[field];
+    }
+    const legacy = getLegacyDipKeysForTank(tank, idx);
+    if (legacy) {
+      const k = field === 'dipCm' ? legacy.cmKey : legacy.litKey;
+      return dips?.[k] !== undefined && dips?.[k] !== null ? dips[k] : '';
+    }
+    return '';
+  };
+
+  const handleTankDipChange = (tank, idx, field, val) => {
+    setDips(prev => {
+      const currentByTank = { ...(prev?.byTankId || {}) };
+      const existingEntry = { ...(currentByTank[tank.id] || {}) };
+      existingEntry[field] = val;
+      currentByTank[tank.id] = existingEntry;
+
+      const next = {
+        ...(prev || {}),
+        byTankId: currentByTank
+      };
+
+      const legacy = getLegacyDipKeysForTank(tank, idx);
+      if (legacy) {
+        const k = field === 'dipCm' ? legacy.cmKey : legacy.litKey;
+        next[k] = val;
+      }
+      return next;
+    });
+  };
 
   const todayStr = getLocalTodayDateStr();
   const isHistoricalView = selectedDate < todayStr;
@@ -1847,12 +1908,33 @@ export default function MasterDailySheet() {
       // Section 1: Underground Tank Dips & Station Fuel Rates
       drawSectionHeader('1. UNDERGROUND TANK DIPS & STATION FUEL RATES');
 
-      const tankRows = [
-        ['MS Petrol Tank', `${dips.msDipCm || 0} cm`, `${msEffectiveLitres.toLocaleString('en-IN')} L`, formatRs(rates['Motor Spirit (Petrol)'] ?? 0)],
-        ['HSD Diesel Tank', `${dips.hsdDipCm || 0} cm`, `${hsdEffectiveLitres.toLocaleString('en-IN')} L`, formatRs(rates['High Speed Diesel'] ?? 0)],
-        ['Speed Petrol Tank', `${dips.speedDipCm || 0} cm`, `${speedEffectiveLitres.toLocaleString('en-IN')} L`, formatRs(rates['Speed Petrol'] ?? rates['XP Premium Petrol'] ?? 0)],
-        ['CNG Rate Matrix', 'N/A', 'N/A', formatRs(rates['CNG'] ?? 0)]
-      ];
+      const tankRows = activeTankList.length > 0
+        ? activeTankList.map((tank, idx) => {
+            const cmVal = parseFloat(getTankDipValue(tank, idx, 'dipCm')) || 0;
+            const litVal = parseFloat(getTankDipValue(tank, idx, 'dipLiters')) || 0;
+            const normProd = normalizeTankFuelProduct(tank.fuelProduct);
+            const activeRate =
+              normProd === 'HSD (Diesel)'
+                ? (rates['High Speed Diesel'] ?? 0)
+                : normProd === 'XP (Speed)'
+                ? (rates['Speed Petrol'] ?? rates['XP Premium Petrol'] ?? 0)
+                : normProd === 'CNG'
+                ? (rates['CNG'] ?? 0)
+                : (rates['Motor Spirit (Petrol)'] ?? 0);
+            const capTag = formatTankCapacityTag(tank);
+            return [
+              `${tank.label} - ${normProd}${capTag ? ` (${capTag})` : ''}`,
+              `${cmVal} cm`,
+              `${litVal.toLocaleString('en-IN')} L`,
+              formatRs(activeRate)
+            ];
+          })
+        : [
+            ['MS Petrol Tank', `${dips.msDipCm || 0} cm`, `${msEffectiveLitres.toLocaleString('en-IN')} L`, formatRs(rates['Motor Spirit (Petrol)'] ?? 0)],
+            ['HSD Diesel Tank', `${dips.hsdDipCm || 0} cm`, `${hsdEffectiveLitres.toLocaleString('en-IN')} L`, formatRs(rates['High Speed Diesel'] ?? 0)],
+            ['Speed Petrol Tank', `${dips.speedDipCm || 0} cm`, `${speedEffectiveLitres.toLocaleString('en-IN')} L`, formatRs(rates['Speed Petrol'] ?? rates['XP Premium Petrol'] ?? 0)]
+          ];
+      tankRows.push(['CNG Rate Matrix', 'N/A', 'N/A', formatRs(rates['CNG'] ?? 0)]);
 
       autoTable(doc, {
         startY: startY,
@@ -2698,117 +2780,85 @@ export default function MasterDailySheet() {
           
           {/* 1. LEFT CARD: TANK DIP INPUTS (6 Columns) */}
           <div className="lg:col-span-6 bg-white border border-sky-200/80 rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm">
-            <div className="card-header-dark bg-[#0B2545] px-3 py-2 flex items-center justify-between">
+            <div className="card-header-dark bg-[#0B2545] px-3 py-2 flex items-center justify-between gap-2">
               <h4 className="text-[13px] font-bold text-white tracking-wide flex items-center gap-1.5">
                 <Database className="w-4 h-4 text-[#38BDF8]" /> Underground Tanks
               </h4>
-              <span className="text-[11px] font-medium text-[#BAE6FD] font-mono">Tank Dip & Density</span>
+              <button
+                type="button"
+                onClick={() => setIsTanksSetupOpen(true)}
+                className="flex items-center gap-1.5 bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/30 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer active:scale-95"
+                title="Configure station underground tanks, oil company & KL capacity"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>Tanks Set Up</span>
+              </button>
             </div>
 
             <div className="p-2.5 space-y-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {/* 1. MS Dip */}
-              <div className="flex flex-col space-y-1.5 bg-white border border-slate-200 p-2.5 rounded-xl shadow-xs">
-                <div className="flex items-center justify-between">
-                  <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">MS (Petrol)</span>
-                  <span className="bg-emerald-600 text-white font-bold px-2.5 py-0.5 rounded-lg text-[11px] shadow-xs">Tank 1</span>
-                </div>
-                
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-700 uppercase tracking-wider block mb-0.5">Dip Level (cm)</label>
-                  <NumericInput
-                    value={dips.msDipCm}
-                    onChange={(val) => setDips({ ...dips, msDipCm: val })}
-                    className="w-full bg-white text-slate-900 border border-slate-300 font-bold focus:ring-2 focus:ring-sky-500 rounded-lg text-xs px-2 py-1 text-right font-mono outline-none transition-all tabular-nums"
-                    placeholder="cm"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-0.5">
-                    <label className="text-[10px] font-semibold text-slate-700 uppercase tracking-wider">Volume (Litres)</label>
-                    <span className="text-[9px] text-slate-500 font-mono font-medium">Manual Litres</span>
-                  </div>
-                  <div className="relative flex items-center">
-                    <NumericInput
-                      value={dips.msDipLiters !== undefined && dips.msDipLiters !== null ? dips.msDipLiters : ''}
-                      onChange={(val) => setDips({ ...dips, msDipLiters: val })}
-                      className="w-full bg-white text-emerald-700 font-bold border border-slate-300 focus:ring-2 focus:ring-sky-500 rounded-lg text-xs px-2 py-1 pr-6 text-right font-mono outline-none transition-all tabular-nums"
-                      placeholder="Litres"
-                    />
-                    <span className="absolute right-2 text-[10px] font-bold text-slate-600 pointer-events-none">L</span>
-                  </div>
-                </div>
+            {activeTankList.length === 0 ? (
+              <div className="border border-dashed border-sky-300 bg-[#F0F9FF] rounded-xl p-5 text-center space-y-1.5">
+                <p className="text-xs font-bold text-slate-800">No underground tanks configured</p>
+                <p className="text-[11px] text-slate-600">
+                  Click <strong>&quot;Tanks Set Up&quot;</strong> above to add Tank 1, Tank 2, and set oil company capacities.
+                </p>
               </div>
+            ) : (
+            <div className={`grid grid-cols-1 sm:grid-cols-2 ${activeTankList.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3'} gap-2`}>
+              {activeTankList.map((tank, idx) => {
+                const badgeStyles = getTankBadgeStyles(tank.fuelProduct);
+                const capTag = formatTankCapacityTag(tank);
+                const cmVal = getTankDipValue(tank, idx, 'dipCm');
+                const litVal = getTankDipValue(tank, idx, 'dipLiters');
 
-              {/* 2. HSD Dip */}
-              <div className="flex flex-col space-y-1.5 bg-white border border-slate-200 p-2.5 rounded-xl shadow-xs">
-                <div className="flex items-center justify-between">
-                  <span className="bg-sky-50 text-sky-700 border border-sky-200 font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">HSD (Diesel)</span>
-                  <span className="bg-[#0284C7] text-white font-bold px-2.5 py-0.5 rounded-lg text-[11px] shadow-xs">Tank 2</span>
-                </div>
+                return (
+                  <div key={tank.id || idx} className="flex flex-col space-y-1.5 bg-white border border-slate-200 p-2.5 rounded-xl shadow-xs">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`${badgeStyles.productPill} font-semibold rounded-full px-2 py-0.5 text-[11px] inline-flex items-center justify-center truncate`}>
+                        {tank.fuelProduct}
+                      </span>
+                      <span className={`${badgeStyles.tankBadge} font-bold px-2 py-0.5 rounded-lg text-[11px] shadow-xs shrink-0`}>
+                        Tank {idx + 1}
+                      </span>
+                    </div>
 
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-700 uppercase tracking-wider block mb-0.5">Dip Level (cm)</label>
-                  <NumericInput
-                    value={dips.hsdDipCm}
-                    onChange={(val) => setDips({ ...dips, hsdDipCm: val })}
-                    className="w-full bg-white text-slate-900 border border-slate-300 font-bold focus:ring-2 focus:ring-sky-500 rounded-lg text-xs px-2 py-1 text-right font-mono outline-none transition-all tabular-nums"
-                    placeholder="cm"
-                  />
-                </div>
+                    {capTag && (
+                      <div className="flex items-center justify-between text-[10px] font-mono font-semibold text-slate-600 bg-slate-50 border border-slate-200/80 rounded-md px-2 py-0.5">
+                        <span>{capTag}</span>
+                        <span>{(tank.capacityLitres || 0).toLocaleString('en-IN')} L</span>
+                      </div>
+                    )}
 
-                <div>
-                  <div className="flex items-center justify-between mb-0.5">
-                    <label className="text-[10px] font-semibold text-slate-700 uppercase tracking-wider">Volume (Litres)</label>
-                    <span className="text-[9px] text-slate-500 font-mono font-medium">Manual Litres</span>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-700 uppercase tracking-wider block mb-0.5">Dip Level (cm)</label>
+                      <NumericInput
+                        value={cmVal}
+                        onChange={(val) => handleTankDipChange(tank, idx, 'dipCm', val)}
+                        className="w-full bg-white text-slate-900 border border-slate-300 font-bold focus:ring-2 focus:ring-sky-500 rounded-lg text-xs px-2 py-1 text-right font-mono outline-none transition-all tabular-nums"
+                        placeholder="cm"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-0.5">
+                        <label className="text-[10px] font-semibold text-slate-700 uppercase tracking-wider">Volume (Litres)</label>
+                        <span className="text-[9px] text-slate-500 font-mono font-medium">Manual Litres</span>
+                      </div>
+                      <div className="relative flex items-center">
+                        <NumericInput
+                          value={litVal !== undefined && litVal !== null ? litVal : ''}
+                          onChange={(val) => handleTankDipChange(tank, idx, 'dipLiters', val)}
+                          className="w-full bg-white text-emerald-700 font-bold border border-slate-300 focus:ring-2 focus:ring-sky-500 rounded-lg text-xs px-2 py-1 pr-6 text-right font-mono outline-none transition-all tabular-nums"
+                          placeholder="Litres"
+                        />
+                        <span className="absolute right-2 text-[10px] font-bold text-slate-600 pointer-events-none">L</span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="relative flex items-center">
-                    <NumericInput
-                      value={dips.hsdDipLiters !== undefined && dips.hsdDipLiters !== null ? dips.hsdDipLiters : ''}
-                      onChange={(val) => setDips({ ...dips, hsdDipLiters: val })}
-                      className="w-full bg-white text-emerald-700 font-bold border border-slate-300 focus:ring-2 focus:ring-sky-500 rounded-lg text-xs px-2 py-1 pr-6 text-right font-mono outline-none transition-all tabular-nums"
-                      placeholder="Litres"
-                    />
-                    <span className="absolute right-2 text-[10px] font-bold text-slate-600 pointer-events-none">L</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. Speed Dip */}
-              <div className="flex flex-col space-y-1.5 bg-white border border-slate-200 p-2.5 rounded-xl shadow-xs">
-                <div className="flex items-center justify-between">
-                  <span className="bg-blue-50 text-blue-800 border border-blue-200 font-semibold rounded-full px-2.5 py-0.5 text-[11px] inline-flex items-center justify-center">XP (Speed)</span>
-                  <span className="bg-[#1E3A8A] text-white font-bold px-2.5 py-0.5 rounded-lg text-[11px] shadow-xs">Tank 3</span>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-700 uppercase tracking-wider block mb-0.5">Dip Level (cm)</label>
-                  <NumericInput
-                    value={dips.speedDipCm}
-                    onChange={(val) => setDips({ ...dips, speedDipCm: val })}
-                    className="w-full bg-white text-slate-900 border border-slate-300 font-bold focus:ring-2 focus:ring-sky-500 rounded-lg text-xs px-2 py-1 text-right font-mono outline-none transition-all tabular-nums"
-                    placeholder="cm"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-0.5">
-                    <label className="text-[10px] font-semibold text-slate-700 uppercase tracking-wider">Volume (Litres)</label>
-                    <span className="text-[9px] text-slate-500 font-mono font-medium">Manual Litres</span>
-                  </div>
-                  <div className="relative flex items-center">
-                    <NumericInput
-                      value={dips.speedDipLiters !== undefined && dips.speedDipLiters !== null ? dips.speedDipLiters : ''}
-                      onChange={(val) => setDips({ ...dips, speedDipLiters: val })}
-                      className="w-full bg-white text-emerald-700 font-bold border border-slate-300 focus:ring-2 focus:ring-sky-500 rounded-lg text-xs px-2 py-1 pr-6 text-right font-mono outline-none transition-all tabular-nums"
-                      placeholder="Litres"
-                    />
-                    <span className="absolute right-2 text-[10px] font-bold text-slate-600 pointer-events-none">L</span>
-                  </div>
-                </div>
-              </div>
+                );
+              })}
             </div>
+            )}
 
             {/* Real-Time Nozzle Sales Volume Aggregation Sub-Bar */}
             <div className="pt-2 border-t border-slate-200">
@@ -4469,6 +4519,20 @@ export default function MasterDailySheet() {
         onApply={(aggregatedNotes, grandTotal) => {
           setDenominations(aggregatedNotes);
           showToast(`Applied Grand Total ₹ ${grandTotal.toLocaleString('en-IN')} to Shift Cash Settlement!`, 'success');
+        }}
+        showToast={showToast}
+      />
+
+      {/* DYNAMIC TANKS SET UP MODAL */}
+      <TanksSetupModal
+        isOpen={isTanksSetupOpen}
+        onClose={() => setIsTanksSetupOpen(false)}
+        tankConfigs={tankConfigs}
+        onSave={async (cleanedTanks) => {
+          if (updateTankConfigs) {
+            await updateTankConfigs(cleanedTanks);
+            showToast(`Saved ${cleanedTanks.length} underground tank configuration${cleanedTanks.length === 1 ? '' : 's'}!`, 'success');
+          }
         }}
         showToast={showToast}
       />

@@ -9,6 +9,7 @@ import { fetchUserStationData, upsertUserStationData } from '../services/dbStora
 import { supabase } from '../lib/supabaseClient';
 import { getTodayDateStr, getShiftRecordKey, normalizeShiftTag, formatShortShiftLabel } from '../utils/dateUtils';
 import { buildShiftReportFileName } from '../utils/shiftPdfGenerator';
+import { DEFAULT_TANK_CONFIGS, normalizeTankConfigs, toStockPatrakProductKey } from '../utils/tankConfig';
 
 const AppContext = createContext();
 
@@ -631,6 +632,23 @@ export function AppProvider({ children }) {
   const pdfArchiveRef = useRef(pdfArchive);
   pdfArchiveRef.current = pdfArchive;
 
+  const [tankConfigs, setTankConfigs] = useState(() => {
+    try {
+      const activeUser = localStorage.getItem('mypump_current_user');
+      const userId = activeUser ? JSON.parse(activeUser)?.id : null;
+      if (userId) {
+        const raw = localStorage.getItem(`mypump_${userId}_tank_configs`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return normalizeTankConfigs(parsed);
+        }
+      }
+    } catch (e) {}
+    return DEFAULT_TANK_CONFIGS;
+  });
+  const tankConfigsRef = useRef(tankConfigs);
+  tankConfigsRef.current = tankConfigs;
+
   // Load Station Profile, Product Catalog & Bank Accounts from IndexedDB on DB Ready
   useEffect(() => {
     const loadDbSettings = async () => {
@@ -753,11 +771,13 @@ export function AppProvider({ children }) {
       setRecordsByDate({});
       pdfArchiveRef.current = [];
       setPdfArchive([]);
+      tankConfigsRef.current = DEFAULT_TANK_CONFIGS;
+      setTankConfigs(DEFAULT_TANK_CONFIGS);
       return;
     }
     isHydratingRef.current = true;
 
-    // 0. Hydrate user-scoped local recordsByDate and pdfArchive immediately
+    // 0. Hydrate user-scoped local recordsByDate, pdfArchive, and tankConfigs immediately
     try {
       const localRecs = localStorage.getItem(`mypump_${currentUser.id}_records_by_date`);
       if (localRecs) {
@@ -780,6 +800,18 @@ export function AppProvider({ children }) {
       } else {
         pdfArchiveRef.current = [];
         setPdfArchive([]);
+      }
+      const localTanks = localStorage.getItem(`mypump_${currentUser.id}_tank_configs`);
+      if (localTanks) {
+        const parsedTanks = JSON.parse(localTanks);
+        if (Array.isArray(parsedTanks)) {
+          const normTanks = normalizeTankConfigs(parsedTanks);
+          tankConfigsRef.current = normTanks;
+          setTankConfigs(normTanks);
+        }
+      } else {
+        tankConfigsRef.current = DEFAULT_TANK_CONFIGS;
+        setTankConfigs(DEFAULT_TANK_CONFIGS);
       }
     } catch (e) {}
 
@@ -937,6 +969,25 @@ export function AppProvider({ children }) {
             setPdfArchive(mergedPdf);
             try {
               localStorage.setItem(`mypump_${currentUser.id}_pdf_archive`, JSON.stringify(mergedPdf));
+            } catch (e) {}
+          }
+
+          // Hydrate Underground Tank Configurations (tank_configs / other_accounts.tankConfigs)
+          const cloudTankConfigs =
+            (Array.isArray(stationRow.tank_configs) ? stationRow.tank_configs : null) ||
+            (Array.isArray(stationRow.other_accounts?.tankConfigs) ? stationRow.other_accounts.tankConfigs : null);
+          if (cloudTankConfigs && cloudTankConfigs.length > 0) {
+            const normCloudTanks = normalizeTankConfigs(cloudTankConfigs);
+            tankConfigsRef.current = normCloudTanks;
+            setTankConfigs(normCloudTanks);
+            try {
+              localStorage.setItem(`mypump_${currentUser.id}_tank_configs`, JSON.stringify(normCloudTanks));
+            } catch (e) {}
+          } else if (isNew) {
+            tankConfigsRef.current = DEFAULT_TANK_CONFIGS;
+            setTankConfigs(DEFAULT_TANK_CONFIGS);
+            try {
+              localStorage.setItem(`mypump_${currentUser.id}_tank_configs`, JSON.stringify(DEFAULT_TANK_CONFIGS));
             } catch (e) {}
           }
 
@@ -2535,7 +2586,71 @@ export function AppProvider({ children }) {
         smartMoneyEntries, setSmartMoneyEntries,
         denominations, setDenominations,
         customerList, setCustomerList,
-        loadDateSnapshot
+        loadDateSnapshot,
+        tankConfigs,
+        updateTankConfigs: async (nextList) => {
+          const cleaned = normalizeTankConfigs(nextList);
+          tankConfigsRef.current = cleaned;
+          setTankConfigs(cleaned);
+          if (currentUser?.id) {
+            try {
+              localStorage.setItem(`mypump_${currentUser.id}_tank_configs`, JSON.stringify(cleaned));
+            } catch (e) {}
+          }
+          try {
+            if (dbReady) {
+              await db.settings.put({
+                key: 'pump_tank_configs',
+                data: cleaned,
+                updatedAt: new Date().toISOString()
+              });
+              // Sync configured tanks & capacities (KL * 1000 L) into Stock Patrak db.tanks
+              const existingTanks = await db.tanks.toArray();
+              const syncedIds = new Set();
+              for (let i = 0; i < cleaned.length; i++) {
+                const cfg = cleaned[i];
+                const stockProdKey = toStockPatrakProductKey(cfg.fuelProduct);
+                const tankDisplayName = `${cfg.label} - ${stockProdKey}`;
+                const match =
+                  existingTanks.find(t => t.configId === cfg.id) ||
+                  existingTanks[i];
+                const payload = {
+                  configId: cfg.id,
+                  tankName: tankDisplayName,
+                  productType: cfg.fuelProduct,
+                  company: cfg.company,
+                  size: cfg.size,
+                  capacityKL: cfg.capacityKL,
+                  capacityLitres: cfg.capacityLitres,
+                  initialCapacity: match?.initialCapacity ?? 0
+                };
+                if (match?.id) {
+                  await db.tanks.update(match.id, payload);
+                  syncedIds.add(match.id);
+                } else {
+                  const newId = await db.tanks.add(payload);
+                  syncedIds.add(newId);
+                }
+              }
+              for (const oldTank of existingTanks) {
+                if (oldTank?.id && !syncedIds.has(oldTank.id)) {
+                  await db.tanks.delete(oldTank.id);
+                }
+              }
+              window.dispatchEvent(new Event('stock_patrak_updated'));
+              window.dispatchEvent(new Event('tank_configs_updated'));
+            }
+          } catch (err) {
+            console.warn('[updateTankConfigs] IndexedDB sync warning:', err);
+          }
+
+          if (currentUser?.id) {
+            await upsertUserStationData(currentUser.id, {
+              tankConfigs: cleaned
+            }).catch(() => {});
+          }
+          return cleaned;
+        }
       }}
     >
       {children}
@@ -2659,7 +2774,9 @@ export function useApp() {
       requestProtectedLogout: async () => {},
       confirmSaveAndProceed: async () => {},
       discardAndProceed: async () => {},
-      cancelPendingTransition: () => {}
+      cancelPendingTransition: () => {},
+      tankConfigs: DEFAULT_TANK_CONFIGS,
+      updateTankConfigs: async () => DEFAULT_TANK_CONFIGS
     };
   }
   return context;

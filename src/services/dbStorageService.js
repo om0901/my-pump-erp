@@ -572,6 +572,13 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
         setScopedLocalData(userId, 'pdf_archive', cloudPdfArchive);
       }
 
+      const cloudTankConfigs =
+        (Array.isArray(row.tank_configs) ? row.tank_configs : null) ||
+        (Array.isArray(row.other_accounts?.tankConfigs) ? row.other_accounts.tankConfigs : null);
+      if (cloudTankConfigs) {
+        setScopedLocalData(userId, 'tank_configs', cloudTankConfigs);
+      }
+
       return { data: row, isNew: false, error: null };
     }
 
@@ -611,7 +618,8 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
         ushinaDirectory: defaultOverrides.ushinaDirectory || [],
         pumpExpenses: defaultOverrides.pumpExpenses || [],
         dailyRecords: {},
-        pdfArchive: []
+        pdfArchive: [],
+        tankConfigs: defaultOverrides.tankConfigs || []
       },
       bank_hisab: defaultOverrides.bank_hisab || [],
       staff_attendance: {},
@@ -654,6 +662,7 @@ export async function upsertUserStationData(userId, snapshot = {}) {
     const existingLubeStock = getScopedLocalData(userId, 'lubricants', null);
     const existingRecordsByDate = getScopedLocalData(userId, 'records_by_date', null);
     const existingPdfArchive = getScopedLocalData(userId, 'pdf_archive', null);
+    const existingTankConfigs = getScopedLocalData(userId, 'tank_configs', null);
     const incomingOther = snapshot.otherAccounts || snapshot.other_accounts || {};
     const mergedOtherAccounts = {
       ...(typeof existingCached.other_accounts === 'object' && existingCached.other_accounts !== null ? existingCached.other_accounts : {}),
@@ -677,6 +686,13 @@ export async function upsertUserStationData(userId, snapshot = {}) {
       mergedOtherAccounts.pdfArchive = existingPdfArchive;
     }
 
+    const incomingTankConfigs = snapshot.tankConfigs || snapshot.tank_configs;
+    if (Array.isArray(incomingTankConfigs)) {
+      mergedOtherAccounts.tankConfigs = incomingTankConfigs;
+    } else if (!Array.isArray(mergedOtherAccounts.tankConfigs) && Array.isArray(existingTankConfigs)) {
+      mergedOtherAccounts.tankConfigs = existingTankConfigs;
+    }
+
     const payload = {
       user_id: userId,
       station_profile: snapshot.stationProfile || snapshot.station_profile || existingCached.station_profile || {},
@@ -698,6 +714,9 @@ export async function upsertUserStationData(userId, snapshot = {}) {
     }
     if (Array.isArray(mergedOtherAccounts.pdfArchive)) {
       setScopedLocalData(userId, 'pdf_archive', mergedOtherAccounts.pdfArchive);
+    }
+    if (Array.isArray(mergedOtherAccounts.tankConfigs)) {
+      setScopedLocalData(userId, 'tank_configs', mergedOtherAccounts.tankConfigs);
     }
 
     // 1. Immediately update namespaced local cache so UI is instantaneous

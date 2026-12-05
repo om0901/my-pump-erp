@@ -23,7 +23,8 @@ export default function StockManagement() {
     setStockLedgerHistory,
     updateReceivedStock,
     markWorkspaceClean,
-    registerModuleHandlers
+    registerModuleHandlers,
+    tankConfigs = []
   } = useApp();
   const [tanks, setTanks] = useState([]);
   const [activeTankId, setActiveTankId] = useState(null);
@@ -167,12 +168,18 @@ export default function StockManagement() {
     };
     window.addEventListener('stock_patrak_updated', handleStockSync);
     window.addEventListener('stock_patrak_sync', handleStockSync);
+    window.addEventListener('tank_configs_updated', handleStockSync);
     return () => {
       isMounted = false;
       window.removeEventListener('stock_patrak_updated', handleStockSync);
       window.removeEventListener('stock_patrak_sync', handleStockSync);
+      window.removeEventListener('tank_configs_updated', handleStockSync);
     };
   }, [activeTankId, selectedDate]);
+
+  useEffect(() => {
+    loadTanks(false);
+  }, [tankConfigs]);
 
   // 4. Ensure Date Row and Load Ledger whenever activeTankId or selectedDate changes
   useEffect(() => {
@@ -183,20 +190,66 @@ export default function StockManagement() {
 
   const loadTanks = async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
-    const requiredSheets = [
-      { id: 1, tankName: 'PETROL (MS)', productType: 'Motor Spirit (MS)' },
-      { id: 2, tankName: 'DIESEL (HSD)', productType: 'High Speed Diesel (HSD)' },
-      { id: 3, tankName: 'SMART FUEL', productType: 'Smart Fuel' },
-    ];
+    const hasConfigured = Array.isArray(tankConfigs) && tankConfigs.length > 0;
+    const requiredSheets = hasConfigured
+      ? tankConfigs.map((cfg, idx) => ({
+          id: idx + 1,
+          configId: cfg.id,
+          tankName: `${cfg.label} - ${
+            (cfg.fuelProduct || '').toLowerCase().includes('hsd') || (cfg.fuelProduct || '').toLowerCase().includes('diesel')
+              ? 'DIESEL (HSD)'
+              : (cfg.fuelProduct || '').toLowerCase().includes('xp') || (cfg.fuelProduct || '').toLowerCase().includes('speed')
+              ? 'SMART FUEL'
+              : (cfg.fuelProduct || '').toLowerCase().includes('cng')
+              ? 'CNG'
+              : 'PETROL (MS)'
+          }`,
+          productType: cfg.fuelProduct,
+          company: cfg.company,
+          size: cfg.size,
+          capacityKL: cfg.capacityKL,
+          capacityLitres: cfg.capacityLitres
+        }))
+      : [
+          { id: 1, tankName: 'PETROL (MS)', productType: 'Motor Spirit (MS)', capacityKL: 16, capacityLitres: 16000 },
+          { id: 2, tankName: 'DIESEL (HSD)', productType: 'High Speed Diesel (HSD)', capacityKL: 22, capacityLitres: 22000 },
+          { id: 3, tankName: 'SMART FUEL', productType: 'Smart Fuel', capacityKL: 9, capacityLitres: 9000 },
+        ];
 
     try {
       let tankList = await db.tanks.toArray();
       if (!tankList || tankList.length === 0) {
         tankList = [];
         for (const sheet of requiredSheets) {
-          const id = await db.tanks.add({ tankName: sheet.tankName, productType: sheet.productType, initialCapacity: 0 }).catch(() => sheet.id);
-          tankList.push({ id, ...sheet });
+          const id = await db.tanks.add({ ...sheet, initialCapacity: 0 }).catch(() => sheet.id);
+          tankList.push({ ...sheet, id });
         }
+      } else if (hasConfigured) {
+        const synced = [];
+        const usedIds = new Set();
+        for (let i = 0; i < requiredSheets.length; i++) {
+          const cfgSheet = requiredSheets[i];
+          const match = tankList.find(t => t.configId === cfgSheet.configId) || tankList[i];
+          if (match?.id) {
+            const merged = {
+              ...match,
+              configId: cfgSheet.configId,
+              tankName: cfgSheet.tankName,
+              productType: cfgSheet.productType,
+              company: cfgSheet.company,
+              size: cfgSheet.size,
+              capacityKL: cfgSheet.capacityKL,
+              capacityLitres: cfgSheet.capacityLitres
+            };
+            await db.tanks.update(match.id, merged).catch(() => {});
+            synced.push(merged);
+            usedIds.add(match.id);
+          } else {
+            const newId = await db.tanks.add({ ...cfgSheet, initialCapacity: 0 }).catch(() => cfgSheet.id);
+            synced.push({ ...cfgSheet, id: newId });
+          }
+        }
+        tankList = synced;
       }
       setTanks(tankList);
       if (tankList.length > 0) {
@@ -641,7 +694,7 @@ export default function StockManagement() {
                 <FileSpreadsheet className={`w-3.5 h-3.5 ${isActive ? 'text-[#0284C7]' : 'text-slate-600'}`} />
                 <span className="font-bold">{tank.tankName}</span>
                 <span className={`text-[10px] font-mono ${isActive ? 'text-[#0369A1] font-semibold' : 'text-slate-600 font-medium'}`}>
-                  ({tank.productType})
+                  ({tank.productType}{tank.capacityKL ? ` • ${tank.company ? tank.company + ' ' : ''}${tank.capacityKL}KL` : ''})
                 </span>
               </div>
             );
@@ -691,6 +744,11 @@ export default function StockManagement() {
               <Calendar className="w-3.5 h-3.5 text-[#0284C7]" />
               <span className="text-[12px] font-bold text-slate-900">
                 {activeTank?.tankName} — Daily Record for <span className="font-mono text-[#0284C7]">{selectedDate}</span>
+                {activeTank?.capacityLitres > 0 && (
+                  <span className="ml-2 text-[11px] font-mono font-semibold text-slate-600">
+                    (Capacity: {activeTank.capacityLitres.toLocaleString('en-IN')} L / {activeTank.capacityKL}KL)
+                  </span>
+                )}
               </span>
             </div>
           </div>
