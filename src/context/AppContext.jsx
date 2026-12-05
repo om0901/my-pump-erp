@@ -399,6 +399,8 @@ export function AppProvider({ children }) {
     } catch (e) {}
     return [];
   });
+  const lubricantProductsRef = useRef(lubricantProducts);
+  lubricantProductsRef.current = lubricantProducts;
 
   const updateLubricantProducts = useCallback((newProducts) => {
     const safeList = Array.isArray(newProducts) ? newProducts : [];
@@ -1649,17 +1651,37 @@ export function AppProvider({ children }) {
         }
 
         const lubeList = exactSnapshot.sectionB_Lubricants || exactSnapshot.secB || exactSnapshot.lubricants || exactSnapshot.lubricants_sold || [];
-        setLubricants(Array.isArray(lubeList) ? lubeList.map((l, idx) => ({
-          id: l?.id || `lube-${idx}`,
-          productName: l?.productName || '',
-          litreVolume: parseFloat(l?.litreVolume ?? l?.volume) || 0,
-          volume: parseFloat(l?.volume ?? l?.litreVolume) || 0,
-          soldQty: parseFloat(l?.soldQty ?? l?.soldCount) || 0,
-          soldCount: parseFloat(l?.soldCount ?? l?.soldQty) || 0,
-          unitPrice: parseFloat(l?.unitPrice ?? l?.rate) || 0,
-          rate: parseFloat(l?.rate ?? l?.unitPrice) || 0,
-          totalAmount: parseFloat(l?.totalAmount) || 0
-        })) : []);
+        const registeredLubeNames = new Set(
+          (Array.isArray(lubricantProductsRef.current) ? lubricantProductsRef.current : [])
+            .map(p => (p?.name || '').trim().toLowerCase())
+            .filter(Boolean)
+        );
+        const sanitizedLubeList = Array.isArray(lubeList)
+          ? lubeList
+              .map((l, idx) => ({
+                id: l?.id || `lube-${idx}`,
+                productName: l?.productName || '',
+                litreVolume: parseFloat(l?.litreVolume ?? l?.volume) || 0,
+                volume: parseFloat(l?.volume ?? l?.litreVolume) || 0,
+                soldQty: parseFloat(l?.soldQty ?? l?.soldCount) || 0,
+                soldCount: parseFloat(l?.soldCount ?? l?.soldQty) || 0,
+                unitPrice: parseFloat(l?.unitPrice ?? l?.rate) || 0,
+                rate: parseFloat(l?.rate ?? l?.unitPrice) || 0,
+                totalAmount: parseFloat(l?.totalAmount) || 0
+              }))
+              .filter(l => {
+                const nameKey = (l.productName || '').trim().toLowerCase();
+                const isRegistered = nameKey && registeredLubeNames.has(nameKey);
+                const hasQtyOrTotal = (parseFloat(l.soldQty) || 0) > 0 || (parseFloat(l.totalAmount) || 0) > 0;
+                const isLegacyDefault = nameKey === '2t engine oil (pouches/bottles)' || !nameKey;
+                // Remove legacy zero-qty 2T placeholder rows or zero-qty rows when not registered
+                if (!hasQtyOrTotal && (isLegacyDefault || registeredLubeNames.size === 0) && !isRegistered) {
+                  return false;
+                }
+                return true;
+              })
+          : [];
+        setLubricants(sanitizedLubeList);
 
         const jamaList = exactSnapshot.sectionC_Crediters || exactSnapshot.secC || exactSnapshot.jamaEntries || exactSnapshot.customer_transactions?.sectionC_jamaRecoveries;
         setJamaEntries(Array.isArray(jamaList) ? jamaList : []);
