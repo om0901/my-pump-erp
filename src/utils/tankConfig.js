@@ -116,22 +116,61 @@ export function normalizeTankConfigs(list) {
   });
 }
 
-export function getTankBadgeStyles(fuelProduct) {
-  const norm = normalizeTankFuelProduct(fuelProduct);
-  if (norm === 'HSD (Diesel)') {
+export function getFuelProductColorScheme(fuelProduct) {
+  const s = (fuelProduct || '').toLowerCase();
+  if (s.includes('hsd') || s.includes('diesel')) {
     return {
-      productPill: 'bg-sky-50 text-sky-700 border border-sky-200',
-      tankBadge: 'bg-[#0284C7] text-white'
+      key: 'diesel',
+      productPill: 'bg-sky-50 text-sky-800 border border-sky-300',
+      tankBadge: 'bg-[#0284C7] text-white border border-sky-600',
+      activeTab: 'bg-[#0284C7] text-white border border-sky-600 font-semibold shadow-sm',
+      softTint: 'bg-sky-50 text-sky-800 border border-sky-300',
+      iconActive: 'text-white',
+      iconInactive: 'text-sky-700',
+      subTextActive: 'text-sky-100',
+      subTextInactive: 'text-sky-700'
     };
   }
-  if (norm === 'XP (Speed)') {
+  if (s.includes('xp') || s.includes('speed') || s.includes('smart') || s.includes('power') || s.includes('premium')) {
     return {
-      productPill: 'bg-blue-50 text-blue-800 border border-blue-200',
-      tankBadge: 'bg-[#1E3A8A] text-white'
+      key: 'smartFuel',
+      productPill: 'bg-green-100 text-green-950 border border-green-700',
+      tankBadge: 'bg-[#14532D] text-white border border-green-900',
+      activeTab: 'bg-[#14532D] text-white border border-green-900 font-semibold shadow-sm',
+      softTint: 'bg-green-100 text-green-950 border border-green-700',
+      iconActive: 'text-white',
+      iconInactive: 'text-[#14532D]',
+      subTextActive: 'text-green-100',
+      subTextInactive: 'text-green-900'
     };
   }
+  if (s.includes('cng')) {
+    return {
+      key: 'cng',
+      productPill: 'bg-orange-50 text-orange-800 border border-orange-300',
+      tankBadge: 'bg-[#EA580C] text-white border border-orange-600',
+      activeTab: 'bg-[#EA580C] text-white border border-orange-600 font-semibold shadow-sm',
+      softTint: 'bg-orange-50 text-orange-800 border border-orange-300',
+      iconActive: 'text-white',
+      iconInactive: 'text-[#EA580C]',
+      subTextActive: 'text-orange-100',
+      subTextInactive: 'text-orange-800'
+    };
+  }
+  // Petrol (MS) -> Light Green
   return {
-    productPill: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-    tankBadge: 'bg-emerald-600 text-white'
+    key: 'petrol',
+    productPill: 'bg-emerald-50 text-emerald-800 border border-emerald-300',
+    tankBadge: 'bg-emerald-400 text-slate-950 border border-emerald-500',
+    activeTab: 'bg-emerald-400 text-slate-950 border border-emerald-500 font-semibold shadow-sm',
+    softTint: 'bg-emerald-50 text-emerald-800 border border-emerald-300',
+    iconActive: 'text-slate-950',
+    iconInactive: 'text-emerald-700',
+    subTextActive: 'text-slate-900',
+    subTextInactive: 'text-emerald-800'
   };
+}
+
+export function getTankBadgeStyles(fuelProduct) {
+  return getFuelProductColorScheme(fuelProduct);
 }

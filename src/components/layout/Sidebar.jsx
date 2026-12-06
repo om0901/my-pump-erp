@@ -29,7 +29,7 @@ export default function Sidebar({ width = 260 }) {
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, isPrimary: true },
     { id: 'master-sheet', label: 'Rojmel', icon: Layers },
-    { id: 'shift-archive', label: 'Shift Archive & Reports', icon: Archive },
+    { id: 'shift-archive', label: 'Historical Data', icon: Archive },
     { id: 'stock', label: 'Stock Patrak', icon: FileSpreadsheet },
     { id: 'lubricants', label: 'Lubricants', icon: Droplet },
     { id: 'sell-patrak', label: 'Sell Patrak', icon: BarChart3 },

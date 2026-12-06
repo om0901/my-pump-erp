@@ -24,10 +24,10 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 const FUEL_PRODUCTS = [
-  { key: 'petrol', name: 'PETROL (MS)', unit: 'L', defaultRate: 94.48, color: 'text-orange-600', bg: 'bg-orange-50' },
-  { key: 'diesel', name: 'DIESEL (HSD)', unit: 'L', defaultRate: 90.16, color: 'text-blue-600', bg: 'bg-blue-50' },
-  { key: 'cng', name: 'CNG', unit: 'KG', defaultRate: 75.80, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-  { key: 'smartFuel', name: 'SMART FUEL (SPEED)', unit: 'L', defaultRate: 104.50, color: 'text-purple-600', bg: 'bg-purple-50' },
+  { key: 'petrol', name: 'PETROL (MS)', unit: 'L', defaultRate: 94.48, color: 'text-emerald-800', bg: 'bg-emerald-50' },
+  { key: 'diesel', name: 'DIESEL (HSD)', unit: 'L', defaultRate: 90.16, color: 'text-sky-800', bg: 'bg-sky-50' },
+  { key: 'cng', name: 'CNG', unit: 'KG', defaultRate: 75.80, color: 'text-orange-800', bg: 'bg-orange-50' },
+  { key: 'smartFuel', name: 'SMART FUEL (SPEED)', unit: 'L', defaultRate: 104.50, color: 'text-green-950', bg: 'bg-green-100' },
 ];
 
 const SAMPLE_MAY_PETROL_ROWS = [
@@ -848,18 +848,40 @@ export default function SellPatrak() {
       <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-sky-200 shadow-sm overflow-x-auto select-none">
         {FUEL_PRODUCTS.map((prod) => {
           const isActive = prod.key === activeProductKey;
-          const badgeClass = prod.key === 'petrol' ? 'badge-ms' : prod.key === 'diesel' ? 'badge-hsd' : prod.key === 'cng' ? 'badge-cng' : 'bg-purple-50 text-purple-700 border border-purple-200 rounded-full px-2 py-0.5 text-[10px] font-semibold';
+          const activeClass =
+            prod.key === 'petrol'
+              ? 'bg-emerald-400 text-slate-950 border border-emerald-500 font-semibold shadow-sm'
+              : prod.key === 'diesel'
+              ? 'bg-[#0284C7] text-white border border-sky-600 font-semibold shadow-sm'
+              : prod.key === 'cng'
+              ? 'bg-[#EA580C] text-white border border-orange-600 font-semibold shadow-sm'
+              : 'bg-[#14532D] text-white border border-green-900 font-semibold shadow-sm';
+          const inactiveClass =
+            prod.key === 'petrol'
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 font-semibold'
+              : prod.key === 'diesel'
+              ? 'bg-sky-50 text-sky-800 border border-sky-300 hover:bg-sky-100 font-semibold'
+              : prod.key === 'cng'
+              ? 'bg-orange-50 text-orange-800 border border-orange-300 hover:bg-orange-100 font-semibold'
+              : 'bg-green-100 text-green-950 border border-green-700 hover:bg-green-200/70 font-semibold';
+          const badgeClass =
+            prod.key === 'petrol'
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-full px-2 py-0.5 text-[10px] font-bold'
+              : prod.key === 'diesel'
+              ? 'bg-sky-50 text-sky-800 border border-sky-300 rounded-full px-2 py-0.5 text-[10px] font-bold'
+              : prod.key === 'cng'
+              ? 'bg-orange-50 text-orange-800 border border-orange-300 rounded-full px-2 py-0.5 text-[10px] font-bold'
+              : 'bg-green-100 text-green-950 border border-green-700 rounded-full px-2 py-0.5 text-[10px] font-bold';
+          const iconColor = isActive ? (prod.key === 'petrol' ? 'text-slate-950' : 'text-white') : prod.color;
           return (
             <button type="button"
               key={prod.key}
               onClick={() => setActiveProductKey(prod.key)}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs cursor-pointer transition-all duration-150 whitespace-nowrap ${
-                isActive
-                  ? 'bg-[#0284C7] text-white font-semibold shadow-sm'
-                  : 'text-slate-700 hover:text-slate-900 hover:bg-sky-50 font-medium'
+                isActive ? activeClass : inactiveClass
               }`}
             >
-              <Fuel className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-500'}`} />
+              <Fuel className={`w-3.5 h-3.5 ${iconColor}`} />
               <span>{prod.name}</span>
               <span className={badgeClass}>
                 {prod.unit}

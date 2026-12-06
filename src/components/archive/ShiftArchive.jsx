@@ -127,7 +127,7 @@ export default function ShiftArchive() {
             </div>
             <div>
               <h2 className="text-sm font-bold text-white tracking-wide flex items-center gap-2">
-                <span>Shift Archive &amp; Reports (PDF Vault)</span>
+                <span>Historical Data</span>
                 <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#0284C7] text-white">
                   {filteredReports.length} {filteredReports.length === 1 ? 'Report' : 'Reports'}
                 </span>

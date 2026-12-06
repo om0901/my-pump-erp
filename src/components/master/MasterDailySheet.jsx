@@ -2841,34 +2841,34 @@ export default function MasterDailySheet() {
                 <span className="text-[9px] font-mono text-slate-600 font-medium">Live Dispensed</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
-                {/* Petrol Sold */}
-                <div className="bg-slate-50 border border-slate-200 p-1.5 rounded-lg flex flex-col justify-between">
-                  <span className="text-[10px] font-bold text-emerald-700">MS Petrol</span>
-                  <span className="text-[12px] font-bold font-mono text-slate-900 tabular-nums">
+                {/* Petrol Sold (Light Green) */}
+                <div className="bg-emerald-50 border border-emerald-300 p-1.5 rounded-lg flex flex-col justify-between">
+                  <span className="text-[10px] font-bold text-emerald-800">MS Petrol</span>
+                  <span className="text-[12px] font-bold font-mono text-slate-950 tabular-nums">
                     {nozzleTotals.petrolLitres.toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
                   </span>
                 </div>
 
-                {/* Diesel Sold */}
-                <div className="bg-slate-50 border border-slate-200 p-1.5 rounded-lg flex flex-col justify-between">
+                {/* Diesel Sold (Blue) */}
+                <div className="bg-sky-50 border border-sky-300 p-1.5 rounded-lg flex flex-col justify-between">
                   <span className="text-[10px] font-bold text-[#0284C7]">HSD Diesel</span>
-                  <span className="text-[12px] font-bold font-mono text-slate-900 tabular-nums">
+                  <span className="text-[12px] font-bold font-mono text-slate-950 tabular-nums">
                     {nozzleTotals.dieselLitres.toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
                   </span>
                 </div>
 
-                {/* Speed Sold */}
-                <div className="bg-slate-50 border border-slate-200 p-1.5 rounded-lg flex flex-col justify-between">
-                  <span className="text-[10px] font-bold text-[#1E3A8A]">Speed Petrol</span>
-                  <span className="text-[12px] font-bold font-mono text-slate-900 tabular-nums">
+                {/* Speed Sold (Dark Green) */}
+                <div className="bg-green-100 border border-green-700 p-1.5 rounded-lg flex flex-col justify-between">
+                  <span className="text-[10px] font-bold text-[#14532D]">Speed Petrol</span>
+                  <span className="text-[12px] font-bold font-mono text-green-950 tabular-nums">
                     {nozzleTotals.speedLitres.toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
                   </span>
                 </div>
 
-                {/* CNG Sold */}
-                <div className="bg-slate-50 border border-slate-200 p-1.5 rounded-lg flex flex-col justify-between">
-                  <span className="text-[10px] font-bold text-cyan-800">CNG Total</span>
-                  <span className="text-[12px] font-bold font-mono text-slate-900 tabular-nums">
+                {/* CNG Sold (Orange) */}
+                <div className="bg-orange-50 border border-orange-300 p-1.5 rounded-lg flex flex-col justify-between">
+                  <span className="text-[10px] font-bold text-[#EA580C]">CNG Total</span>
+                  <span className="text-[12px] font-bold font-mono text-slate-950 tabular-nums">
                     {totalCngKgCombined.toLocaleString('en-IN', { minimumFractionDigits: 2 })} Kg
                   </span>
                 </div>

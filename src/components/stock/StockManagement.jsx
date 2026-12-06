@@ -12,6 +12,7 @@ import {
   Calendar
 } from 'lucide-react';
 import NumericInput from '../common/NumericInput';
+import { getFuelProductColorScheme } from '../../utils/tankConfig';
 
 export default function StockManagement() {
   const {
@@ -691,19 +692,20 @@ export default function StockManagement() {
         <div className="flex items-center gap-2 overflow-x-auto max-w-full pb-1 lg:pb-0 select-none">
           {tanks.map((tank) => {
             const isActive = tank.id === activeTankId;
+            const scheme = getFuelProductColorScheme(tank.productType || tank.tankName);
             return (
               <div
                 key={tank.id}
                 onClick={() => setActiveTankId(tank.id)}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs cursor-pointer transition-all duration-150 ${
                   isActive
-                    ? 'bg-sky-50 text-[#0369A1] border border-sky-200 border-l-4 border-l-[#0284C7] font-bold shadow-xs'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold border border-slate-300'
+                    ? `${scheme.activeTab} shadow-sm`
+                    : `${scheme.softTint} hover:opacity-90 font-semibold`
                 }`}
               >
-                <FileSpreadsheet className={`w-3.5 h-3.5 ${isActive ? 'text-[#0284C7]' : 'text-slate-600'}`} />
+                <FileSpreadsheet className={`w-3.5 h-3.5 ${isActive ? scheme.iconActive : scheme.iconInactive}`} />
                 <span className="font-bold">{tank.tankName}</span>
-                <span className={`text-[10px] font-mono ${isActive ? 'text-[#0369A1] font-semibold' : 'text-slate-600 font-medium'}`}>
+                <span className={`text-[10px] font-mono ${isActive ? `${scheme.subTextActive} font-semibold` : `${scheme.subTextInactive} font-medium`}`}>
                   ({tank.productType}{tank.capacityKL ? ` • ${tank.company ? tank.company + ' ' : ''}${tank.capacityKL}KL` : ''})
                 </span>
               </div>
@@ -750,8 +752,13 @@ export default function StockManagement() {
       {selectedDateRow && (
         <div className="bg-white border border-sky-200/80 rounded-2xl shadow-sm p-3">
           <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-200">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Calendar className="w-3.5 h-3.5 text-[#0284C7]" />
+              {activeTank && (
+                <span className={`${getFuelProductColorScheme(activeTank.productType || activeTank.tankName).tankBadge} rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide`}>
+                  {activeTank.productType}
+                </span>
+              )}
               <span className="text-[12px] font-bold text-slate-900">
                 {activeTank?.tankName} — Daily Record for <span className="font-mono text-[#0284C7]">{selectedDate}</span>
                 {activeTank?.capacityLitres > 0 && (
