@@ -50,10 +50,16 @@ export default function StockManagement() {
 
 
 
-  // 1. Initial Tank Sheets Setup
+  // 1. Initial & Dynamic Tank Sheets Sync with tankConfigs
   useEffect(() => {
-    loadTanks(true);
-  }, []);
+    loadTanks(tanks.length === 0);
+  }, [tankConfigs]);
+
+  useEffect(() => {
+    const onTankConfigChanged = () => loadTanks(false);
+    window.addEventListener('tank_configs_updated', onTankConfigChanged);
+    return () => window.removeEventListener('tank_configs_updated', onTankConfigChanged);
+  }, [tankConfigs]);
 
   // 2. Real-Time (Live) Fuel Sales Listener from Daily Entry (SHIFT DISPENSED VOLUME -> SALES L)
   useEffect(() => {
@@ -190,8 +196,8 @@ export default function StockManagement() {
 
   const loadTanks = async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
-    const hasConfigured = Array.isArray(tankConfigs) && tankConfigs.length > 0;
-    const requiredSheets = hasConfigured
+    const hasExplicitList = Array.isArray(tankConfigs);
+    const requiredSheets = hasExplicitList
       ? tankConfigs.map((cfg, idx) => ({
           id: idx + 1,
           configId: cfg.id,
@@ -200,8 +206,6 @@ export default function StockManagement() {
               ? 'DIESEL (HSD)'
               : (cfg.fuelProduct || '').toLowerCase().includes('xp') || (cfg.fuelProduct || '').toLowerCase().includes('speed')
               ? 'SMART FUEL'
-              : (cfg.fuelProduct || '').toLowerCase().includes('cng')
-              ? 'CNG'
               : 'PETROL (MS)'
           }`,
           productType: cfg.fuelProduct,
@@ -218,18 +222,12 @@ export default function StockManagement() {
 
     try {
       let tankList = await db.tanks.toArray();
-      if (!tankList || tankList.length === 0) {
-        tankList = [];
-        for (const sheet of requiredSheets) {
-          const id = await db.tanks.add({ ...sheet, initialCapacity: 0 }).catch(() => sheet.id);
-          tankList.push({ ...sheet, id });
-        }
-      } else if (hasConfigured) {
+      if (hasExplicitList) {
         const synced = [];
         const usedIds = new Set();
         for (let i = 0; i < requiredSheets.length; i++) {
           const cfgSheet = requiredSheets[i];
-          const match = tankList.find(t => t.configId === cfgSheet.configId) || tankList[i];
+          const match = tankList.find(t => t.configId === cfgSheet.configId) || tankList.find(t => !usedIds.has(t.id));
           if (match?.id) {
             const merged = {
               ...match,
@@ -247,9 +245,21 @@ export default function StockManagement() {
           } else {
             const newId = await db.tanks.add({ ...cfgSheet, initialCapacity: 0 }).catch(() => cfgSheet.id);
             synced.push({ ...cfgSheet, id: newId });
+            usedIds.add(newId);
+          }
+        }
+        for (const oldTank of tankList) {
+          if (oldTank?.id && !usedIds.has(oldTank.id)) {
+            await db.tanks.delete(oldTank.id).catch(() => {});
           }
         }
         tankList = synced;
+      } else if (!tankList || tankList.length === 0) {
+        tankList = [];
+        for (const sheet of requiredSheets) {
+          const id = await db.tanks.add({ ...sheet, initialCapacity: 0 }).catch(() => sheet.id);
+          tankList.push({ ...sheet, id });
+        }
       }
       setTanks(tankList);
       if (tankList.length > 0) {

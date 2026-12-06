@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabaseClient';
+import { upsertUserStationData } from './dbStorageService';
 
 /**
  * Generates an account-isolated storage key scoped strictly to the authenticated user.
@@ -71,28 +72,12 @@ export async function syncStationDataToCloud(userId, snapshot) {
     ...snapshot
   };
 
-  // 1. Primary Cloud Sync: public.pump_station_data table (RLS enabled)
+  // 1. Safe Primary Cloud Sync via merge-preserving upsertUserStationData
+  //    (prevents wiping tankConfigs, dailyRecords, pdfArchive, lubricants, or staff_attendance)
   try {
-    const { error: tableError } = await supabase
-      .from('pump_station_data')
-      .upsert({
-        user_id: userId,
-        station_profile: snapshot.stationProfile || {},
-        nozzle_config: snapshot.nozzles || [],
-        fuel_rates: snapshot.fuelRates || snapshot.rates || {},
-        dip_levels: snapshot.dips || {},
-        daily_shifts: snapshot.dailyShifts || [],
-        other_accounts: snapshot.otherAccounts || {},
-        bank_hisab: snapshot.bankEntries || snapshot.bank_hisab || [],
-        staff_attendance: snapshot.staffAttendance || {},
-        updated_at: payload.updated_at
-      }, { onConflict: 'user_id' });
-
-    if (!tableError) {
-      console.log('[supabaseSyncService] ✅ Postgres pump_station_data table updated');
-    }
+    await upsertUserStationData(userId, snapshot);
   } catch (err) {
-    console.warn('[supabaseSyncService] pump_station_data upsert error:', err);
+    console.warn('[supabaseSyncService] upsertUserStationData error:', err);
   }
 
   // 2. Fallback User Metadata Sync (ensures persistence even without SQL table)

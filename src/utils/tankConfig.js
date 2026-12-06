@@ -12,7 +12,7 @@ export const COMPANY_TANK_SIZES = {
   Custom: []
 };
 
-export const TANK_FUEL_PRODUCTS = ['MS (Petrol)', 'HSD (Diesel)', 'XP (Speed)', 'CNG'];
+export const TANK_FUEL_PRODUCTS = ['MS (Petrol)', 'HSD (Diesel)', 'XP (Speed)'];
 
 export const DEFAULT_TANK_CONFIGS = [
   {
@@ -69,7 +69,6 @@ export function normalizeTankFuelProduct(val) {
   const s = (val || '').toLowerCase();
   if (s.includes('hsd') || s.includes('diesel')) return 'HSD (Diesel)';
   if (s.includes('xp') || s.includes('speed') || s.includes('smart') || s.includes('power') || s.includes('premium')) return 'XP (Speed)';
-  if (s.includes('cng')) return 'CNG';
   return 'MS (Petrol)';
 }
 
@@ -77,7 +76,6 @@ export function toStockPatrakProductKey(fuelProduct) {
   const norm = normalizeTankFuelProduct(fuelProduct);
   if (norm === 'HSD (Diesel)') return 'DIESEL (HSD)';
   if (norm === 'XP (Speed)') return 'SMART FUEL';
-  if (norm === 'CNG') return 'CNG';
   return 'PETROL (MS)';
 }
 
@@ -130,12 +128,6 @@ export function getTankBadgeStyles(fuelProduct) {
     return {
       productPill: 'bg-blue-50 text-blue-800 border border-blue-200',
       tankBadge: 'bg-[#1E3A8A] text-white'
-    };
-  }
-  if (norm === 'CNG') {
-    return {
-      productPill: 'bg-cyan-50 text-cyan-800 border border-cyan-200',
-      tankBadge: 'bg-cyan-700 text-white'
     };
   }
   return {

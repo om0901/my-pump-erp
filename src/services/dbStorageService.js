@@ -601,8 +601,9 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       }
 
       const cloudTankConfigs =
-        (Array.isArray(row.tank_configs) ? row.tank_configs : null) ||
-        (Array.isArray(row.other_accounts?.tankConfigs) ? row.other_accounts.tankConfigs : null);
+        (Array.isArray(row.tank_configs) && row.tank_configs.length > 0 ? row.tank_configs : null) ||
+        (Array.isArray(row.other_accounts?.tankConfigs) ? row.other_accounts.tankConfigs : null) ||
+        (Array.isArray(row.tank_configs) ? row.tank_configs : null);
       if (cloudTankConfigs) {
         setScopedLocalData(userId, 'tank_configs', cloudTankConfigs);
       }
@@ -648,7 +649,7 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
         lubricantsStock: { products: [], stockMatrixByMonth: {} },
         dailyRecords: {},
         pdfArchive: [],
-        tankConfigs: defaultOverrides.tankConfigs || []
+        tankConfigs: defaultOverrides.tankConfigs ?? null
       },
       bank_hisab: defaultOverrides.bank_hisab || [],
       staff_attendance: { roster: [], attendanceRecords: {}, attendanceByMonth: {}, advancesByMonth: {} },
@@ -806,10 +807,22 @@ export async function upsertUserStationData(userId, snapshot = {}) {
     if (payload.nozzle_config) setScopedLocalData(userId, 'pump_nozzle_master_config', payload.nozzle_config);
     if (payload.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', payload.dip_levels);
 
-    // 2. Background Upsert to Supabase pump_station_data table
-    const { data, error } = await supabase
+    // 2. Background Upsert to Supabase pump_station_data table (include tank_configs column when supported)
+    const payloadWithTankCol = {
+      ...payload,
+      tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs) ? mergedOtherAccounts.tankConfigs : []
+    };
+
+    let { error } = await supabase
       .from('pump_station_data')
-      .upsert(payload, { onConflict: 'user_id' });
+      .upsert(payloadWithTankCol, { onConflict: 'user_id' });
+
+    if (error && (error.code === 'PGRST204' || /tank_configs/i.test(error.message || ''))) {
+      const retryRes = await supabase
+        .from('pump_station_data')
+        .upsert(payload, { onConflict: 'user_id' });
+      error = retryRes.error;
+    }
 
     if (error) {
       console.warn('[dbStorageService] Supabase upsert error:', error.message);

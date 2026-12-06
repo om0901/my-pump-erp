@@ -18,10 +18,12 @@ import {
 
 export default function TanksSetupModal({ isOpen, onClose, tankConfigs = [], onSave, showToast }) {
   const [rows, setRows] = useState([]);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setRows(normalizeTankConfigs(tankConfigs));
+      setIsSaving(false);
     }
   }, [isOpen, tankConfigs]);
 
@@ -115,6 +117,7 @@ export default function TanksSetupModal({ isOpen, onClose, tankConfigs = [], onS
   };
 
   const handleSave = async () => {
+    if (isSaving) return;
     const invalidCustom = rows.find(r => r.company === 'Custom' && parseCapacityKL(r.customKL || r.capacityKL) <= 0);
     if (invalidCustom) {
       if (showToast) {
@@ -123,9 +126,14 @@ export default function TanksSetupModal({ isOpen, onClose, tankConfigs = [], onS
       return;
     }
 
-    const cleaned = normalizeTankConfigs(rows);
-    await onSave(cleaned);
-    onClose();
+    setIsSaving(true);
+    try {
+      const cleaned = normalizeTankConfigs(rows);
+      await onSave(cleaned);
+      onClose();
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -311,10 +319,11 @@ export default function TanksSetupModal({ isOpen, onClose, tankConfigs = [], onS
           <button
             type="button"
             onClick={handleSave}
-            className="px-5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-xs shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+            disabled={isSaving}
+            className="px-5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-xs shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>Save Tanks Configuration</span>
+            <span>{isSaving ? 'Saving...' : 'Save Tanks Configuration'}</span>
           </button>
         </div>
       </div>

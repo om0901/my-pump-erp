@@ -848,7 +848,7 @@ export function AppProvider({ children }) {
         setPdfArchive([]);
       }
       const localTanks = localStorage.getItem(`mypump_${currentUser.id}_tank_configs`);
-      if (localTanks) {
+      if (localTanks !== null) {
         const parsedTanks = JSON.parse(localTanks);
         if (Array.isArray(parsedTanks)) {
           const normTanks = normalizeTankConfigs(parsedTanks);
@@ -1019,17 +1019,21 @@ export function AppProvider({ children }) {
           }
 
           // Hydrate Underground Tank Configurations (tank_configs / other_accounts.tankConfigs)
+          // Only fall back to default 3 tanks when tankConfigs is completely unset (first-time setup)
           const cloudTankConfigs =
-            (Array.isArray(stationRow.tank_configs) ? stationRow.tank_configs : null) ||
-            (Array.isArray(stationRow.other_accounts?.tankConfigs) ? stationRow.other_accounts.tankConfigs : null);
-          if (cloudTankConfigs && cloudTankConfigs.length > 0) {
+            (Array.isArray(stationRow.tank_configs) && stationRow.tank_configs.length > 0 ? stationRow.tank_configs : null) ||
+            (Array.isArray(stationRow.other_accounts?.tankConfigs) ? stationRow.other_accounts.tankConfigs : null) ||
+            (Array.isArray(stationRow.tank_configs) ? stationRow.tank_configs : null);
+          const hasLocalSavedTanks = localStorage.getItem(`mypump_${currentUser.id}_tank_configs`) !== null;
+
+          if (Array.isArray(cloudTankConfigs) && (cloudTankConfigs.length > 0 || !hasLocalSavedTanks)) {
             const normCloudTanks = normalizeTankConfigs(cloudTankConfigs);
             tankConfigsRef.current = normCloudTanks;
             setTankConfigs(normCloudTanks);
             try {
               localStorage.setItem(`mypump_${currentUser.id}_tank_configs`, JSON.stringify(normCloudTanks));
             } catch (e) {}
-          } else if (isNew) {
+          } else if (!hasLocalSavedTanks && cloudTankConfigs === null && isNew) {
             tankConfigsRef.current = DEFAULT_TANK_CONFIGS;
             setTankConfigs(DEFAULT_TANK_CONFIGS);
             try {
@@ -1126,14 +1130,15 @@ export function AppProvider({ children }) {
     // Sync to Supabase Cloud strictly scoped to authenticated user
     if (currentUser?.id) {
       try {
-        await upsertUserStationData(currentUser.id, { stationProfile: updated, rates, nozzles, dips });
+        await upsertUserStationData(currentUser.id, {
+          stationProfile: updated,
+          rates,
+          nozzles,
+          dips,
+          tankConfigs: tankConfigsRef.current
+        });
       } catch (err) {
         console.warn('upsertUserStationData error:', err);
-      }
-      try {
-        await syncStationDataToCloud(currentUser.id, { stationProfile: updated });
-      } catch (err) {
-        console.warn('syncStationDataToCloud error:', err);
       }
       try {
         await supabase.auth.updateUser({
@@ -2255,6 +2260,7 @@ export function AppProvider({ children }) {
           nozzles: s.nozzles,
           rates: s.rates,
           dips: s.dips,
+          tankConfigs: tankConfigsRef.current,
           dailyRecords: updatedRecordsMap,
           pdfArchive: pdfArchiveRef.current,
           dailyShifts: [
@@ -2267,21 +2273,11 @@ export function AppProvider({ children }) {
           ],
           otherAccounts: {
             ushinaDirectory: s.ushinaDirectory,
-            pumpExpenses: s.pumpExpenseCategories
+            pumpExpenses: s.pumpExpenseCategories,
+            tankConfigs: tankConfigsRef.current
           },
-          bankEntries: s.bankEntries,
-          staffAttendance: {}
+          bankEntries: s.bankEntries
         });
-
-        syncStationDataToCloud(currentUser.id, {
-          date: s.selectedDate,
-          shiftId: s.activeShift,
-          fuelRates: s.rates,
-          nozzles: s.nozzles,
-          dips: s.dips,
-          stationProfile: s.stationProfile,
-          lastSavedAt: new Date().toISOString()
-        }).catch(() => {});
       }
     } catch (err) {
       console.error('Explicit save error:', err);
