@@ -99,30 +99,40 @@ export default function LubricantsStock() {
     };
   }, []);
 
-  const persistStockMatrix = async (updatedMatrix, monthToSave = selectedMonth) => {
+  const lubricantProductsRef = useRef(lubricantProducts);
+  lubricantProductsRef.current = lubricantProducts;
+
+  const persistStockMatrix = async (updatedMatrix, monthToSave = selectedMonth, productsOverride = null) => {
     try {
-      if (currentUser?.id) {
-        localStorage.setItem(`mypump_${currentUser.id}_lube_stock_matrix_${monthToSave}`, JSON.stringify(updatedMatrix));
+      const uid = userIdRef.current || currentUser?.id;
+      if (uid) {
+        localStorage.setItem(`mypump_${uid}_lube_stock_matrix_${monthToSave}`, JSON.stringify(updatedMatrix));
         let prevStore = {};
         try {
-          const raw = localStorage.getItem(`mypump_${currentUser.id}_lubricants`);
+          const raw = localStorage.getItem(`mypump_${uid}_lubricants`);
           if (raw) prevStore = JSON.parse(raw) || {};
         } catch (e) {}
 
+        const resolvedProducts = Array.isArray(productsOverride)
+          ? productsOverride
+          : (Array.isArray(lubricantProductsRef.current) ? lubricantProductsRef.current : (prevStore.products || []));
+
         const lubricantsStore = {
           ...prevStore,
-          products: Array.isArray(lubricantProducts) ? lubricantProducts : (prevStore.products || []),
+          products: resolvedProducts,
           stockMatrixByMonth: {
             ...(prevStore.stockMatrixByMonth || {}),
             [monthToSave]: updatedMatrix
           },
           updatedAt: new Date().toISOString()
         };
-        localStorage.setItem(`mypump_${currentUser.id}_lubricants`, JSON.stringify(lubricantsStore));
+        localStorage.setItem(`mypump_${uid}_lubricants`, JSON.stringify(lubricantsStore));
+        localStorage.setItem(`mypump_${uid}_lubricants_products`, JSON.stringify(resolvedProducts));
+        localStorage.setItem(`mypump_${uid}_lubricant_products`, JSON.stringify(resolvedProducts));
 
         if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
-        await upsertUserStationData(currentUser.id, {
-          lubricantProducts: lubricantsStore.products,
+        await upsertUserStationData(uid, {
+          lubricantProducts: resolvedProducts,
           otherAccounts: { lubricantsStock: lubricantsStore }
         }).catch(err => console.warn('[LubricantsStock] Cloud sync warning:', err));
       } else {
@@ -208,6 +218,21 @@ export default function LubricantsStock() {
     stockMatrixRef.current = updated;
     setStockMatrix(updated);
     if (markDirty) markDirty();
+
+    const uid = userIdRef.current || currentUser?.id;
+    const activeMonth = selectedMonthRef.current || selectedMonth;
+    try {
+      if (uid) {
+        localStorage.setItem(`mypump_${uid}_lube_stock_matrix_${activeMonth}`, JSON.stringify(updated));
+      } else {
+        localStorage.setItem(`lube_stock_matrix_${activeMonth}`, JSON.stringify(updated));
+      }
+    } catch (e) {}
+
+    if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
+    cloudSyncTimerRef.current = setTimeout(() => {
+      persistStockMatrix(stockMatrixRef.current, selectedMonthRef.current || activeMonth);
+    }, 450);
   };
 
   // Modal State for Add Product Row vs Sales Entry
@@ -272,7 +297,7 @@ export default function LubricantsStock() {
     };
   }, [selectedMonth]);
 
-  // Extract catalog products strictly from active user's lubricantProducts master (zero hardcoded fallback)
+  // Extract catalog products strictly from active user's station-level lubricantProducts master
   const catalogProducts = useMemo(() => {
     const list = [];
 
@@ -292,27 +317,8 @@ export default function LubricantsStock() {
       });
     }
 
-    return list.filter(p => !removedProducts.includes(p.id) && !removedProducts.includes(p.name));
-  }, [lubricantProducts, removedProducts]);
-
-  // Sync active register products to user-scoped storage
-  useEffect(() => {
-    try {
-      const activeMatrixList = catalogProducts.map(p => ({
-        id: p.id || p.name,
-        name: p.name,
-        packVolume: p.volume || 1.0,
-        unit: p.unit || 'Liter',
-        price: p.price || 0
-      }));
-      if (currentUser?.id) {
-        localStorage.setItem(`mypump_${currentUser.id}_lubricant_products`, JSON.stringify(activeMatrixList));
-      }
-      localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify(activeMatrixList));
-    } catch (err) {
-      console.error('Error syncing lubricant products:', err);
-    }
-  }, [catalogProducts, currentUser?.id]);
+    return list;
+  }, [lubricantProducts]);
 
   // Filter products by search term
   const filteredProducts = useMemo(() => {
@@ -536,20 +542,30 @@ export default function LubricantsStock() {
       }
     }
 
-    // Add to shared Lubricants master in AppContext
-    addLubricantProduct({
+    // Add to shared station-level Lubricants master in AppContext & persist immediately
+    const updatedProducts = addLubricantProduct({
       id: existingItem ? existingItem.id : `lub-${Date.now()}`,
       name: prodName,
       unit: unitType,
       volume: packVol,
       price: priceVal
-    });
+    }) || [];
 
-    // 2. Set opening stock in matrix for current month
-    updateStockMatrix(prodName, {
-      openingTins: openTins,
-      openingLiters: openLiters
-    });
+    // 2. Set & immediately persist opening stock in matrix for current month
+    const nextMatrix = {
+      ...(stockMatrixRef.current || {}),
+      [prodName]: {
+        ...(stockMatrixRef.current?.[prodName] || {}),
+        openingTins: openTins,
+        openingLiters: openLiters,
+        receiptDate: stockMatrixRef.current?.[prodName]?.receiptDate || '',
+        receiptTins: stockMatrixRef.current?.[prodName]?.receiptTins || 0,
+        receiptLiters: stockMatrixRef.current?.[prodName]?.receiptLiters || 0
+      }
+    };
+    stockMatrixRef.current = nextMatrix;
+    setStockMatrix(nextMatrix);
+    await persistStockMatrix(nextMatrix, selectedMonth, updatedProducts);
 
     // Un-remove if previously deleted (user-scoped)
     if (removedProducts.includes(prodName)) {
@@ -608,17 +624,17 @@ export default function LubricantsStock() {
         }
       }
 
-      // 3. Clean up month stockMatrix for target product
+      // 3. Remove from shared Lubricants master in AppContext first so persistStockMatrix uses the updated list
+      const updatedProds = deleteLubricantProduct(targetId, targetName) || [];
+
+      // 4. Clean up month stockMatrix for target product and persist atomically
       const updatedMatrix = { ...(stockMatrixRef.current || stockMatrix) };
       if (updatedMatrix[targetName]) {
         delete updatedMatrix[targetName];
         stockMatrixRef.current = updatedMatrix;
         setStockMatrix(updatedMatrix);
-        persistStockMatrix(updatedMatrix, selectedMonth);
       }
-
-      // 4. Remove from shared Lubricants master in AppContext
-      deleteLubricantProduct(targetId, targetName);
+      await persistStockMatrix(updatedMatrix, selectedMonth, updatedProds);
 
       // 5. Dispatch global event
       window.dispatchEvent(new Event('pump_product_catalog_updated'));

@@ -544,11 +544,14 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       if (row.nozzle_config) setScopedLocalData(userId, 'pump_nozzle_master_config', row.nozzle_config);
       if (row.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', row.dip_levels);
       if (row.other_accounts?.ushinaDirectory) setScopedLocalData(userId, 'pump_ushina_directory', row.other_accounts.ushinaDirectory);
+      const cloudLubeProducts =
+        (Array.isArray(row.lubricants_data) && row.lubricants_data.length > 0 ? row.lubricants_data : null) ||
+        (Array.isArray(row.lubricants_products) && row.lubricants_products.length > 0 ? row.lubricants_products : null) ||
+        (Array.isArray(row.other_accounts?.lubricantsStock?.products) ? row.other_accounts.lubricantsStock.products : null) ||
+        (Array.isArray(row.lubricants_data) ? row.lubricants_data : null);
+
       if (row.other_accounts?.lubricantsStock) {
         setScopedLocalData(userId, 'lubricants', row.other_accounts.lubricantsStock);
-        if (Array.isArray(row.other_accounts.lubricantsStock.products)) {
-          setScopedLocalData(userId, 'lubricant_products', row.other_accounts.lubricantsStock.products);
-        }
         const byMonth = row.other_accounts.lubricantsStock.stockMatrixByMonth || {};
         Object.entries(byMonth).forEach(([monthKey, matrix]) => {
           if (monthKey && matrix && typeof matrix === 'object') {
@@ -559,8 +562,14 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
           }
         });
       }
-      if (Array.isArray(row.lubricants_data)) {
-        setScopedLocalData(userId, 'lubricant_products', row.lubricants_data);
+      if (Array.isArray(cloudLubeProducts)) {
+        const existingLocalProds =
+          getScopedLocalData(userId, 'lubricants_products', null) ||
+          getScopedLocalData(userId, 'lubricant_products', null);
+        if (cloudLubeProducts.length > 0 || !Array.isArray(existingLocalProds) || existingLocalProds.length === 0) {
+          setScopedLocalData(userId, 'lubricants_products', cloudLubeProducts);
+          setScopedLocalData(userId, 'lubricant_products', cloudLubeProducts);
+        }
       }
       if (row.staff_attendance && typeof row.staff_attendance === 'object') {
         if (Array.isArray(row.staff_attendance.roster)) {
@@ -690,7 +699,9 @@ export async function upsertUserStationData(userId, snapshot = {}) {
   try {
     const existingCached = getScopedLocalData(userId, 'data', {}) || {};
     const existingLubeStock = getScopedLocalData(userId, 'lubricants', null);
-    const existingLubeProducts = getScopedLocalData(userId, 'lubricant_products', null);
+    const existingLubeProducts =
+      getScopedLocalData(userId, 'lubricants_products', null) ||
+      getScopedLocalData(userId, 'lubricant_products', null);
     const existingRecordsByDate = getScopedLocalData(userId, 'records_by_date', null);
     const existingPdfArchive = getScopedLocalData(userId, 'pdf_archive', null);
     const existingTankConfigs = getScopedLocalData(userId, 'tank_configs', null);
@@ -772,6 +783,7 @@ export async function upsertUserStationData(userId, snapshot = {}) {
     if (mergedOtherAccounts.lubricantsStock) {
       setScopedLocalData(userId, 'lubricants', mergedOtherAccounts.lubricantsStock);
       if (Array.isArray(mergedOtherAccounts.lubricantsStock.products)) {
+        setScopedLocalData(userId, 'lubricants_products', mergedOtherAccounts.lubricantsStock.products);
         setScopedLocalData(userId, 'lubricant_products', mergedOtherAccounts.lubricantsStock.products);
       }
     }
@@ -807,21 +819,32 @@ export async function upsertUserStationData(userId, snapshot = {}) {
     if (payload.nozzle_config) setScopedLocalData(userId, 'pump_nozzle_master_config', payload.nozzle_config);
     if (payload.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', payload.dip_levels);
 
-    // 2. Background Upsert to Supabase pump_station_data table (include tank_configs column when supported)
-    const payloadWithTankCol = {
+    // 2. Background Upsert to Supabase pump_station_data table (include tank_configs & lubricants_data when supported)
+    const payloadWithOptionalCols = {
       ...payload,
-      tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs) ? mergedOtherAccounts.tankConfigs : []
+      tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs) ? mergedOtherAccounts.tankConfigs : [],
+      lubricants_data: Array.isArray(mergedOtherAccounts.lubricantsStock?.products)
+        ? mergedOtherAccounts.lubricantsStock.products
+        : []
     };
 
     let { error } = await supabase
       .from('pump_station_data')
-      .upsert(payloadWithTankCol, { onConflict: 'user_id' });
+      .upsert(payloadWithOptionalCols, { onConflict: 'user_id' });
 
-    if (error && (error.code === 'PGRST204' || /tank_configs/i.test(error.message || ''))) {
-      const retryRes = await supabase
+    if (error && (error.code === 'PGRST204' || /tank_configs|lubricants_data/i.test(error.message || ''))) {
+      // Retry with tank_configs only, then base payload so core data always persists
+      const { error: tankErr } = await supabase
         .from('pump_station_data')
-        .upsert(payload, { onConflict: 'user_id' });
-      error = retryRes.error;
+        .upsert({ ...payload, tank_configs: payloadWithOptionalCols.tank_configs }, { onConflict: 'user_id' });
+      if (tankErr && (tankErr.code === 'PGRST204' || /tank_configs/i.test(tankErr.message || ''))) {
+        const retryRes = await supabase
+          .from('pump_station_data')
+          .upsert(payload, { onConflict: 'user_id' });
+        error = retryRes.error;
+      } else {
+        error = tankErr;
+      }
     }
 
     if (error) {

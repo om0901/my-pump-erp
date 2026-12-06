@@ -35,7 +35,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   RotateCcw,
-  ArrowRightCircle,
   ArrowDownRight,
   ArrowUpRight,
   FileSpreadsheet,
@@ -4484,20 +4483,11 @@ export default function MasterDailySheet() {
                 if (e && e.stopPropagation) e.stopPropagation();
                 await generateShiftSummaryPdf(buildCurrentShiftPdfSnapshot(), { autoArchive: true });
               }}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-95"
-              title="Generate & Archive Shift Summary PDF Report"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-95"
+              title="Save Data, Download Rojmel Report PDF & Archive to Historical Data"
             >
               <FileText className="w-4 h-4 text-white" />
-              <span>Download Shift PDF</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSaveToNextShift}
-              className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm tracking-wide shadow-md transition-all cursor-pointer active:scale-95"
-            >
-              <span>Save To Next Shift</span>
-              <ArrowRightCircle className="w-4 h-4 text-white" />
+              <span>Save Data</span>
             </button>
           </div>
         </div>

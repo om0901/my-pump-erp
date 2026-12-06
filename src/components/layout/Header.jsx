@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { Clock, LogOut, ChevronDown, UserCheck, LogIn, UserPlus, Power, Save, Loader2, Calendar } from 'lucide-react';
+import { LogOut, ChevronDown, UserCheck, LogIn, UserPlus, Power, Save, Loader2, Calendar } from 'lucide-react';
 import { getTodayDateStr, formatDateDDMMYYYY } from '../../utils/dateUtils';
 
 export default function Header() {
@@ -10,8 +10,6 @@ export default function Header() {
     setSelectedDate,
     activeWorkingDate = selectedDate,
     setActiveWorkingDate = setSelectedDate,
-    activeShift,
-    setActiveShift,
     stationProfile,
     hasUnsavedChanges,
     commitAllChanges,
@@ -82,19 +80,6 @@ export default function Header() {
               Backdated
             </span>
           )}
-        </div>
-
-        {/* Deep Marine Navy Shift Selector */}
-        <div className="flex items-center gap-1.5 bg-[#0B2545] border border-[#163A63] rounded-xl px-2.5 py-1.5 text-xs text-white font-semibold shrink-0 shadow-xs">
-          <Clock className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-          <select
-            value={activeShift}
-            onChange={(e) => setActiveShift(e.target.value)}
-            className="bg-[#0B2545] text-white font-semibold outline-none cursor-pointer text-xs border-none"
-          >
-            <option value="Day Shift (Morning 6am - 6pm)" className="bg-[#0B2545] text-white font-medium">Day Shift (6:00 AM – 6:00 PM)</option>
-            <option value="Night Shift (Evening 6pm - 6am)" className="bg-[#0B2545] text-white font-medium">Night Shift (6:00 PM – 6:00 AM)</option>
-          </select>
         </div>
 
         {/* Unsaved Changes Indicator Pill & Global Save (Ctrl+S) */}
