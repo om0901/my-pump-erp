@@ -11,13 +11,14 @@ import {
   IndianRupee,
   Plus,
   Download,
-  Printer,
   Search,
   Calendar,
   FileSpreadsheet,
   Trash2,
   X,
-  Layers
+  Layers,
+  Pencil,
+  Save
 } from 'lucide-react';
 import NumericInput from '../common/NumericInput';
 
@@ -29,9 +30,9 @@ export default function LubricantsStock() {
     showToast,
     productCatalog,
     updateProductCatalog,
-    lubricants = [],
     lubricantProducts = [],
     addLubricantProduct = () => {},
+    updateLubricantProducts = () => {},
     deleteLubricantProduct = () => {},
     markDirty,
     registerModuleHandlers,
@@ -235,9 +236,10 @@ export default function LubricantsStock() {
     }, 450);
   };
 
-  // Modal State for Add Product Row vs Sales Entry
+  // Modal State for Add Product Row vs Sales Entry & Edit Product Modal
   const [showAddModal, setShowAddModal] = useState(false);
   const [modalTab, setModalTab] = useState('product'); // 'product' | 'entry'
+  const [editingProduct, setEditingProduct] = useState(null);
 
   // New Product Row Form State
   const [newProduct, setNewProduct] = useState({
@@ -591,6 +593,84 @@ export default function LubricantsStock() {
     showToast(`Added product "${prodName}" to Lubricants Register Matrix!`, 'success');
   };
 
+  // Edit Product Row Handlers
+  const handleOpenEditProduct = (prod) => {
+    const rowStock = stockMatrix[prod.name] || {};
+    const packVol = parseFloat(prod.packVolume ?? prod.volume) || 1.0;
+    const openTins = parseFloat(rowStock.openingTins) || 0;
+    const openLiters = rowStock.openingLiters !== undefined && rowStock.openingLiters !== '' ? (parseFloat(rowStock.openingLiters) || 0) : Number((openTins * packVol).toFixed(2));
+    const recTins = parseFloat(rowStock.receiptTins) || 0;
+    const recLiters = rowStock.receiptLiters !== undefined && rowStock.receiptLiters !== '' ? (parseFloat(rowStock.receiptLiters) || 0) : Number((recTins * packVol).toFixed(2));
+
+    setEditingProduct({
+      originalId: prod.id || prod.name,
+      originalName: prod.name,
+      name: prod.name || '',
+      volume: String(packVol),
+      unit: prod.unit || 'Liter',
+      price: String(prod.price ?? 0),
+      openingTins: String(openTins),
+      openingLiters: String(openLiters),
+      receiptTins: String(recTins),
+      receiptLiters: String(recLiters),
+      receiptDate: rowStock.receiptDate || ''
+    });
+  };
+
+  const handleSaveEditProduct = async (e) => {
+    if (e) e.preventDefault();
+    if (!editingProduct || !editingProduct.name.trim()) {
+      showToast('Please enter a product name', 'error');
+      return;
+    }
+
+    const oldName = editingProduct.originalName;
+    const newName = editingProduct.name.trim();
+    const packVol = parseFloat(editingProduct.volume) || 1.0;
+    const unitType = editingProduct.unit || 'Liter';
+    const priceVal = parseFloat(editingProduct.price) || 0;
+    const openTins = parseFloat(editingProduct.openingTins) || 0;
+    const openLiters = editingProduct.openingLiters !== '' ? (parseFloat(editingProduct.openingLiters) || 0) : Number((openTins * packVol).toFixed(2));
+    const recTins = parseFloat(editingProduct.receiptTins) || 0;
+    const recLiters = editingProduct.receiptLiters !== '' ? (parseFloat(editingProduct.receiptLiters) || 0) : Number((recTins * packVol).toFixed(2));
+
+    const nextProducts = (Array.isArray(lubricantProductsRef.current) ? lubricantProductsRef.current : []).map(item => {
+      const matchId = editingProduct.originalId && item.id === editingProduct.originalId;
+      const matchName = item.name && item.name.trim().toLowerCase() === oldName.trim().toLowerCase();
+      if (!matchId && !matchName) return item;
+      return {
+        ...item,
+        name: newName,
+        unit: unitType,
+        volume: packVol,
+        packVolume: packVol,
+        price: priceVal
+      };
+    });
+
+    const updatedProducts = updateLubricantProducts(nextProducts) || nextProducts;
+
+    const nextMatrix = { ...(stockMatrixRef.current || stockMatrix) };
+    const existingRow = nextMatrix[oldName] || {};
+    if (oldName !== newName) {
+      delete nextMatrix[oldName];
+    }
+    nextMatrix[newName] = {
+      ...existingRow,
+      openingTins: openTins,
+      openingLiters: openLiters,
+      receiptDate: editingProduct.receiptDate || existingRow.receiptDate || '',
+      receiptTins: recTins,
+      receiptLiters: recLiters
+    };
+
+    stockMatrixRef.current = nextMatrix;
+    setStockMatrix(nextMatrix);
+    await persistStockMatrix(nextMatrix, selectedMonth, updatedProducts);
+    setEditingProduct(null);
+    showToast(`Updated "${newName}" and synced to Rojmel!`, 'success');
+  };
+
   // Handle Delete Product Row from Register Matrix
   const handleDeleteProductRow = async (targetId, targetName) => {
     if (!window.confirm(`Are you sure you want to remove product row "${targetName}" from the register?`)) {
@@ -797,15 +877,6 @@ export default function LubricantsStock() {
             <Download className="w-3.5 h-3.5 text-[#38BDF8]" />
             <span>Export CSV</span>
           </button>
-
-          <button type="button"
-            onClick={handlePrintPDF}
-            className="bg-[#10325C] hover:bg-[#164075] border border-[#1E4B80] text-white font-semibold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
-            title="Print Monthly Spreadsheet Register"
-          >
-            <Printer className="w-3.5 h-3.5 text-[#38BDF8]" />
-            <span>Print Sheet</span>
-          </button>
         </div>
       </div>
 
@@ -953,15 +1024,25 @@ export default function LubricantsStock() {
                             </span>
                           </div>
 
-                          {/* Compact Red Trash Delete Button */}
-                          <button
-                            type="button"
-                            title={`Delete ${prod.name} from register`}
-                            onClick={() => handleDeleteProductRow(prod.id || prod.name, prod.name)}
-                            className="p-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 opacity-40 group-hover:opacity-100 transition-all cursor-pointer shrink-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {/* Edit & Delete Row Actions */}
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              title={`Edit ${prod.name}`}
+                              onClick={() => handleOpenEditProduct(prod)}
+                              className="p-1 rounded-lg text-slate-400 hover:text-[#0284C7] hover:bg-sky-50 transition-all cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title={`Delete ${prod.name} from register`}
+                              onClick={() => handleDeleteProductRow(prod.id || prod.name, prod.name)}
+                              className="p-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 opacity-60 group-hover:opacity-100 transition-all cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </td>
 
@@ -1450,6 +1531,169 @@ export default function LubricantsStock() {
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: EDIT LUBRICANT PRODUCT */}
+      {editingProduct && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-white border border-sky-200 rounded-2xl overflow-hidden w-full max-w-md shadow-2xl">
+            <div className="bg-[#0B2545] px-5 py-3.5 flex items-center justify-between border-b border-[#163A63]">
+              <div className="flex items-center gap-2 text-white">
+                <Pencil className="w-4 h-4 text-[#38BDF8]" />
+                <h3 className="text-sm font-bold tracking-wide">Edit Lubricant Product</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingProduct(null)}
+                className="text-sky-200 hover:text-white text-lg font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditProduct} className="p-5 space-y-3.5 font-sans">
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">PRODUCT NAME *</label>
+                <input
+                  type="text"
+                  required
+                  value={editingProduct.name}
+                  onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-900 focus:border-[#0284C7] outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">PACK VOLUME (L)</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editingProduct.volume}
+                    onChange={(e) => {
+                      const volStr = e.target.value;
+                      const volNum = parseFloat(volStr) || 1;
+                      const openTinsNum = parseFloat(editingProduct.openingTins) || 0;
+                      const recTinsNum = parseFloat(editingProduct.receiptTins) || 0;
+                      setEditingProduct({
+                        ...editingProduct,
+                        volume: volStr,
+                        openingLiters: (openTinsNum * volNum).toFixed(2),
+                        receiptLiters: (recTinsNum * volNum).toFixed(2)
+                      });
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono font-bold text-slate-900 outline-none focus:border-[#0284C7]"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">UNIT</label>
+                  <select
+                    value={editingProduct.unit}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, unit: e.target.value })}
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold text-slate-900 outline-none focus:border-[#0284C7] cursor-pointer"
+                  >
+                    <option value="Liter">Liter (L)</option>
+                    <option value="ml">Milliliter (ml)</option>
+                    <option value="Kg">Kilogram (Kg)</option>
+                    <option value="Tins/Pcs">Tins/Pcs</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">UNIT PRICE (₹ PER TIN / PACK)</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={editingProduct.price}
+                  onChange={(e) => setEditingProduct({ ...editingProduct, price: e.target.value })}
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono font-bold text-slate-900 outline-none focus:border-[#0284C7]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 bg-amber-50/50 p-3 rounded-xl border border-amber-200">
+                <div>
+                  <label className="text-[11px] font-bold text-amber-900 block mb-1">OPENING TINS</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editingProduct.openingTins}
+                    onChange={(e) => {
+                      const tinsStr = e.target.value;
+                      const tinsNum = parseFloat(tinsStr) || 0;
+                      const volNum = parseFloat(editingProduct.volume) || 1;
+                      setEditingProduct({
+                        ...editingProduct,
+                        openingTins: tinsStr,
+                        openingLiters: (tinsNum * volNum).toFixed(2)
+                      });
+                    }}
+                    className="w-full bg-white border border-amber-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900 outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-amber-900 block mb-1">OPENING LITRES</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editingProduct.openingLiters}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, openingLiters: e.target.value })}
+                    className="w-full bg-white border border-amber-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900 outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 bg-sky-50/60 p-3 rounded-xl border border-sky-200">
+                <div>
+                  <label className="text-[11px] font-bold text-sky-900 block mb-1">RECEIPT TINS</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editingProduct.receiptTins}
+                    onChange={(e) => {
+                      const tinsStr = e.target.value;
+                      const tinsNum = parseFloat(tinsStr) || 0;
+                      const volNum = parseFloat(editingProduct.volume) || 1;
+                      setEditingProduct({
+                        ...editingProduct,
+                        receiptTins: tinsStr,
+                        receiptLiters: (tinsNum * volNum).toFixed(2)
+                      });
+                    }}
+                    className="w-full bg-white border border-sky-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900 outline-none focus:border-[#0284C7]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-sky-900 block mb-1">RECEIPT LITRES</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editingProduct.receiptLiters}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, receiptLiters: e.target.value })}
+                    className="w-full bg-white border border-sky-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900 outline-none focus:border-[#0284C7]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs shadow-sm cursor-pointer flex items-center gap-1.5"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Save Changes</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

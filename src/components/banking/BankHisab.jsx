@@ -731,7 +731,7 @@ export default function BankHisab() {
 
   const handleDeleteUpi = async (id) => {
     if (String(id).startsWith('live-f-upi-')) {
-      showToast('This entry is live synced from Daily Entry Section F. Remove it from Section F.', 'info');
+      showToast('This entry is live synced from Rojmel Digital Payments. Remove it from Rojmel.', 'info');
       return;
     }
     const updatedList = upiTransactions.filter(u => u.id !== id);
@@ -766,7 +766,7 @@ export default function BankHisab() {
 
   const handleDeleteAtm = async (id) => {
     if (String(id).startsWith('live-f-atm-')) {
-      showToast('This entry is live synced from Daily Entry Section F. Remove it from Section F.', 'info');
+      showToast('This entry is live synced from Rojmel Digital Payments. Remove it from Rojmel.', 'info');
       return;
     }
     const updatedList = atmTransactions.filter(a => a.id !== id);
@@ -800,7 +800,7 @@ export default function BankHisab() {
 
   const handleDeleteSmartMoney = async (id) => {
     if (String(id).startsWith('live-f-sm-')) {
-      showToast('This entry is live synced from Daily Entry Section F. Remove it from Section F.', 'info');
+      showToast('This entry is live synced from Rojmel Digital Payments. Remove it from Rojmel.', 'info');
       return;
     }
     const updatedList = smartMoneyTransactions.filter(s => s.id !== id);

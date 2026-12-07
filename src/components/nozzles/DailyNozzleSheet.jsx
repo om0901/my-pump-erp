@@ -154,7 +154,7 @@ export default function DailyNozzleSheet() {
         setNozzles(freshNozzles.map((n, idx) => ({
           ...n,
           mpdId: n.mpdId || `MPD-${Math.ceil((idx + 1) / 4)}`,
-          nozzleId: n.nozzleId || `N${idx + 1}`,
+          nozzleId: String(n.nozzleId || `N${idx + 1}`).replace(/\s*\((MS|HSD|XP|CNG|Petrol|Diesel|Speed)\)\s*/gi, '').trim(),
           productName: n.productName || 'Motor Spirit (Petrol)',
           openingReading: parseFloat(n.openingReading) || 0,
           closingReading: parseFloat(n.closingReading) || 0,

@@ -162,7 +162,7 @@ export default function OnboardingModal({ onClose }) {
               />
             </div>
             <p className="text-[11px] text-slate-600 leading-relaxed pt-1">
-              This cash balance will automatically populate <strong>Section I (Final Shree Silak &rarr; 1. Opening Shree Silak)</strong> in your Rojmel Balance Sheet.
+              This cash balance will automatically populate <strong>Final Shree Silak &rarr; 1. Opening Shree Silak</strong> in your Rojmel Balance Sheet.
             </p>
           </div>
 

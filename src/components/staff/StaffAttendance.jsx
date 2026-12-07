@@ -31,7 +31,8 @@ import {
   AlertCircle,
   Phone,
   MapPin,
-  FileText
+  FileText,
+  Pencil
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -140,6 +141,8 @@ export default function StaffAttendance() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newEmployee, setNewEmployee] = useState({
     name: '',
+    role: '',
+    shift: 'Day Shift',
     mobile: '',
     aadhaarNumber: '',
     address: '',
@@ -148,6 +151,9 @@ export default function StaffAttendance() {
     dailyRate: '',
     monthlySalary: ''
   });
+
+  // Modal State for Editing Existing Employee
+  const [editingEmployee, setEditingEmployee] = useState(null);
 
   const daysInMonth = useMemo(() => getDaysInMonth(selectedYearMonth), [selectedYearMonth]);
 
@@ -455,6 +461,8 @@ export default function StaffAttendance() {
     const empObj = {
       id: `emp-${Date.now()}`,
       name: newEmployee.name.trim(),
+      role: (newEmployee.role || '').trim(),
+      shift: newEmployee.shift || 'Day Shift',
       mobile: newEmployee.mobile.trim(),
       aadhaarNumber: newEmployee.aadhaarNumber.trim(),
       address: newEmployee.address.trim(),
@@ -469,6 +477,8 @@ export default function StaffAttendance() {
     setShowAddModal(false);
     setNewEmployee({
       name: '',
+      role: '',
+      shift: 'Day Shift',
       mobile: '',
       aadhaarNumber: '',
       address: '',
@@ -481,6 +491,57 @@ export default function StaffAttendance() {
     await persistAttendanceState(attendanceMap, updatedRoster, advancesMap);
 
     showToast(`Added ${empObj.name} to Staff Roster!`, 'success');
+  };
+
+  // Edit Employee Handlers
+  const handleOpenEditEmployee = (emp) => {
+    setEditingEmployee({
+      id: emp.id,
+      name: emp.name || '',
+      role: emp.role || '',
+      shift: emp.shift || 'Day Shift',
+      mobile: emp.mobile || '',
+      aadhaarNumber: emp.aadhaarNumber || '',
+      address: emp.address || '',
+      openingBalance: emp.openingBalance ?? 0,
+      salaryType: emp.salaryType || 'daily',
+      dailyRate: emp.dailyRate ?? '',
+      monthlySalary: emp.monthlySalary ?? ''
+    });
+  };
+
+  const handleSaveEditEmployee = async (e) => {
+    if (e) e.preventDefault();
+    if (!editingEmployee || !editingEmployee.name.trim()) {
+      showToast('Employee name is required', 'error');
+      return;
+    }
+
+    const isMonthly = editingEmployee.salaryType === 'monthly';
+    const mSalary = parseFloat(editingEmployee.monthlySalary) || 0;
+    const dRate = parseFloat(editingEmployee.dailyRate) || (isMonthly && daysInMonth > 0 ? Number((mSalary / daysInMonth).toFixed(2)) : 500);
+
+    const updatedRoster = roster.map(emp => {
+      if (emp.id !== editingEmployee.id) return emp;
+      return {
+        ...emp,
+        name: editingEmployee.name.trim(),
+        role: (editingEmployee.role || '').trim(),
+        shift: editingEmployee.shift || 'Day Shift',
+        mobile: (editingEmployee.mobile || '').trim(),
+        aadhaarNumber: (editingEmployee.aadhaarNumber || '').trim(),
+        address: (editingEmployee.address || '').trim(),
+        openingBalance: parseFloat(editingEmployee.openingBalance) || 0,
+        salaryType: editingEmployee.salaryType || 'daily',
+        dailyRate: dRate,
+        monthlySalary: mSalary || (dRate * daysInMonth)
+      };
+    });
+
+    setRoster(updatedRoster);
+    setEditingEmployee(null);
+    await persistAttendanceState(attendanceMap, updatedRoster, advancesMap);
+    showToast(`Updated ${editingEmployee.name.trim()} profile!`, 'success');
   };
 
   // Update Salary Type for an Employee
@@ -1018,9 +1079,16 @@ export default function StaffAttendance() {
                           <span className="group-hover/name:underline truncate">{emp.name}</span>
                           <CreditCard className="w-3.5 h-3.5 text-orange-500 shrink-0 opacity-80 group-hover/name:opacity-100" />
                         </div>
-                        <div className="text-[10px] text-slate-500 font-semibold flex items-center gap-1">
-                          <Phone className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span className="truncate">{emp.mobile || 'No Mobile'}</span>
+                        <div className="text-[10px] text-slate-500 font-semibold flex items-center gap-1.5 flex-wrap mt-0.5">
+                          <span className="inline-flex items-center gap-1 truncate">
+                            <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                            <span className="truncate">{emp.mobile || 'No Mobile'}</span>
+                          </span>
+                          {emp.role && (
+                            <span className="px-1.5 py-0.2 rounded bg-sky-50 text-[#0284C7] border border-sky-200 text-[9px] font-bold">
+                              {emp.role}
+                            </span>
+                          )}
                         </div>
                       </td>
 
@@ -1119,14 +1187,23 @@ export default function StaffAttendance() {
                       </td>
 
                       {/* Actions */}
-                      <td className="px-3 py-2 text-center min-w-[80px]">
-                        <button type="button"
-                          onClick={() => handleDeleteEmployee(emp.id)}
-                          className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                          title="Remove Employee"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                      <td className="px-3 py-2 text-center min-w-[95px]">
+                        <div className="inline-flex items-center justify-center gap-1">
+                          <button type="button"
+                            onClick={() => handleOpenEditEmployee(emp)}
+                            className="p-1.5 rounded-md text-slate-500 hover:text-[#0284C7] hover:bg-sky-50 transition-colors cursor-pointer"
+                            title={`Edit ${emp.name}`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button type="button"
+                            onClick={() => handleDeleteEmployee(emp.id)}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                            title="Remove Employee"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1557,6 +1634,36 @@ export default function StaffAttendance() {
                 </div>
               </div>
 
+              {/* Employee Role & Shift */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    Role / Designation
+                  </label>
+                  <input
+                    type="text"
+                    value={newEmployee.role}
+                    onChange={(e) => setNewEmployee({ ...newEmployee, role: e.target.value })}
+                    placeholder="e.g. Attendant, Cashier, Manager"
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    Assigned Shift
+                  </label>
+                  <select
+                    value={newEmployee.shift}
+                    onChange={(e) => setNewEmployee({ ...newEmployee, shift: e.target.value })}
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-blue-500 focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                  >
+                    <option value="Day Shift">Day Shift</option>
+                    <option value="Night Shift">Night Shift</option>
+                    <option value="Both Shifts">Both Shifts</option>
+                  </select>
+                </div>
+              </div>
+
               {/* Employee Address */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
@@ -1659,6 +1766,180 @@ export default function StaffAttendance() {
                   className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold shadow-md transition-all active:scale-95 cursor-pointer"
                 >
                   Add Employee to Roster
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal to Edit Existing Staff Profile */}
+      {editingEmployee && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-white border border-sky-200 rounded-3xl overflow-hidden w-full max-w-lg shadow-2xl max-h-[90vh] flex flex-col">
+            <div className="bg-[#0B2545] px-6 py-4 flex items-center justify-between border-b border-[#163A63] shrink-0">
+              <div className="flex items-center gap-2.5 text-white">
+                <Pencil className="w-4 h-4 text-[#38BDF8]" />
+                <h3 className="text-sm font-bold tracking-wide">Edit Staff Profile</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingEmployee(null)}
+                className="text-sky-200 hover:text-white text-lg font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditEmployee} className="p-6 space-y-3.5 text-xs font-semibold overflow-y-auto">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Employee Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editingEmployee.name}
+                  onChange={(e) => setEditingEmployee({ ...editingEmployee, name: e.target.value })}
+                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-[#0284C7] outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Role / Designation</label>
+                  <input
+                    type="text"
+                    value={editingEmployee.role}
+                    onChange={(e) => setEditingEmployee({ ...editingEmployee, role: e.target.value })}
+                    placeholder="e.g. Attendant, Cashier, Manager"
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-[#0284C7] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Assigned Shift</label>
+                  <select
+                    value={editingEmployee.shift}
+                    onChange={(e) => setEditingEmployee({ ...editingEmployee, shift: e.target.value })}
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-[#0284C7] outline-none cursor-pointer"
+                  >
+                    <option value="Day Shift">Day Shift</option>
+                    <option value="Night Shift">Night Shift</option>
+                    <option value="Both Shifts">Both Shifts</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Phone / Mobile Number</label>
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    value={editingEmployee.mobile}
+                    onChange={(e) => setEditingEmployee({ ...editingEmployee, mobile: e.target.value.replace(/\D/g, '') })}
+                    className="w-full bg-white text-slate-900 font-mono border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-[#0284C7] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Aadhaar Number</label>
+                  <input
+                    type="text"
+                    maxLength={12}
+                    value={editingEmployee.aadhaarNumber}
+                    onChange={(e) => setEditingEmployee({ ...editingEmployee, aadhaarNumber: e.target.value.replace(/\D/g, '') })}
+                    className="w-full bg-white text-slate-900 font-mono border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-[#0284C7] outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Address</label>
+                <input
+                  type="text"
+                  value={editingEmployee.address}
+                  onChange={(e) => setEditingEmployee({ ...editingEmployee, address: e.target.value })}
+                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-[#0284C7] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Opening Balance (₹)</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={editingEmployee.openingBalance}
+                  onChange={(e) => setEditingEmployee({ ...editingEmployee, openingBalance: e.target.value })}
+                  className="w-full bg-white text-slate-900 font-mono border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-[#0284C7] text-right outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Salary Calculation Basis *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingEmployee({ ...editingEmployee, salaryType: 'daily' })}
+                    className={`p-2.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer ${
+                      editingEmployee.salaryType === 'daily'
+                        ? 'bg-[#0284C7] text-white border-[#0284C7]'
+                        : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    Daily Wage (₹ / Day)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingEmployee({ ...editingEmployee, salaryType: 'monthly' })}
+                    className={`p-2.5 rounded-xl border text-xs font-extrabold transition-all cursor-pointer ${
+                      editingEmployee.salaryType === 'monthly'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    Fixed Monthly (₹ / Month)
+                  </button>
+                </div>
+              </div>
+
+              {editingEmployee.salaryType === 'monthly' ? (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Fixed Monthly Salary (₹ / Month) *</label>
+                  <input
+                    type="number"
+                    required
+                    step="100"
+                    value={editingEmployee.monthlySalary}
+                    onChange={(e) => setEditingEmployee({ ...editingEmployee, monthlySalary: e.target.value })}
+                    className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-emerald-700 font-mono font-bold outline-none focus:border-[#0284C7]"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Daily Salary Wage Rate (₹ / Day) *</label>
+                  <input
+                    type="number"
+                    required
+                    step="10"
+                    value={editingEmployee.dailyRate}
+                    onChange={(e) => setEditingEmployee({ ...editingEmployee, dailyRate: e.target.value })}
+                    className="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-emerald-700 font-mono font-bold outline-none focus:border-[#0284C7]"
+                  />
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setEditingEmployee(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 border border-slate-300 text-slate-700 font-bold hover:bg-slate-200 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Save Changes</span>
                 </button>
               </div>
             </form>

@@ -108,6 +108,7 @@ export default function MasterDailySheet() {
     hasUnsavedChanges,
     markWorkspaceClean,
     registerModuleHandlers,
+    commitAllChanges,
     tankConfigs = DEFAULT_TANK_CONFIGS,
     updateTankConfigs
   } = useApp();
@@ -1465,10 +1466,10 @@ export default function MasterDailySheet() {
       } catch (err) {}
 
       const newNozzles = [
-        { _localId: Date.now() + Math.random(), date: selectedDate, mpdId: newMpdId, nozzleId: `N${startIdx} (MS)`, productName: 'Motor Spirit (Petrol)', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: msRate, totalAmount: 0, shiftId: activeShift },
-        { _localId: Date.now() + Math.random(), date: selectedDate, mpdId: newMpdId, nozzleId: `N${startIdx + 1} (MS)`, productName: 'Motor Spirit (Petrol)', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: msRate, totalAmount: 0, shiftId: activeShift },
-        { _localId: Date.now() + Math.random(), date: selectedDate, mpdId: newMpdId, nozzleId: `N${startIdx + 2} (HSD)`, productName: 'High Speed Diesel', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: hsdRate, totalAmount: 0, shiftId: activeShift },
-        { _localId: Date.now() + Math.random(), date: selectedDate, mpdId: newMpdId, nozzleId: `N${startIdx + 3} (HSD)`, productName: 'High Speed Diesel', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: hsdRate, totalAmount: 0, shiftId: activeShift }
+        { _localId: Date.now() + Math.random(), date: selectedDate, mpdId: newMpdId, nozzleId: `N${startIdx}`, productName: 'Motor Spirit (Petrol)', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: msRate, totalAmount: 0, shiftId: activeShift },
+        { _localId: Date.now() + Math.random(), date: selectedDate, mpdId: newMpdId, nozzleId: `N${startIdx + 1}`, productName: 'Motor Spirit (Petrol)', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: msRate, totalAmount: 0, shiftId: activeShift },
+        { _localId: Date.now() + Math.random(), date: selectedDate, mpdId: newMpdId, nozzleId: `N${startIdx + 2}`, productName: 'High Speed Diesel', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: hsdRate, totalAmount: 0, shiftId: activeShift },
+        { _localId: Date.now() + Math.random(), date: selectedDate, mpdId: newMpdId, nozzleId: `N${startIdx + 3}`, productName: 'High Speed Diesel', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: hsdRate, totalAmount: 0, shiftId: activeShift }
       ];
 
       setNozzles(prev => {
@@ -1536,7 +1537,7 @@ export default function MasterDailySheet() {
         _localId: Date.now() + Math.random(),
         date: selectedDate,
         mpdId: targetMpdId,
-        nozzleId: `N${nextNozzleNum} (${isDiesel ? 'HSD' : 'MS'})`,
+        nozzleId: `N${nextNozzleNum}`,
         productName: defaultProduct,
         openingReading: 0,
         closingReading: 0,
@@ -1649,17 +1650,14 @@ export default function MasterDailySheet() {
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
     try {
-      const uList = (Array.isArray(ushinaDirectoryList) && ushinaDirectoryList.length > 0)
-        ? ushinaDirectoryList
-        : (Array.isArray(ushinaDirectory) && ushinaDirectory.length > 0 ? ushinaDirectory : []);
-      const defaultParty = uList[0] || { id: 'ush-1', name: 'om' };
       setOtherIncomeEntries(prev => [
         ...(Array.isArray(prev) ? prev : []),
         {
           id: Date.now() + Math.random(),
-          accountId: defaultParty.id,
-          partyName: defaultParty.name,
-          category: defaultParty.name,
+          accountId: null,
+          partyName: 'Other Income',
+          category: 'Other Income',
+          isStandaloneOtherIncome: true,
           description: '',
           amount: 0
         }
@@ -1928,8 +1926,8 @@ export default function MasterDailySheet() {
 
       startY = doc.lastAutoTable.finalY + 6;
 
-      // Section 2: Nozzle Readings & Fuel Sales (MPDs)
-      drawSectionHeader(`2. SECTION A: NOZZLE READINGS (${activeMpdIds.length} MPDs | ${nozzles.length} Nozzles)`);
+      // Nozzle Readings & Fuel Sales (MPDs)
+      drawSectionHeader(`2. NOZZLE READINGS (${activeMpdIds.length} MPDs | ${nozzles.length} Nozzles)`);
 
       const nozzleRows = nozzles.map(n => {
         const mpdId = getMpdIdForNozzle(n, nozzles.indexOf(n));
@@ -1976,8 +1974,8 @@ export default function MasterDailySheet() {
 
       startY = doc.lastAutoTable.finalY + 6;
 
-      // Section 3: Lubricants & Inventory
-      drawSectionHeader('3. SECTION B: LUBRICANTS & OIL INVENTORY SALES');
+      // Lubricants & Inventory
+      drawSectionHeader('3. LUBRICANTS & OIL INVENTORY SALES');
 
       const lubeRows = lubricants.filter(l => (parseFloat(l.soldQty ?? l.soldCount ?? 0)) > 0).map(l => [
         l.productName,
@@ -2340,27 +2338,25 @@ export default function MasterDailySheet() {
               const cleanJama = (acc.jamaEntries || []).filter(j => !(j.fromDailyShift && j.date === selectedDate && j.shiftId === activeShift));
               const cleanUdhar = (acc.udharEntries || []).filter(u => !(u.fromDailyShift && u.date === selectedDate && u.shiftId === activeShift));
 
-              // Find Section D matching entries (JAMA)
+              // Find Other Income matching Ushina accounts (standalone "Other Income" NEVER routes to Ushina Khata)
               const newJamaFromSecD = (otherIncomeEntries || [])
                 .filter(inc => {
                   const amt = parseFloat(inc.amount) || 0;
                   if (amt <= 0) return false;
-                  let cat = (inc.category || '').trim().toLowerCase();
+                  const cat = (inc.category || '').trim().toLowerCase();
+                  if (cat === 'other income' || inc.isStandaloneOtherIncome) return false;
                   const desc = (inc.description || '').trim().toLowerCase();
                   const pName = (inc.partyName || '').trim().toLowerCase();
                   const accId = (inc.accountId || '').trim().toLowerCase();
                   const currentAccId = (acc.id || '').trim().toLowerCase();
 
-                  if (!cat && !pName && aIdx === 0) cat = accName;
                   return (
                     cat === accName ||
                     pName === accName ||
                     (accId && accId === currentAccId) ||
                     desc === accName ||
                     (cat === 'ushina khata' && desc === accName) ||
-                    (cat === 'ushina' && desc === accName) ||
-                    (cat === 'other income' && desc === accName) ||
-                    currentUshina.length === 1
+                    (cat === 'ushina' && desc === accName)
                   );
                 })
                 .map((inc, iIdx) => ({
@@ -3052,7 +3048,7 @@ export default function MasterDailySheet() {
                             <td className="p-1.5 text-center">
                               <input
                                 type="text"
-                                value={n.nozzleId}
+                                value={String(n.nozzleId || '').replace(/\s*\((MS|HSD|XP|CNG|Petrol|Diesel|Speed)\)\s*/gi, '').trim()}
                                 onChange={(e) => handleNozzleChange(realIdx, 'nozzleId', e.target.value)}
                                 className="w-20 bg-white dark:bg-[#172033] border border-slate-300 dark:border-[#23304a] text-blue-700 dark:text-blue-400 font-mono font-bold text-xs px-1.5 py-1 rounded text-center outline-none focus:ring-2 focus:ring-blue-500"
                               />
@@ -3153,7 +3149,7 @@ export default function MasterDailySheet() {
         <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-xl space-y-2 mt-2.5">
           <div className="flex items-center justify-between">
             <h4 className="text-[12px] font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
-              <IndianRupee className="w-3.5 h-3.5 text-emerald-700" /> Section A: Fuel Product Sales Rakam Summary
+              <IndianRupee className="w-3.5 h-3.5 text-emerald-700" /> Fuel Product Sales Rakam Summary
             </h4>
             <span className="text-[11px] font-semibold text-slate-700 font-mono">
               Total Volume: {totalFuelSalesLitres.toLocaleString('en-IN', { minimumFractionDigits: 2 })} L
@@ -3211,7 +3207,7 @@ export default function MasterDailySheet() {
           <div className="flex items-center gap-2">
             <Droplet className="w-4 h-4 text-[#38BDF8]" />
             <h3 className="text-[13px] font-bold text-white tracking-wide">
-              Lubricants Matrix (Section B: Inventory Sales)
+              Lubricants Matrix (Inventory Sales)
             </h3>
           </div>
           <div>
@@ -3368,7 +3364,7 @@ export default function MasterDailySheet() {
               <div className="flex items-center gap-2">
                 <IndianRupee className="w-4 h-4 text-[#38BDF8]" />
                 <h3 className="text-[13px] font-bold text-white tracking-wide">
-                  Section C: Creditors (Jama Recovery)
+                  Creditors (Jama Recovery)
                 </h3>
               </div>
               <div>
@@ -3476,7 +3472,7 @@ export default function MasterDailySheet() {
               <div className="flex items-center gap-2">
                 <Coins className="w-4 h-4 text-[#38BDF8]" />
                 <h3 className="text-[13px] font-bold text-white tracking-wide">
-                  Section D: Other Income
+                  Other Income
                 </h3>
               </div>
               <div>
@@ -3500,8 +3496,10 @@ export default function MasterDailySheet() {
             <div className="space-y-1.5">
               {otherIncomeEntries.map((i, idx) => {
                 const partyList = (Array.isArray(ushinaDirectoryList) && ushinaDirectoryList.length > 0) ? ushinaDirectoryList : ushinaDirectory;
-                const activeParty = partyList.find(p => p.id === i.accountId || p.name === i.category || p.name === i.partyName) || partyList[0] || { id: 'ush-1', name: 'om' };
-                const currentCategory = i.category || activeParty.name;
+                const currentCategory = i.category || i.partyName || 'Other Income';
+                const activeParty = currentCategory === 'Other Income'
+                  ? null
+                  : (partyList.find(p => p.id === i.accountId || p.name === currentCategory) || null);
 
                 return (
                   <div key={i.id || `inc-${idx}`} className="p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
@@ -3510,24 +3508,29 @@ export default function MasterDailySheet() {
                         value={currentCategory}
                         onChange={(e) => {
                           const val = e.target.value;
-                          const selectedAcc = partyList.find(p => p.name === val) || null;
+                          const isStandalone = val === 'Other Income';
+                          const selectedAcc = isStandalone ? null : (partyList.find(p => p.name === val) || null);
                           const updated = [...otherIncomeEntries];
                           updated[idx] = {
                             ...updated[idx],
                             category: val,
                             partyName: val,
-                            accountId: selectedAcc?.id || updated[idx]?.accountId || null
+                            accountId: isStandalone ? null : (selectedAcc?.id || updated[idx]?.accountId || null),
+                            isStandaloneOtherIncome: isStandalone
                           };
                           setOtherIncomeEntries(updated);
                         }}
                         className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 text-xs outline-none cursor-pointer font-semibold"
                       >
+                        <option value="Other Income" className="bg-white text-slate-900">
+                          Other Income
+                        </option>
                         {partyList.map(party => (
                           <option key={party.id || party.name} value={party.name} className="bg-white text-slate-900">
                             {party.name}
                           </option>
                         ))}
-                        {currentCategory && !partyList.some(p => p.name === currentCategory) && (
+                        {currentCategory && currentCategory !== 'Other Income' && !partyList.some(p => p.name === currentCategory) && (
                           <option value={currentCategory} className="bg-white text-slate-900">{currentCategory}</option>
                         )}
                       </select>
@@ -3605,7 +3608,7 @@ export default function MasterDailySheet() {
           <div className="flex items-center gap-2">
             <Users className="w-4 h-4 text-[#38BDF8]" />
             <h3 className="text-[13px] font-bold text-white tracking-wide">
-              Section E: Customer Debit Slips (Udhar Khata)
+              Customer Debit Slips (Udhar Khata)
             </h3>
           </div>
           <div>
@@ -3778,7 +3781,7 @@ export default function MasterDailySheet() {
             <div className="flex items-center gap-1.5 bg-rose-50/80 border border-rose-300 px-3.5 py-1.5 rounded-xl shadow-xs dark:bg-rose-950/40 dark:border-rose-900/50">
               <Users className="w-4 h-4 text-rose-600 dark:text-rose-400" />
               <span className="text-slate-900 font-bold uppercase tracking-wider text-xs dark:text-slate-300">
-                Grand Section E:
+                Grand Total:
               </span>
               <span className="text-rose-700 font-black text-base font-mono tabular-nums ml-1.5 dark:text-rose-400">
                 ₹{sectionETotals.grandTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -3794,7 +3797,7 @@ export default function MasterDailySheet() {
         <div className="card-header-dark bg-[#0B2545] rounded-xl px-3 py-2 flex items-center gap-2">
           <Zap className="w-4 h-4 text-[#38BDF8]" />
           <h3 className="text-[13px] font-bold text-white tracking-wide">
-            Section F: Digital Payment & Petro Card Settlement
+            Digital Payment & Petro Card Settlement
           </h3>
         </div>
 
@@ -3978,7 +3981,7 @@ export default function MasterDailySheet() {
               <div className="flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-[#38BDF8]" />
                 <h3 className="text-[13px] font-bold text-white tracking-wide">
-                  Section G: Daily Expenses (Kharch)
+                  Daily Expenses (Kharch)
                 </h3>
               </div>
               <div>
@@ -4142,7 +4145,7 @@ export default function MasterDailySheet() {
               <div className="flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-[#38BDF8]" />
                 <h3 className="text-[13px] font-bold text-white tracking-wide">
-                  Section H: Bank Deposit Register
+                  Bank Deposits
                 </h3>
               </div>
               <div>
@@ -4326,33 +4329,33 @@ export default function MasterDailySheet() {
                   </div>
                 </div>
 
-                {/* 2. Section A Fuel Sales */}
+                {/* 2. Fuel Sales */}
                 <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
-                  <span className="text-slate-900 font-medium">2. Fuel Sales Revenue (Section A)</span>
+                  <span className="text-slate-900 font-medium">2. Fuel Sales Revenue</span>
                   <span className="font-mono font-bold text-slate-900 text-xs tabular-nums">
                     +₹{totalFuelSalesAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
-                {/* 3. Section B Lubricants Sales */}
+                {/* 3. Lubricants Sales */}
                 <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
-                  <span className="text-slate-900 font-medium">3. Lubricants Sales (Section B)</span>
+                  <span className="text-slate-900 font-medium">3. Lubricants Sales</span>
                   <span className="font-mono font-bold text-slate-900 text-xs tabular-nums">
                     +₹{totalOilCngAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
-                {/* 4. Section C Crediters / Jama Recovery */}
+                {/* 4. Creditors Recd / Jama Recovery */}
                 <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
-                  <span className="text-slate-900 font-medium">4. Creditors Recd (Section C)</span>
+                  <span className="text-slate-900 font-medium">4. Creditors Recd</span>
                   <span className="font-mono font-bold text-emerald-700 text-xs tabular-nums">
                     +₹{totalJamaRecovered.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
-                {/* 5. Section D Other Income */}
+                {/* 5. Other Income */}
                 <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
-                  <span className="text-slate-900 font-medium">5. Other Station Income (Section D)</span>
+                  <span className="text-slate-900 font-medium">5. Other Station Income</span>
                   <span className="font-mono font-bold text-teal-700 text-xs tabular-nums">
                     +₹{totalOtherIncome.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
@@ -4387,33 +4390,33 @@ export default function MasterDailySheet() {
               </div>
 
               <div className="space-y-1.5 text-xs font-medium">
-                {/* 1. Section E Debiters / Credit Slips */}
+                {/* 1. Debiters / Credit Slips */}
                 <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
-                  <span className="text-slate-900 font-medium">1. Debiters / Credit Slips (Section E)</span>
+                  <span className="text-slate-900 font-medium">1. Debiters / Credit Slips</span>
                   <span className="font-mono font-bold text-rose-700 text-xs tabular-nums">
                     -₹{totalCustomerDebits.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
-                {/* 2. Section F Digital Payments */}
+                {/* 2. Digital Payments */}
                 <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
-                  <span className="text-slate-900 font-medium">2. Digital / Smart Money (Section F)</span>
+                  <span className="text-slate-900 font-medium">2. Digital / Smart Money</span>
                   <span className="font-mono font-bold text-amber-700 text-xs tabular-nums">
                     -₹{totalSmartBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
-                {/* 3. Section G Expenses Tracker */}
+                {/* 3. Expenses Tracker */}
                 <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
-                  <span className="text-slate-900 font-medium">3. Expenses Kharch (Section G)</span>
+                  <span className="text-slate-900 font-medium">3. Expenses Kharch</span>
                   <span className="font-mono font-bold text-rose-700 text-xs tabular-nums">
                     -₹{totalExpensesKharch.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
 
-                {/* 4. Section H Bank Deposits */}
+                {/* 4. Bank Deposits */}
                 <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
-                  <span className="text-slate-900 font-medium">4. Bank Deposit (Section H)</span>
+                  <span className="text-slate-900 font-medium">4. Bank Deposits</span>
                   <span className="font-mono font-bold text-[#0284C7] text-xs tabular-nums">
                     -₹{totalBankDeposits.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </span>
@@ -4481,6 +4484,9 @@ export default function MasterDailySheet() {
               onClick={async (e) => {
                 if (e && e.preventDefault) e.preventDefault();
                 if (e && e.stopPropagation) e.stopPropagation();
+                if (commitAllChanges) {
+                  await commitAllChanges({ silent: true });
+                }
                 await generateShiftSummaryPdf(buildCurrentShiftPdfSnapshot(), { autoArchive: true });
               }}
               className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-sm transition-all shadow-sm cursor-pointer active:scale-95"

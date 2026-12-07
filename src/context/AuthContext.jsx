@@ -21,8 +21,8 @@ export function AuthProvider({ children }) {
     let savedLocal = null;
     let userOnboarded = false;
     try {
-      userOnboarded = localStorage.getItem(`mypump_${user.id}_onboarded`) === 'true' || localStorage.getItem('mypump_onboarded') === 'true';
-      const s = localStorage.getItem(`mypump_${user.id}_station_profile`) || localStorage.getItem('station_profile');
+      userOnboarded = localStorage.getItem(`mypump_${user.id}_onboarded`) === 'true';
+      const s = localStorage.getItem(`mypump_${user.id}_station_profile`);
       if (s) {
         const parsed = JSON.parse(s);
         if (parsed && typeof parsed === 'object') savedLocal = parsed;
@@ -231,12 +231,15 @@ export function AuthProvider({ children }) {
         // Clean legacy un-prefixed keys so next user starts clean
         const legacyKeys = [
           'station_profile',
+          'mypump_onboarded',
+          'mypump_mpd_list',
           'pump_last_fuel_rates',
           'pump_nozzle_master_config',
           'pump_last_dip_levels',
           'pump_ushina_directory',
           'ushina_accounts',
           'pump_expense_categories',
+          'expense_categories',
           'pump_other_expenses',
           'pump_lubricant_monthly_matrix',
           'lube_removed_products',
@@ -247,6 +250,9 @@ export function AuthProvider({ children }) {
           'pump_sell_patrak_store',
           'pump_ledger_parties',
           'pump_ledger_transactions',
+          'pump_bank_accounts_master',
+          'my_pump_master_bank_accounts',
+          'my_pump_master_parties_list',
           'my_pump_daily_shifts_archive'
         ];
         legacyKeys.forEach(k => {

@@ -515,7 +515,7 @@ export default function CustomerLedger() {
   const handleDeleteTransaction = async (entry) => {
     if (!entry) return;
     if (entry.isLive) {
-      showToast('This is a live entry from the active shift in Daily Entry Section C. Edit or remove it in Daily Entry.', 'info');
+      showToast('This is a live entry from the active Rojmel sheet. Edit or remove it in Rojmel.', 'info');
       return;
     }
     const confirmDelete = window.confirm(`Delete entry of ₹${entry.amount} dated ${entry.date}?`);

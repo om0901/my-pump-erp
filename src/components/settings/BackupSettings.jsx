@@ -187,7 +187,7 @@ export default function BackupSettings() {
                 onChange={(e) => setFormData({ ...formData, openingShreeSilak: parseFloat(e.target.value) || 0 })}
                 className="w-full bg-white border border-emerald-300 rounded-lg px-3 py-2 text-emerald-700 font-mono text-xs font-bold outline-none text-right focus:border-emerald-500 transition-all"
               />
-              <p className="text-[10px] text-slate-700 pt-0.5 font-medium">Initial cash in drawer used in Section I (Daily Balance Sheet) Inflow calculation.</p>
+              <p className="text-[10px] text-slate-700 pt-0.5 font-medium">Initial cash in drawer used in Final Shree Silak (Daily Balance Sheet) Inflow calculation.</p>
             </div>
 
             {/* Save Button */}

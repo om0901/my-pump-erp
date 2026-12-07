@@ -520,12 +520,13 @@ export default function ExpenseTracker() {
           isLive: true
         }));
 
-      // 2. Live JAMA from Section D (Other Income)
+      // 2. Live JAMA from Rojmel Other Income (standalone "Other Income" NEVER routes to Ushina Khata)
       const liveJamaEntries = isShiftSavedJama ? [] : (otherIncomeEntries || [])
         .filter(inc => {
           const amt = parseFloat(inc.amount) || 0;
           if (amt <= 0) return false;
-          let cat = (inc.category || '').trim().toLowerCase();
+          const cat = (inc.category || '').trim().toLowerCase();
+          if (cat === 'other income' || inc.isStandaloneOtherIncome) return false;
           const desc = (inc.description || '').trim().toLowerCase();
           const pName = (inc.partyName || '').trim().toLowerCase();
           const accId = (inc.accountId || '').trim().toLowerCase();
@@ -538,15 +539,13 @@ export default function ExpenseTracker() {
           );
           // Remarks or description contains account name
           const isDescMatch = desc === accNameClean;
-          // Generic category match: category is "ushina khata", "ushina", or "other income"
+          // Generic category match
           const isCategoryMatch = (
-            (cat === 'ushina khata' || cat === 'ushina' || cat === 'other income') &&
+            (cat === 'ushina khata' || cat === 'ushina') &&
             (desc === accNameClean || (!desc && (accIdx === 0 || baseList.length === 1)))
           );
-          // Single account fallback: If only 1 Ushina account registered, any Section D entry routes here
-          const isSingleAccountFallback = baseList.length === 1;
 
-          return isDirectMatch || isDescMatch || isCategoryMatch || isSingleAccountFallback;
+          return isDirectMatch || isDescMatch || isCategoryMatch;
         })
         .map((inc, idx) => ({
           id: `live-secd-ushina-${inc.id !== undefined ? inc.id : idx}`,
@@ -655,7 +654,7 @@ export default function ExpenseTracker() {
       .map((exp, idx) => ({
         id: `live-secg-otherexp-${exp.id !== undefined ? exp.id : idx}`,
         date: exp.date || selectedDate,
-        remarks: exp.description ? `${exp.description} (Daily Entry Section G)` : `Daily Entry Other Expense (${selectedDate})`,
+        remarks: exp.description ? `${exp.description} (Rojmel Expense)` : `Rojmel Other Expense (${selectedDate})`,
         amount: parseFloat(exp.amount) || 0,
         isLive: true
       }));
@@ -789,7 +788,7 @@ export default function ExpenseTracker() {
   const handleDeleteJama = async (jamaId) => {
     if (!selectedUshina) return;
     if (String(jamaId).startsWith('live-secd-ushina-')) {
-      showToast('This entry is live synced from Daily Entry Section D (Other Income). Remove it from Section D.', 'info');
+      showToast('This entry is live synced from Rojmel Other Income. Remove it from Rojmel.', 'info');
       return;
     }
     const updated = ushinaAccounts.map(acc => {
@@ -807,7 +806,7 @@ export default function ExpenseTracker() {
   const handleDeleteUdhar = async (udharId) => {
     if (!selectedUshina) return;
     if (String(udharId).startsWith('live-secg-ushina-')) {
-      showToast('This entry is live synced from Daily Entry Section G. Remove it from Section G.', 'info');
+      showToast('This entry is live synced from Rojmel Expenses. Remove it from Rojmel.', 'info');
       return;
     }
     const updated = ushinaAccounts.map(acc => {
@@ -891,7 +890,7 @@ export default function ExpenseTracker() {
   const handleDeleteExpenseEntry = async (expId) => {
     if (!selectedExpenseCat) return;
     if (String(expId).startsWith('live-secg-cat-')) {
-      showToast('This entry is live synced from Daily Entry Section G. Remove it from Section G.', 'info');
+      showToast('This entry is live synced from Rojmel Expenses. Remove it from Rojmel.', 'info');
       return;
     }
     const updated = expenseCategories.map(cat => {
@@ -933,7 +932,7 @@ export default function ExpenseTracker() {
 
   const handleDeleteOtherExpense = async (id) => {
     if (String(id).startsWith('live-secg-otherexp-')) {
-      showToast('This entry is live synced from Daily Entry Section G. Remove it from Section G.', 'info');
+      showToast('This entry is live synced from Rojmel Expenses. Remove it from Rojmel.', 'info');
       return;
     }
     const updated = otherExpenses.filter(e => e.id !== id);

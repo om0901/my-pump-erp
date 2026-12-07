@@ -478,15 +478,15 @@ export function getScopedLocalData(userId, baseKey, fallback = null) {
         return item;
       }
     }
-    // Fallback to legacy key if user key is not found
-    const legacy = localStorage.getItem(baseKey);
-    if (legacy !== null) {
-      try {
-        const parsed = JSON.parse(legacy);
-        if (userId) setScopedLocalData(userId, baseKey, parsed);
-        return parsed;
-      } catch {
-        return legacy;
+    // Strictly never read unscoped legacy keys when an authenticated userId is active
+    if (!userId) {
+      const legacy = localStorage.getItem(baseKey);
+      if (legacy !== null) {
+        try {
+          return JSON.parse(legacy);
+        } catch {
+          return legacy;
+        }
       }
     }
   } catch (err) {
@@ -544,6 +544,10 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       if (row.nozzle_config) setScopedLocalData(userId, 'pump_nozzle_master_config', row.nozzle_config);
       if (row.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', row.dip_levels);
       if (row.other_accounts?.ushinaDirectory) setScopedLocalData(userId, 'pump_ushina_directory', row.other_accounts.ushinaDirectory);
+      if (row.other_accounts?.pumpExpenses) setScopedLocalData(userId, 'pump_expense_categories', row.other_accounts.pumpExpenses);
+      if (Array.isArray(row.other_accounts?.parties)) {
+        setScopedLocalData(userId, 'parties', row.other_accounts.parties);
+      }
       const cloudLubeProducts =
         (Array.isArray(row.lubricants_data) && row.lubricants_data.length > 0 ? row.lubricants_data : null) ||
         (Array.isArray(row.lubricants_products) && row.lubricants_products.length > 0 ? row.lubricants_products : null) ||
@@ -848,8 +852,8 @@ export async function upsertUserStationData(userId, snapshot = {}) {
     }
 
     if (error) {
-      console.warn('[dbStorageService] Supabase upsert error:', error.message);
-      return { success: false, error: error.message };
+      console.error('[dbStorageService] Supabase upsert error:', error.message, error);
+      return { success: false, error: error.message || 'Cloud sync failed' };
     }
 
     return { success: true, error: null };
