@@ -23,7 +23,8 @@ export default function ShiftArchive() {
     activeWorkingDate,
     stationProfile,
     showToast,
-    loadArchiveReportIntoRojmel
+    loadArchiveReportIntoRojmel,
+    tankConfigs = []
   } = useApp();
 
   const todayStr = getTodayDateStr();
@@ -92,7 +93,7 @@ export default function ShiftArchive() {
       showToast('Snapshot data missing for this report.', 'error');
       return;
     }
-    generateShiftSummaryPdf(entry.fullSnapshotData, { showToast, stationProfile });
+    generateShiftSummaryPdf(entry.fullSnapshotData, { showToast, stationProfile, tankConfigs });
   };
 
   const handleLoadInRojmel = async (entry) => {

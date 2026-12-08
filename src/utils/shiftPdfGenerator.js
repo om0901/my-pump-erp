@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { formatDateDDMMYYYY, formatDateDDMMYYYYDash, formatShortShiftLabel } from './dateUtils';
+import { DEFAULT_TANK_CONFIGS, normalizeTankConfigs, normalizeTankFuelProduct, formatTankCapacityTag } from './tankConfig';
 
 /**
  * Generates and downloads the Excel-style Shift Closing Summary & Settlement PDF
@@ -12,7 +13,7 @@ export function buildShiftReportFileName(dateStr, shiftType) {
   return `Shift_Report_${cleanDate}_${cleanShift}.pdf`;
 }
 
-export function generateShiftSummaryPdf(data, { showToast, stationProfile } = {}) {
+export function generateShiftSummaryPdf(data, { showToast, stationProfile, tankConfigs: fallbackTankConfigs } = {}) {
   if (!data) return null;
   try {
     const doc = new jsPDF({
@@ -76,8 +77,138 @@ export function generateShiftSummaryPdf(data, { showToast, stationProfile } = {}
       currentY += 8;
     };
 
-    // 2. TABLE 1: FUEL NOZZLE DISPENSED SUMMARY
-    drawSectionHeader('1. FUEL NOZZLE DISPENSED SUMMARY');
+    // 1A. TABLE 1: UNDERGROUND TANKS STATUS
+    drawSectionHeader('1. UNDERGROUND TANKS STATUS');
+
+    const rawTankSource =
+      (Array.isArray(data.tankStatuses) && data.tankStatuses.length > 0 ? data.tankStatuses : null) ||
+      (Array.isArray(data.tankConfigs) && data.tankConfigs.length > 0 ? data.tankConfigs : null) ||
+      (Array.isArray(fallbackTankConfigs) && fallbackTankConfigs.length > 0 ? fallbackTankConfigs : null) ||
+      DEFAULT_TANK_CONFIGS;
+
+    const normalizedTanks = normalizeTankConfigs(rawTankSource);
+    const pdfTankList = normalizedTanks.map((normTank, idx) => {
+      const src = rawTankSource[idx] || {};
+      return {
+        ...normTank,
+        id: src.id || normTank.id,
+        label: src.label || normTank.label || `Tank ${idx + 1}`,
+        dipCm: src.dipCm,
+        dipLiters: src.dipLiters
+      };
+    });
+
+    const dipsObj = data.dips || {};
+    const resolveTankDipField = (tank, idx, field) => {
+      if (tank[field] !== undefined && tank[field] !== null && tank[field] !== '') {
+        return tank[field];
+      }
+      const byTank = dipsObj.byTankId?.[tank.id];
+      if (byTank && byTank[field] !== undefined && byTank[field] !== null && byTank[field] !== '') {
+        return byTank[field];
+      }
+      const norm = normalizeTankFuelProduct(tank.fuelProduct);
+      const firstIdx = pdfTankList.findIndex(t => normalizeTankFuelProduct(t.fuelProduct) === norm);
+      if (firstIdx === idx) {
+        const legacyKey =
+          norm === 'MS (Petrol)'
+            ? (field === 'dipCm' ? 'msDipCm' : 'msDipLiters')
+            : norm === 'HSD (Diesel)'
+            ? (field === 'dipCm' ? 'hsdDipCm' : 'hsdDipLiters')
+            : (field === 'dipCm' ? 'speedDipCm' : 'speedDipLiters');
+        if (dipsObj[legacyKey] !== undefined && dipsObj[legacyKey] !== null && dipsObj[legacyKey] !== '') {
+          return dipsObj[legacyKey];
+        }
+      }
+      return '';
+    };
+
+    let remMsTotal = 0;
+    let remHsdTotal = 0;
+    let remXpTotal = 0;
+    let hasMsTank = false;
+    let hasHsdTank = false;
+    let hasXpTank = false;
+
+    const tankStatusRows = pdfTankList.map((tank, idx) => {
+      const normProd = normalizeTankFuelProduct(tank.fuelProduct);
+      if (normProd === 'MS (Petrol)') hasMsTank = true;
+      else if (normProd === 'HSD (Diesel)') hasHsdTank = true;
+      else if (normProd === 'XP (Speed)') hasXpTank = true;
+
+      const rawCm = resolveTankDipField(tank, idx, 'dipCm');
+      const rawLit = resolveTankDipField(tank, idx, 'dipLiters');
+
+      const cmNum = parseFloat(rawCm);
+      const hasCm = rawCm !== '' && rawCm !== null && rawCm !== undefined && !Number.isNaN(cmNum);
+      const dipText = hasCm ? `${cmNum} cm` : '-';
+
+      const litNum = parseFloat(rawLit);
+      const hasLit = rawLit !== '' && rawLit !== null && rawLit !== undefined && !Number.isNaN(litNum);
+      const remText = hasLit ? `${litNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L` : '-';
+
+      if (hasLit) {
+        if (normProd === 'MS (Petrol)') remMsTotal += litNum;
+        else if (normProd === 'HSD (Diesel)') remHsdTotal += litNum;
+        else if (normProd === 'XP (Speed)') remXpTotal += litNum;
+      }
+
+      const cleanCapTag = formatTankCapacityTag(tank).replace(/\s*•\s*/g, ' - ');
+      const capLit = parseFloat(tank.capacityLitres) || 0;
+      const capText = cleanCapTag
+        ? (capLit > 0 ? `${cleanCapTag} (${capLit.toLocaleString('en-IN')} L)` : cleanCapTag)
+        : (capLit > 0 ? `${capLit.toLocaleString('en-IN')} L` : '-');
+
+      return [
+        tank.label || `Tank ${idx + 1}`,
+        normProd,
+        capText,
+        dipText,
+        remText
+      ];
+    });
+
+    const remSummaryParts = [];
+    if (hasMsTank || remMsTotal > 0) {
+      remSummaryParts.push(`Total Remaining MS: ${remMsTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L`);
+    }
+    if (hasHsdTank || remHsdTotal > 0) {
+      remSummaryParts.push(`Total Remaining HSD: ${remHsdTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L`);
+    }
+    if (hasXpTank || remXpTotal > 0) {
+      remSummaryParts.push(`Total Remaining XP Speed: ${remXpTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L`);
+    }
+
+    tankStatusRows.push([
+      {
+        content: remSummaryParts.join('  |  ') || 'Total Remaining Fuel: 0.00 L',
+        colSpan: 5,
+        styles: { fillColor: [240, 249, 255], textColor: [11, 37, 69], fontStyle: 'bold', fontSize: 8, halign: 'left' }
+      }
+    ]);
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [['Tank', 'Fuel Product', 'Capacity', 'Dip Level (cm)', 'Remaining Stock (L)']],
+      body: tankStatusRows,
+      theme: 'grid',
+      styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [203, 213, 225], lineWidth: 0.2 },
+      headStyles: { fillColor: [11, 37, 69], textColor: 255, fontSize: 8.5, fontStyle: 'bold', cellPadding: 2 },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      columnStyles: {
+        0: { cellWidth: 32, fontStyle: 'bold' },
+        1: { cellWidth: 52 },
+        2: { cellWidth: 34 },
+        3: { cellWidth: 32, halign: 'right' },
+        4: { cellWidth: 32, halign: 'right', fontStyle: 'bold' }
+      },
+      margin: { left: 14, right: 14 }
+    });
+
+    currentY = doc.lastAutoTable.finalY + 5;
+
+    // 2. TABLE 2: FUEL NOZZLE DISPENSED SUMMARY
+    drawSectionHeader('2. FUEL NOZZLE DISPENSED SUMMARY');
 
     const nozzleRows = (data.nozzles || []).map((n, idx) => {
       const nozzleLabel = n.nozzleId || `N${idx + 1}`;
@@ -146,8 +277,8 @@ export function generateShiftSummaryPdf(data, { showToast, stationProfile } = {}
 
     currentY = doc.lastAutoTable.finalY + 6;
 
-    // 3. TABLE 2: COLLECTIONS & RECOVERIES
-    drawSectionHeader('2. COLLECTIONS & RECOVERIES');
+    // 3. TABLE 3: COLLECTIONS & RECOVERIES
+    drawSectionHeader('3. COLLECTIONS & RECOVERIES');
 
     const collectionsRows = [];
 
@@ -235,8 +366,8 @@ export function generateShiftSummaryPdf(data, { showToast, stationProfile } = {}
 
     currentY = doc.lastAutoTable.finalY + 6;
 
-    // 4. TABLE 3: DEDUCTIONS & SETTLEMENTS (WITH DYNAMIC PARTY-WISE DEBIT GROUPING)
-    drawSectionHeader('3. DEDUCTIONS & SETTLEMENTS');
+    // 4. TABLE 4: DEDUCTIONS & SETTLEMENTS (WITH DYNAMIC PARTY-WISE DEBIT GROUPING)
+    drawSectionHeader('4. DEDUCTIONS & SETTLEMENTS');
 
     const deductionsRows = [];
 
@@ -371,7 +502,7 @@ export function generateShiftSummaryPdf(data, { showToast, stationProfile } = {}
     currentY = doc.lastAutoTable.finalY + 6;
 
     // 5. FOOTER BALANCE SHEET (FINAL SHREE SILAK SUMMARY)
-    drawSectionHeader('4. FINAL SHREE SILAK');
+    drawSectionHeader('5. FINAL SHREE SILAK');
 
     const balanceSheetRows = [
       ['1. Opening Shree Silak', `+ ${formatRs(data.openingShreeSilak)}`, '1. Customer Debits', `- ${formatRs(data.totalCustomerDebits)}`],

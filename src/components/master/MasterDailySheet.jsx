@@ -2110,6 +2110,12 @@ export default function MasterDailySheet() {
     timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
     rates: { ...rates },
     dips: { ...dips },
+    tankConfigs: activeTankList.map(t => ({ ...t })),
+    tankStatuses: activeTankList.map((tank, idx) => ({
+      ...tank,
+      dipCm: getTankDipValue(tank, idx, 'dipCm'),
+      dipLiters: getTankDipValue(tank, idx, 'dipLiters')
+    })),
     nozzles: nozzles.map((n, idx) => ({
       ...n,
       mpdId: n.mpdId || getMpdIdForNozzle(n, idx),
@@ -2150,7 +2156,7 @@ export default function MasterDailySheet() {
     if (autoArchive && addPdfArchiveEntry) {
       await addPdfArchiveEntry(data);
     }
-    generateShiftPdfUtil(data, { showToast, stationProfile });
+    generateShiftPdfUtil(data, { showToast, stationProfile, tankConfigs: activeTankList });
   };
 
   // --- UNIFIED AUTOMATIC CROSS-MODULE SYNCHRONIZATION ENGINE ---
