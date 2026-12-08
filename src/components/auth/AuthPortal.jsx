@@ -46,6 +46,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
 
   // UI state
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
@@ -64,6 +65,27 @@ export default function AuthPortal({ initialMode = 'signin' }) {
   const switchMode = (newMode) => {
     clearMessages();
     setMode(newMode);
+  };
+
+  // --- GOOGLE OAUTH SIGN-IN HANDLER ---
+  const handleGoogleSignIn = async () => {
+    clearMessages();
+    setGoogleSubmitting(true);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin
+        }
+      });
+      if (error) {
+        setErrorMessage('Google Sign-In failed: ' + error.message);
+        setGoogleSubmitting(false);
+      }
+    } catch (err) {
+      setErrorMessage('Google Sign-In failed: ' + (err?.message || 'Unexpected error'));
+      setGoogleSubmitting(false);
+    }
   };
 
   // --- 1. SIGN IN HANDLER ---
@@ -352,6 +374,54 @@ export default function AuthPortal({ initialMode = 'signin' }) {
             <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-400 text-red-700 text-xs flex items-start gap-2.5 shadow-xs animate-fadeIn font-medium">
               <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
               <div className="leading-snug">{errorMessage}</div>
+            </div>
+          )}
+
+          {/* Google OAuth Button + OR Divider (Shown on Sign In & Sign Up) */}
+          {(mode === 'signin' || mode === 'signup') && (
+            <div className="mb-5">
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={submitting || googleSubmitting}
+                className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#F8FAFC] active:scale-[0.99] border-2 border-[#0B2545]/15 hover:border-[#0B2545]/40 text-[#0B2545] font-bold text-sm shadow-xs hover:shadow-sm transition-all flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50"
+              >
+                {googleSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-[#0B2545]" />
+                    <span>Connecting to Google...</span>
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                      />
+                    </svg>
+                    <span>Continue with Google</span>
+                  </>
+                )}
+              </button>
+
+              <div className="relative flex items-center justify-center my-4">
+                <div className="w-full border-t border-slate-200" />
+                <span className="px-3 bg-white text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                  OR
+                </span>
+              </div>
             </div>
           )}
 

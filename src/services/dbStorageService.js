@@ -85,10 +85,10 @@ export async function persistShiftClosure({
     shift_type: shiftType,
     status: 'LOCKED',
     timestamp,
-    opening_cash: openingShreeSilak,
-    closing_cash: closingShreeSilak,
-    gross_inflow: totals.grossInflow || 0,
-    total_deductions: totals.totalDeductions || 0,
+    opening_cash: Number(openingShreeSilak) || 0,
+    closing_cash: Number(closingShreeSilak) || 0,
+    gross_inflow: Number(totals.grossInflow ?? totals.totalInflowCalculated) || 0,
+    total_deductions: Number(totals.totalDeductions ?? totals.totalDeductionsCalculated) || 0,
     nozzle_readings: nozzles.map(n => ({
       mpdId: n.mpdId || '',
       nozzleId: n.nozzleId || n.id || '',
@@ -506,14 +506,14 @@ export function setScopedLocalData(userId, baseKey, data) {
 }
 
 /**
- * On Login: Fetch the user's data row from pump_station_data in Supabase.
- * If first time, initialize a fresh blank/default profile for that user_id.
+ * On Login / App Launch / Date Change: Fetch the user's authoritative data row from pump_station_data in Supabase.
+ * localStorage is strictly used as a temporary cache/offline fallback — NEVER as primary truth when online.
  */
-export async function fetchUserStationData(userId, defaultOverrides = {}) {
+export async function fetchUserStationData(userId, defaultOverrides = {}, { createIfMissing = true } = {}) {
   if (!userId) return { data: null, error: 'User ID is required' };
 
   try {
-    // 1. Query pump_station_data for this authenticated user_id
+    // 1. Query pump_station_data directly from Supabase for this authenticated user_id
     const { data: row, error } = await supabase
       .from('pump_station_data')
       .select('*')
@@ -521,21 +521,18 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       .maybeSingle();
 
     if (error && error.code !== 'PGRST116') {
-      console.warn('[dbStorageService] Supabase fetch warning:', error.message);
+      console.warn('[dbStorageService] Supabase fetch warning (using offline cache fallback):', error.message);
+      const cached = getScopedLocalData(userId, 'data', null);
+      return { data: cached, isNew: false, fromCache: true, error };
     }
 
     if (row) {
-      // Hydrate local cache namespaced by user.id
+      // Cloud record exists: Supabase is Single Source of Truth -> refresh temporary local cache
       setScopedLocalData(userId, 'data', row);
       if (row.station_profile) {
-        // Existing station found in Supabase: strictly mark as onboarded so popup never reappears
-        row.station_profile.isOnboarded = true;
-        setScopedLocalData(userId, 'onboarded', 'true');
+        row.station_profile.isOnboarded = row.station_profile.isOnboarded !== false;
+        setScopedLocalData(userId, 'onboarded', row.station_profile.isOnboarded ? 'true' : 'false');
         setScopedLocalData(userId, 'station_profile', row.station_profile);
-        try {
-          localStorage.setItem(`mypump_${userId}_onboarded`, 'true');
-          localStorage.setItem('mypump_onboarded', 'true');
-        } catch (e) {}
       }
       if (row.fuel_rates) {
         setScopedLocalData(userId, 'locked_fuel_rates', row.fuel_rates);
@@ -552,7 +549,7 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
         (Array.isArray(row.lubricants_data) && row.lubricants_data.length > 0 ? row.lubricants_data : null) ||
         (Array.isArray(row.lubricants_products) && row.lubricants_products.length > 0 ? row.lubricants_products : null) ||
         (Array.isArray(row.other_accounts?.lubricantsStock?.products) ? row.other_accounts.lubricantsStock.products : null) ||
-        (Array.isArray(row.lubricants_data) ? row.lubricants_data : null);
+        (Array.isArray(row.lubricants_data) ? row.lubricants_data : []);
 
       if (row.other_accounts?.lubricantsStock) {
         setScopedLocalData(userId, 'lubricants', row.other_accounts.lubricantsStock);
@@ -560,20 +557,12 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
         Object.entries(byMonth).forEach(([monthKey, matrix]) => {
           if (monthKey && matrix && typeof matrix === 'object') {
             setScopedLocalData(userId, `lube_stock_matrix_${monthKey}`, matrix);
-            try {
-              localStorage.setItem(`lube_stock_matrix_${monthKey}`, JSON.stringify(matrix));
-            } catch (e) {}
           }
         });
       }
       if (Array.isArray(cloudLubeProducts)) {
-        const existingLocalProds =
-          getScopedLocalData(userId, 'lubricants_products', null) ||
-          getScopedLocalData(userId, 'lubricant_products', null);
-        if (cloudLubeProducts.length > 0 || !Array.isArray(existingLocalProds) || existingLocalProds.length === 0) {
-          setScopedLocalData(userId, 'lubricants_products', cloudLubeProducts);
-          setScopedLocalData(userId, 'lubricant_products', cloudLubeProducts);
-        }
+        setScopedLocalData(userId, 'lubricants_products', cloudLubeProducts);
+        setScopedLocalData(userId, 'lubricant_products', cloudLubeProducts);
       }
       if (row.staff_attendance && typeof row.staff_attendance === 'object') {
         if (Array.isArray(row.staff_attendance.roster)) {
@@ -621,7 +610,11 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
         setScopedLocalData(userId, 'tank_configs', cloudTankConfigs);
       }
 
-      return { data: row, isNew: false, error: null };
+      return { data: row, isNew: false, fromCache: false, error: null };
+    }
+
+    if (!createIfMissing) {
+      return { data: null, isNew: false, fromCache: false, error: null };
     }
 
     // 2. First-time login: Initialize fresh default profile for that user_id
@@ -633,7 +626,7 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       email: defaultOverrides.email || '',
       gstin: defaultOverrides.gstin || '',
       address: defaultOverrides.address || '',
-      openingShreeSilak: defaultOverrides.openingShreeSilak || 0,
+      openingShreeSilak: Number(defaultOverrides.openingShreeSilak) || 0,
       isOnboarded: false
     };
 
@@ -669,7 +662,7 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       updated_at: new Date().toISOString()
     };
 
-    // Cache locally immediately
+    // Update temporary cache
     setScopedLocalData(userId, 'data', initialData);
     setScopedLocalData(userId, 'station_profile', defaultProfile);
 
@@ -684,24 +677,36 @@ export async function fetchUserStationData(userId, defaultOverrides = {}) {
       console.warn('[dbStorageService] Supabase insert default row warning:', insertError.message);
     }
 
-    return { data: inserted || initialData, isNew: true, error: insertError };
+    return { data: inserted || initialData, isNew: true, fromCache: false, error: insertError };
   } catch (err) {
     console.error('[dbStorageService] fetchUserStationData error:', err);
-    // Offline fallback to local cache
-    const cached = getScopedLocalData(userId, 'data');
-    return { data: cached, isNew: false, error: err };
+    // Offline fallback ONLY when network/Supabase fails
+    const cached = getScopedLocalData(userId, 'data', null);
+    return { data: cached, isNew: false, fromCache: true, error: err };
   }
 }
 
 /**
- * On Save (Ctrl+S or auto-save): Upsert the state cleanly into pump_station_data
- * for that user.id in the background without reloading the page.
+ * On Save (Ctrl+S or auto-save): Upsert the state directly into pump_station_data
+ * for that user.id so Supabase remains the Single Source of Truth across all devices.
  */
 export async function upsertUserStationData(userId, snapshot = {}) {
   if (!userId) return { success: false, error: 'User ID is required' };
 
   try {
-    const existingCached = getScopedLocalData(userId, 'data', {}) || {};
+    let existingCached = getScopedLocalData(userId, 'data', null);
+    if (!existingCached || !existingCached.user_id) {
+      try {
+        const { data: cloudRow } = await supabase
+          .from('pump_station_data')
+          .select('*')
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (cloudRow) existingCached = cloudRow;
+      } catch (_) {}
+    }
+    existingCached = existingCached || {};
+
     const existingLubeStock = getScopedLocalData(userId, 'lubricants', null);
     const existingLubeProducts =
       getScopedLocalData(userId, 'lubricants_products', null) ||
@@ -771,19 +776,34 @@ export async function upsertUserStationData(userId, snapshot = {}) {
       }
     };
 
+    const existingShifts = Array.isArray(existingCached.daily_shifts) ? existingCached.daily_shifts : [];
+    const incomingShifts = snapshot.dailyShifts || snapshot.daily_shifts;
+    let mergedDailyShifts = existingShifts;
+    if (Array.isArray(incomingShifts)) {
+      const shiftMap = new Map();
+      existingShifts.forEach(s => {
+        if (s && s.date) shiftMap.set(`${s.date}_${s.shiftType || 'DAY'}`, s);
+      });
+      incomingShifts.forEach(s => {
+        if (s && s.date) shiftMap.set(`${s.date}_${s.shiftType || 'DAY'}`, s);
+      });
+      mergedDailyShifts = Array.from(shiftMap.values()).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    }
+
     const payload = {
       user_id: userId,
       station_profile: snapshot.stationProfile || snapshot.station_profile || existingCached.station_profile || {},
       nozzle_config: snapshot.nozzles || snapshot.nozzle_config || existingCached.nozzle_config || [],
       fuel_rates: snapshot.rates || snapshot.fuel_rates || existingCached.fuel_rates || {},
       dip_levels: snapshot.dips || snapshot.dip_levels || existingCached.dip_levels || {},
-      daily_shifts: snapshot.dailyShifts || snapshot.daily_shifts || existingCached.daily_shifts || [],
+      daily_shifts: mergedDailyShifts,
       other_accounts: mergedOtherAccounts,
       bank_hisab: snapshot.bankEntries || snapshot.bank_hisab || existingCached.bank_hisab || [],
       staff_attendance: mergedStaffAttendance,
       updated_at: new Date().toISOString()
     };
 
+    // Update temporary local cache layer after constructing authoritative cloud payload
     if (mergedOtherAccounts.lubricantsStock) {
       setScopedLocalData(userId, 'lubricants', mergedOtherAccounts.lubricantsStock);
       if (Array.isArray(mergedOtherAccounts.lubricantsStock.products)) {
@@ -807,10 +827,9 @@ export async function upsertUserStationData(userId, snapshot = {}) {
       setScopedLocalData(userId, 'tank_configs', mergedOtherAccounts.tankConfigs);
     }
 
-    // 1. Immediately update namespaced local cache so UI is instantaneous
     setScopedLocalData(userId, 'data', payload);
     if (payload.station_profile) {
-      if (localStorage.getItem(`mypump_${userId}_onboarded`) === 'true' || localStorage.getItem('mypump_onboarded') === 'true' || payload.station_profile.isOnboarded) {
+      if (localStorage.getItem(`mypump_${userId}_onboarded`) === 'true' || payload.station_profile.isOnboarded) {
         payload.station_profile.isOnboarded = true;
         setScopedLocalData(userId, 'onboarded', 'true');
       }
@@ -823,7 +842,7 @@ export async function upsertUserStationData(userId, snapshot = {}) {
     if (payload.nozzle_config) setScopedLocalData(userId, 'pump_nozzle_master_config', payload.nozzle_config);
     if (payload.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', payload.dip_levels);
 
-    // 2. Background Upsert to Supabase pump_station_data table (include tank_configs & lubricants_data when supported)
+    // Direct Upsert to Supabase pump_station_data (Single Source of Truth)
     const payloadWithOptionalCols = {
       ...payload,
       tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs) ? mergedOtherAccounts.tankConfigs : [],
@@ -837,7 +856,6 @@ export async function upsertUserStationData(userId, snapshot = {}) {
       .upsert(payloadWithOptionalCols, { onConflict: 'user_id' });
 
     if (error && (error.code === 'PGRST204' || /tank_configs|lubricants_data/i.test(error.message || ''))) {
-      // Retry with tank_configs only, then base payload so core data always persists
       const { error: tankErr } = await supabase
         .from('pump_station_data')
         .upsert({ ...payload, tank_configs: payloadWithOptionalCols.tank_configs }, { onConflict: 'user_id' });

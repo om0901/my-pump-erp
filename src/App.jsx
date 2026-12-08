@@ -41,20 +41,17 @@ function AppContent() {
   } = useApp();
   const { authLoading, isAuthenticated, session, currentUser, authModalMode } = useAuth();
 
-  // Onboarding modal lock: If user is onboarded, NEVER open the modal
+  // Onboarding modal lock: Strictly per authenticated user (cloud stationProfile or scoped flag)
   const isOnboarded = Boolean(
     stationProfile?.isOnboarded ||
-    (currentUser?.id && localStorage.getItem(`mypump_${currentUser.id}_onboarded`) === 'true') ||
-    localStorage.getItem('mypump_onboarded') === 'true'
+    (currentUser?.id && localStorage.getItem(`mypump_${currentUser.id}_onboarded`) === 'true')
   );
 
   const [showOnboarding, setShowOnboarding] = useState(() => !isOnboarded);
 
   useEffect(() => {
-    if (isOnboarded) {
-      setShowOnboarding(false);
-    }
-  }, [isOnboarded]);
+    setShowOnboarding(!isOnboarded);
+  }, [isOnboarded, currentUser?.id]);
 
   // Attach Universal Excel-style 4-arrow key & Enter keyboard navigation across all modules
   useExcelNavigation();

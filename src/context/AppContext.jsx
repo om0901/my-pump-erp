@@ -818,8 +818,9 @@ export function AppProvider({ children }) {
   }, [stationProfile]);
 
   const prevUserIdRef = useRef(null);
+  const currentLoadedShiftKeyRef = useRef('');
 
-  const resetAllWorkspaceStatesClean = useCallback(async (clearSharedDbTables = false) => {
+  const resetAllWorkspaceStatesClean = useCallback(async (clearSharedDbTables = false, wipeUserId = null) => {
     setStationProfile(DEFAULT_STATION_PROFILE);
     setOpeningShreeSilak(0);
     setRates({ 'Motor Spirit (Petrol)': 0, 'High Speed Diesel': 0, 'Speed Petrol': 0, 'CNG': 0 });
@@ -831,6 +832,25 @@ export function AppProvider({ children }) {
     setPumpExpenseCategories([]);
     setBankAccountsMaster([]);
     setCustomerList([]);
+    setCustomerLedgerState([]);
+    setFuelStockState({
+      'PETROL (MS)': { openingStock: 0, receivedStock: 0, salesLitres: 0, totalStock: 0, closingStock: 0 },
+      'DIESEL (HSD)': { openingStock: 0, receivedStock: 0, salesLitres: 0, totalStock: 0, closingStock: 0 },
+      'SMART FUEL': { openingStock: 0, receivedStock: 0, salesLitres: 0, totalStock: 0, closingStock: 0 }
+    });
+    const todayStr = new Date().toISOString().split('T')[0];
+    setStockLedgerHistory({
+      'PETROL (MS)': [{ id: 'ms-init', date: todayStr, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }],
+      'DIESEL (HSD)': [{ id: 'hsd-init', date: todayStr, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }],
+      'SMART FUEL': [{ id: 'smart-init', date: todayStr, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }]
+    });
+    setSellPatrakLiveFeed({
+      'PETROL (MS)': { totalDispensed: 0, debitLitres: 0, cashLitres: 0 },
+      'DIESEL (HSD)': { totalDispensed: 0, debitLitres: 0, cashLitres: 0 },
+      'SMART FUEL': { totalDispensed: 0, debitLitres: 0, cashLitres: 0 }
+    });
+    setCngDispensedLive(0);
+    setProductCatalog(DEFAULT_PRODUCT_CATALOG);
     recordsByDateRef.current = {};
     setRecordsByDate({});
     pdfArchiveRef.current = [];
@@ -850,6 +870,7 @@ export function AppProvider({ children }) {
     setHasUnsavedChanges(false);
     hasUnsavedChangesRef.current = false;
     moduleDirtyRef.current = false;
+    currentLoadedShiftKeyRef.current = '';
 
     const unscopedKeys = [
       'station_profile',
@@ -876,6 +897,17 @@ export function AppProvider({ children }) {
       try { localStorage.removeItem(k); } catch (_) {}
     });
 
+    if (wipeUserId) {
+      try {
+        const prefix = `mypump_${wipeUserId}_`;
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith(prefix)) {
+            localStorage.removeItem(k);
+          }
+        });
+      } catch (_) {}
+    }
+
     if (clearSharedDbTables && dbReady) {
       try {
         await Promise.all([
@@ -901,7 +933,154 @@ export function AppProvider({ children }) {
     }
   }, [dbReady]);
 
-  // Enterprise Supabase Cloud Data Hydration & Hard Wipe on Sign-In / Sign-Out / Account Switch
+  // Enterprise Supabase Cloud-First Data Hydration & Strict Isolation on Sign-In / Sign-Out / Account Switch
+  const hydrateFromCloudRow = useCallback((stationRow, uid, isNew = false, fromCache = false) => {
+    if (!stationRow || typeof stationRow !== 'object') return;
+
+    if (stationRow.station_profile) {
+      const hasOnboardedFlag = Boolean(
+        stationRow.station_profile?.isOnboarded ||
+        (!fromCache && !isNew) ||
+        localStorage.getItem(`mypump_${uid}_onboarded`) === 'true'
+      );
+      const mergedProfile = {
+        ...stationRow.station_profile,
+        isOnboarded: hasOnboardedFlag
+      };
+      setStationProfile(prev => ({
+        ...prev,
+        ...mergedProfile,
+        isOnboarded: hasOnboardedFlag
+      }));
+      try {
+        localStorage.setItem(`mypump_${uid}_station_profile`, JSON.stringify(mergedProfile));
+        localStorage.setItem(`mypump_${uid}_onboarded`, hasOnboardedFlag ? 'true' : 'false');
+      } catch (e) {}
+    }
+
+    if (stationRow.fuel_rates && typeof stationRow.fuel_rates === 'object' && (!isNew || Object.keys(stationRow.fuel_rates).length > 0)) {
+      setRates(stationRow.fuel_rates);
+      try {
+        localStorage.setItem(`mypump_${uid}_pump_last_fuel_rates`, JSON.stringify(stationRow.fuel_rates));
+        localStorage.setItem(`mypump_${uid}_locked_fuel_rates`, JSON.stringify(stationRow.fuel_rates));
+      } catch (e) {}
+    } else if (isNew) {
+      const zeroRates = { 'Motor Spirit (Petrol)': 0, 'High Speed Diesel': 0, 'Speed Petrol': 0, 'CNG': 0 };
+      setRates(zeroRates);
+    }
+
+    if (Array.isArray(stationRow.nozzle_config)) {
+      const cleanNozzles = stationRow.nozzle_config.map((n, idx) => ({
+        ...n,
+        nozzleId: String(n?.nozzleId || `N${idx + 1}`).replace(/\s*\((MS|HSD|XP|CNG|Petrol|Diesel|Speed)\)\s*/gi, '').trim()
+      }));
+      setNozzles(cleanNozzles);
+      try {
+        localStorage.setItem(`mypump_${uid}_pump_nozzle_master_config`, JSON.stringify(cleanNozzles));
+      } catch (e) {}
+    } else if (isNew) {
+      setNozzles([]);
+    }
+
+    if (stationRow.dip_levels) {
+      setDips(stationRow.dip_levels);
+      try {
+        localStorage.setItem(`mypump_${uid}_pump_last_dip_levels`, JSON.stringify(stationRow.dip_levels));
+      } catch (e) {}
+    } else if (isNew) {
+      setDips({ msDipCm: 0, msDipLiters: 0, hsdDipCm: 0, hsdDipLiters: 0, speedDipCm: 0, speedDipLiters: 0 });
+    }
+
+    if (Array.isArray(stationRow.other_accounts?.ushinaDirectory)) {
+      setUshinaDirectory(stationRow.other_accounts.ushinaDirectory);
+      try {
+        localStorage.setItem(`mypump_${uid}_pump_ushina_directory`, JSON.stringify(stationRow.other_accounts.ushinaDirectory));
+      } catch (e) {}
+    } else if (isNew) {
+      setUshinaDirectory([]);
+    }
+
+    if (Array.isArray(stationRow.other_accounts?.pumpExpenses)) {
+      setPumpExpenseCategories(stationRow.other_accounts.pumpExpenses);
+      try {
+        localStorage.setItem(`mypump_${uid}_pump_expense_categories`, JSON.stringify(stationRow.other_accounts.pumpExpenses));
+      } catch (e) {}
+    } else if (isNew) {
+      setPumpExpenseCategories([]);
+    }
+
+    if (Array.isArray(stationRow.bank_hisab)) {
+      setBankAccountsMaster(stationRow.bank_hisab);
+      try {
+        localStorage.setItem(`mypump_${uid}_pump_bank_accounts`, JSON.stringify(stationRow.bank_hisab));
+      } catch (e) {}
+    } else if (isNew) {
+      setBankAccountsMaster([]);
+    }
+
+    if (Array.isArray(stationRow.other_accounts?.parties)) {
+      setCustomerList(stationRow.other_accounts.parties);
+      try {
+        localStorage.setItem(`mypump_${uid}_parties`, JSON.stringify(stationRow.other_accounts.parties));
+      } catch (e) {}
+    }
+
+    const cloudDailyRecords =
+      (stationRow.daily_records && typeof stationRow.daily_records === 'object' ? stationRow.daily_records : null) ||
+      (stationRow.other_accounts?.dailyRecords && typeof stationRow.other_accounts.dailyRecords === 'object' ? stationRow.other_accounts.dailyRecords : null);
+    if (cloudDailyRecords) {
+      recordsByDateRef.current = cloudDailyRecords;
+      setRecordsByDate(cloudDailyRecords);
+      try {
+        localStorage.setItem(`mypump_${uid}_records_by_date`, JSON.stringify(cloudDailyRecords));
+      } catch (e) {}
+    }
+
+    const cloudPdfArchive =
+      (Array.isArray(stationRow.pdf_archive) ? stationRow.pdf_archive : null) ||
+      (Array.isArray(stationRow.other_accounts?.pdfArchive) ? stationRow.other_accounts.pdfArchive : null);
+    if (cloudPdfArchive) {
+      const sortedPdf = [...cloudPdfArchive].sort((a, b) => new Date(b?.generatedAt || 0) - new Date(a?.generatedAt || 0));
+      pdfArchiveRef.current = sortedPdf;
+      setPdfArchive(sortedPdf);
+      try {
+        localStorage.setItem(`mypump_${uid}_pdf_archive`, JSON.stringify(sortedPdf));
+      } catch (e) {}
+    }
+
+    const cloudTankConfigs =
+      (Array.isArray(stationRow.tank_configs) && stationRow.tank_configs.length > 0 ? stationRow.tank_configs : null) ||
+      (Array.isArray(stationRow.other_accounts?.tankConfigs) ? stationRow.other_accounts.tankConfigs : null) ||
+      (Array.isArray(stationRow.tank_configs) ? stationRow.tank_configs : null);
+    if (Array.isArray(cloudTankConfigs)) {
+      const normCloudTanks = normalizeTankConfigs(cloudTankConfigs);
+      tankConfigsRef.current = normCloudTanks;
+      setTankConfigs(normCloudTanks);
+      try {
+        localStorage.setItem(`mypump_${uid}_tank_configs`, JSON.stringify(normCloudTanks));
+      } catch (e) {}
+    } else if (isNew) {
+      tankConfigsRef.current = DEFAULT_TANK_CONFIGS;
+      setTankConfigs(DEFAULT_TANK_CONFIGS);
+    }
+
+    const cloudLubeProducts =
+      (Array.isArray(stationRow.lubricants_data) && stationRow.lubricants_data.length > 0 ? stationRow.lubricants_data : null) ||
+      (Array.isArray(stationRow.lubricants_products) && stationRow.lubricants_products.length > 0 ? stationRow.lubricants_products : null) ||
+      (Array.isArray(stationRow.other_accounts?.lubricantsStock?.products) ? stationRow.other_accounts.lubricantsStock.products : null) ||
+      (Array.isArray(stationRow.lubricants_data) ? stationRow.lubricants_data : []);
+    if (Array.isArray(cloudLubeProducts)) {
+      lubricantProductsRef.current = cloudLubeProducts;
+      setLubricantProducts(cloudLubeProducts);
+      try {
+        localStorage.setItem(`mypump_${uid}_lubricants_products`, JSON.stringify(cloudLubeProducts));
+        localStorage.setItem(`mypump_${uid}_lubricant_products`, JSON.stringify(cloudLubeProducts));
+        localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify(cloudLubeProducts));
+        window.dispatchEvent(new Event('lubricant_matrix_updated'));
+      } catch (e) {}
+    }
+  }, []);
+
   useEffect(() => {
     const prevUid = prevUserIdRef.current;
     const nextUid = currentUser?.id || null;
@@ -909,86 +1088,37 @@ export function AppProvider({ children }) {
     prevUserIdRef.current = nextUid;
 
     if (!nextUid) {
-      resetAllWorkspaceStatesClean(Boolean(prevUid));
+      resetAllWorkspaceStatesClean(Boolean(prevUid), prevUid);
       return;
     }
 
     isHydratingRef.current = true;
 
     const initAndHydrate = async () => {
-      // If switching accounts on the same PC, hard-wipe previous user's React state & shared IndexedDB first
+      // If switching accounts on the same PC, hard-wipe previous user's React state, cache & IndexedDB first
       if (userChanged && prevUid && prevUid !== nextUid) {
-        await resetAllWorkspaceStatesClean(true);
+        await resetAllWorkspaceStatesClean(true, prevUid);
       } else {
         await resetAllWorkspaceStatesClean(false);
       }
 
-      // 0. Hydrate user-scoped local cache strictly under mypump_${nextUid}_*
-      try {
-        const localLubeProducts = readUserLubricantProducts(nextUid);
-        lubricantProductsRef.current = localLubeProducts;
-        setLubricantProducts(localLubeProducts);
-        localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify(localLubeProducts));
-      } catch (e) {}
-      try {
-        const localRecs = localStorage.getItem(`mypump_${nextUid}_records_by_date`);
-        if (localRecs) {
-          const parsedRecs = JSON.parse(localRecs);
-          if (parsedRecs && typeof parsedRecs === 'object') {
-            recordsByDateRef.current = parsedRecs;
-            setRecordsByDate(parsedRecs);
-          }
-        }
-        const localPdf = localStorage.getItem(`mypump_${nextUid}_pdf_archive`);
-        if (localPdf) {
-          const parsedPdf = JSON.parse(localPdf);
-          if (Array.isArray(parsedPdf)) {
-            pdfArchiveRef.current = parsedPdf;
-            setPdfArchive(parsedPdf);
-          }
-        }
-        const localTanks = localStorage.getItem(`mypump_${nextUid}_tank_configs`);
-        if (localTanks !== null) {
-          const parsedTanks = JSON.parse(localTanks);
-          if (Array.isArray(parsedTanks)) {
-            const normTanks = normalizeTankConfigs(parsedTanks);
-            tankConfigsRef.current = normTanks;
-            setTankConfigs(normTanks);
-          }
-        }
-      } catch (e) {}
-
-      // 1. Check user-scoped station profile cache
-      let hasLocalUserConfig = false;
-      try {
-        const userScoped = localStorage.getItem(`mypump_${nextUid}_station_profile`);
-        if (userScoped) {
-          const parsed = JSON.parse(userScoped);
-          if (parsed && typeof parsed === 'object') {
-            setStationProfile(prev => ({ ...prev, ...parsed }));
-            hasLocalUserConfig = true;
-          }
-        }
-      } catch (e) {}
-
-      if (!hasLocalUserConfig) {
-        const meta = currentUser || {};
-        if (meta.fuelStationName || meta.ownerName || meta.mobile || meta.gstin) {
-          setStationProfile(prev => ({
-            ...prev,
-            fuelStationName: meta.fuelStationName || prev.fuelStationName,
-            ownerName: meta.ownerName || prev.ownerName,
-            mobile: meta.mobile || prev.mobile,
-            gstin: meta.gstin || prev.gstin,
-            address: meta.address || prev.address,
-            openingShreeSilak: meta.openingShreeSilak !== undefined ? meta.openingShreeSilak : prev.openingShreeSilak
-          }));
-        }
+      // 1. Seed initial metadata for brand new user if needed before cloud fetch resolves
+      const meta = currentUser || {};
+      if (meta.fuelStationName || meta.ownerName || meta.mobile || meta.gstin) {
+        setStationProfile(prev => ({
+          ...prev,
+          fuelStationName: meta.fuelStationName || prev.fuelStationName,
+          ownerName: meta.ownerName || prev.ownerName,
+          mobile: meta.mobile || prev.mobile,
+          gstin: meta.gstin || prev.gstin,
+          address: meta.address || prev.address,
+          openingShreeSilak: meta.openingShreeSilak !== undefined ? meta.openingShreeSilak : prev.openingShreeSilak
+        }));
       }
 
-      // 2. Cloud-First Fetch from Supabase pump_station_data under user_id
+      // 2. Cloud-Only Truth Fetch from Supabase pump_station_data under user_id
       try {
-        const { data: stationRow, isNew } = await fetchUserStationData(nextUid, {
+        const { data: stationRow, isNew, fromCache } = await fetchUserStationData(nextUid, {
           fuelStationName: currentUser.fuelStationName,
           ownerName: currentUser.ownerName,
           mobile: currentUser.mobile,
@@ -996,173 +1126,29 @@ export function AppProvider({ children }) {
         });
 
         if (stationRow && typeof stationRow === 'object') {
-          if (stationRow.station_profile) {
-            const hasOnboardedFlag = Boolean(
-              stationRow.station_profile?.isOnboarded ||
-              localStorage.getItem(`mypump_${nextUid}_onboarded`) === 'true'
-            );
-            const mergedProfile = {
-              ...stationRow.station_profile,
-              isOnboarded: hasOnboardedFlag
-            };
-            setStationProfile(prev => ({
-              ...prev,
-              ...mergedProfile,
-              isOnboarded: hasOnboardedFlag || prev.isOnboarded
-            }));
-            try {
-              localStorage.setItem(`mypump_${nextUid}_station_profile`, JSON.stringify(mergedProfile));
-              if (hasOnboardedFlag) {
-                localStorage.setItem(`mypump_${nextUid}_onboarded`, 'true');
+          hydrateFromCloudRow(stationRow, nextUid, isNew, fromCache);
+        } else {
+          // Offline fallback only when Supabase returns no row and no data object
+          try {
+            const cachedLubeProducts = readUserLubricantProducts(nextUid);
+            lubricantProductsRef.current = cachedLubeProducts;
+            setLubricantProducts(cachedLubeProducts);
+            const cachedRecs = localStorage.getItem(`mypump_${nextUid}_records_by_date`);
+            if (cachedRecs) {
+              const parsedRecs = JSON.parse(cachedRecs);
+              if (parsedRecs && typeof parsedRecs === 'object') {
+                recordsByDateRef.current = parsedRecs;
+                setRecordsByDate(parsedRecs);
               }
-            } catch (e) {}
-          }
+            }
+          } catch (e) {}
+        }
 
-          // Fuel Rates: Hydrate from Supabase if local locked rates are unset or when syncing cloud row
-          const localLockedRates = localStorage.getItem(`mypump_${nextUid}_locked_fuel_rates`);
-          if (stationRow.fuel_rates && Object.keys(stationRow.fuel_rates).length > 0 && !isNew) {
-            setRates(stationRow.fuel_rates);
-            localStorage.setItem(`mypump_${nextUid}_pump_last_fuel_rates`, JSON.stringify(stationRow.fuel_rates));
-            localStorage.setItem(`mypump_${nextUid}_locked_fuel_rates`, JSON.stringify(stationRow.fuel_rates));
-          } else if (localLockedRates) {
-            try {
-              const parsedL = JSON.parse(localLockedRates);
-              if (parsedL && typeof parsedL === 'object') setRates(parsedL);
-            } catch (e) {}
-          } else if (isNew) {
-            const zeroRates = { 'Motor Spirit (Petrol)': 0, 'High Speed Diesel': 0, 'Speed Petrol': 0, 'CNG': 0 };
-            setRates(zeroRates);
-            localStorage.setItem(`mypump_${nextUid}_pump_last_fuel_rates`, JSON.stringify(zeroRates));
-          }
-
-          if (stationRow.nozzle_config && Array.isArray(stationRow.nozzle_config)) {
-            const cleanNozzles = stationRow.nozzle_config.map((n, idx) => ({
-              ...n,
-              nozzleId: String(n?.nozzleId || `N${idx + 1}`).replace(/\s*\((MS|HSD|XP|CNG|Petrol|Diesel|Speed)\)\s*/gi, '').trim()
-            }));
-            setNozzles(cleanNozzles);
-            localStorage.setItem(`mypump_${nextUid}_pump_nozzle_master_config`, JSON.stringify(cleanNozzles));
-          } else if (isNew) {
-            setNozzles([]);
-            localStorage.setItem(`mypump_${nextUid}_pump_nozzle_master_config`, JSON.stringify([]));
-          }
-
-          if (stationRow.dip_levels) {
-            setDips(stationRow.dip_levels);
-            localStorage.setItem(`mypump_${nextUid}_pump_last_dip_levels`, JSON.stringify(stationRow.dip_levels));
-          } else if (isNew) {
-            const zeroDips = { msDipCm: 0, msDipLiters: 0, hsdDipCm: 0, hsdDipLiters: 0, speedDipCm: 0, speedDipLiters: 0 };
-            setDips(zeroDips);
-            localStorage.setItem(`mypump_${nextUid}_pump_last_dip_levels`, JSON.stringify(zeroDips));
-          }
-
-          if (stationRow.other_accounts?.ushinaDirectory && Array.isArray(stationRow.other_accounts.ushinaDirectory)) {
-            setUshinaDirectory(stationRow.other_accounts.ushinaDirectory);
-            localStorage.setItem(`mypump_${nextUid}_pump_ushina_directory`, JSON.stringify(stationRow.other_accounts.ushinaDirectory));
-          } else if (isNew) {
-            setUshinaDirectory([]);
-            localStorage.setItem(`mypump_${nextUid}_pump_ushina_directory`, JSON.stringify([]));
-          }
-
-          if (stationRow.other_accounts?.pumpExpenses && Array.isArray(stationRow.other_accounts.pumpExpenses)) {
-            setPumpExpenseCategories(stationRow.other_accounts.pumpExpenses);
-            localStorage.setItem(`mypump_${nextUid}_pump_expense_categories`, JSON.stringify(stationRow.other_accounts.pumpExpenses));
-          } else if (isNew) {
-            setPumpExpenseCategories([]);
-            localStorage.setItem(`mypump_${nextUid}_pump_expense_categories`, JSON.stringify([]));
-          }
-
-          if (stationRow.bank_hisab && Array.isArray(stationRow.bank_hisab)) {
-            setBankAccountsMaster(stationRow.bank_hisab);
-            localStorage.setItem(`mypump_${nextUid}_pump_bank_accounts`, JSON.stringify(stationRow.bank_hisab));
-          } else if (isNew) {
-            setBankAccountsMaster([]);
-            localStorage.setItem(`mypump_${nextUid}_pump_bank_accounts`, JSON.stringify([]));
-          }
-
-          // Hydrate Date-Indexed Records from Supabase
-          const cloudDailyRecords =
-            (stationRow.daily_records && typeof stationRow.daily_records === 'object' ? stationRow.daily_records : null) ||
-            (stationRow.other_accounts?.dailyRecords && typeof stationRow.other_accounts.dailyRecords === 'object' ? stationRow.other_accounts.dailyRecords : null);
-          if (cloudDailyRecords) {
-            const mergedRecs = { ...(recordsByDateRef.current || {}), ...cloudDailyRecords };
-            recordsByDateRef.current = mergedRecs;
-            setRecordsByDate(mergedRecs);
-            try {
-              localStorage.setItem(`mypump_${nextUid}_records_by_date`, JSON.stringify(mergedRecs));
-            } catch (e) {}
-          }
-
-          // Hydrate Historical PDF Archive Vault from Supabase
-          const cloudPdfArchive =
-            (Array.isArray(stationRow.pdf_archive) ? stationRow.pdf_archive : null) ||
-            (Array.isArray(stationRow.other_accounts?.pdfArchive) ? stationRow.other_accounts.pdfArchive : null);
-          if (cloudPdfArchive) {
-            const byId = new Map();
-            [...(pdfArchiveRef.current || []), ...cloudPdfArchive].forEach(item => {
-              if (item && item.id) byId.set(item.id, item);
-            });
-            const mergedPdf = Array.from(byId.values()).sort((a, b) => new Date(b.generatedAt || 0) - new Date(a.generatedAt || 0));
-            pdfArchiveRef.current = mergedPdf;
-            setPdfArchive(mergedPdf);
-            try {
-              localStorage.setItem(`mypump_${nextUid}_pdf_archive`, JSON.stringify(mergedPdf));
-            } catch (e) {}
-          }
-
-          // Hydrate Underground Tank Configurations
-          const cloudTankConfigs =
-            (Array.isArray(stationRow.tank_configs) && stationRow.tank_configs.length > 0 ? stationRow.tank_configs : null) ||
-            (Array.isArray(stationRow.other_accounts?.tankConfigs) ? stationRow.other_accounts.tankConfigs : null) ||
-            (Array.isArray(stationRow.tank_configs) ? stationRow.tank_configs : null);
-          const hasLocalSavedTanks = localStorage.getItem(`mypump_${nextUid}_tank_configs`) !== null;
-
-          if (Array.isArray(cloudTankConfigs) && (cloudTankConfigs.length > 0 || !hasLocalSavedTanks)) {
-            const normCloudTanks = normalizeTankConfigs(cloudTankConfigs);
-            tankConfigsRef.current = normCloudTanks;
-            setTankConfigs(normCloudTanks);
-            try {
-              localStorage.setItem(`mypump_${nextUid}_tank_configs`, JSON.stringify(normCloudTanks));
-            } catch (e) {}
-          } else if (!hasLocalSavedTanks && cloudTankConfigs === null && isNew) {
-            tankConfigsRef.current = DEFAULT_TANK_CONFIGS;
-            setTankConfigs(DEFAULT_TANK_CONFIGS);
-            try {
-              localStorage.setItem(`mypump_${nextUid}_tank_configs`, JSON.stringify(DEFAULT_TANK_CONFIGS));
-            } catch (e) {}
-          }
-
-          // Hydrate Lubricant Products exclusively per user
-          const cloudLubeProducts =
-            (Array.isArray(stationRow.lubricants_data) && stationRow.lubricants_data.length > 0 ? stationRow.lubricants_data : null) ||
-            (Array.isArray(stationRow.lubricants_products) && stationRow.lubricants_products.length > 0 ? stationRow.lubricants_products : null) ||
-            (Array.isArray(stationRow.other_accounts?.lubricantsStock?.products) ? stationRow.other_accounts.lubricantsStock.products : null) ||
-            (Array.isArray(stationRow.lubricants_data) ? stationRow.lubricants_data : null);
-          const localLubesNow = readUserLubricantProducts(nextUid);
-
-          if (Array.isArray(cloudLubeProducts) && (cloudLubeProducts.length > 0 || localLubesNow.length === 0)) {
-            lubricantProductsRef.current = cloudLubeProducts;
-            setLubricantProducts(cloudLubeProducts);
-            try {
-              localStorage.setItem(`mypump_${nextUid}_lubricants_products`, JSON.stringify(cloudLubeProducts));
-              localStorage.setItem(`mypump_${nextUid}_lubricant_products`, JSON.stringify(cloudLubeProducts));
-              localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify(cloudLubeProducts));
-              window.dispatchEvent(new Event('lubricant_matrix_updated'));
-            } catch (e) {}
-          } else if (isNew && localLubesNow.length === 0) {
-            lubricantProductsRef.current = [];
-            setLubricantProducts([]);
-            try {
-              localStorage.setItem(`mypump_${nextUid}_lubricants_products`, JSON.stringify([]));
-              localStorage.setItem(`mypump_${nextUid}_lubricant_products`, JSON.stringify([]));
-              localStorage.setItem('pump_lubricant_monthly_matrix', JSON.stringify([]));
-              window.dispatchEvent(new Event('lubricant_matrix_updated'));
-            } catch (e) {}
-          }
-
-          if (dbReady) {
-            await loadDateSnapshot(workingStateRef.current.selectedDate || getTodayDateStr(), workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)');
-          }
+        if (dbReady) {
+          const targetD = workingStateRef.current.selectedDate || getTodayDateStr();
+          const targetS = workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
+          currentLoadedShiftKeyRef.current = `${targetD}_${targetS}`;
+          await loadDateSnapshot(targetD, targetS, { skipCloudFetch: true });
         }
       } catch (err) {
         console.warn('Could not hydrate cloud data:', err);
@@ -1664,26 +1650,44 @@ export function AppProvider({ children }) {
     return archiveEntry;
   }, [currentUser?.id]);
 
-  // --- DATE-BASED HISTORICAL RETRIEVAL & CARRY-FORWARD ENGINE ---
-  const loadDateSnapshot = useCallback(async (targetDate, targetShift) => {
+  // --- DATE-BASED CLOUD-FIRST HISTORICAL RETRIEVAL & CARRY-FORWARD ENGINE ---
+  const loadDateSnapshot = useCallback(async (targetDate, targetShift, { skipCloudFetch = false } = {}) => {
     if (!dbReady) return;
     isHydratingRef.current = true;
 
     try {
+      // Cloud-First Fetch on date change so any PC immediately reflects Supabase pump_station_data
+      if (currentUser?.id && !skipCloudFetch) {
+        try {
+          const { data: stationRow, isNew, fromCache } = await fetchUserStationData(
+            currentUser.id,
+            {
+              fuelStationName: currentUser.fuelStationName,
+              ownerName: currentUser.ownerName,
+              mobile: currentUser.mobile,
+              email: currentUser.email
+            },
+            { createIfMissing: false }
+          );
+          if (stationRow && !fromCache) {
+            hydrateFromCloudRow(stationRow, currentUser.id, isNew, false);
+          }
+        } catch (cloudErr) {
+          console.warn('[loadDateSnapshot] Cloud fetch skipped (offline fallback):', cloudErr);
+        }
+      }
+
       const shiftKey = getShiftRecordKey(targetShift);
       const dateRecordShift = recordsByDateRef.current?.[targetDate]?.[shiftKey] || null;
 
-      // 1. Check dateRecords[targetDate][shiftKey] OR archived snapshot for targetDate
-      const { snapshot: rawSnapshot, isExact } = await getShiftSnapshotForDate(targetDate, targetShift);
-      const archivedSnap = rawSnapshot?.snapshot || rawSnapshot;
-
-      let exactSnapshot = null;
-      if (dateRecordShift && isExact && archivedSnap) {
-        const recTime = new Date(dateRecordShift.savedAt || 0).getTime();
-        const archTime = new Date(archivedSnap.savedAt || 0).getTime();
-        exactSnapshot = recTime >= archTime ? dateRecordShift : archivedSnap;
-      } else {
-        exactSnapshot = dateRecordShift || (isExact ? archivedSnap : null);
+      // 1. Check Supabase daily_records[targetDate][shiftKey] first, then offline snapshot fallback
+      let exactSnapshot = dateRecordShift || null;
+      if (!exactSnapshot) {
+        const { snapshot: rawSnapshot, isExact } = await getShiftSnapshotForDate(targetDate, targetShift);
+        const archivedSnap = rawSnapshot?.snapshot || rawSnapshot;
+        if (isExact && archivedSnap) {
+          exactSnapshot = archivedSnap;
+        }
       }
 
       if (exactSnapshot) {
@@ -1884,23 +1888,51 @@ export function AppProvider({ children }) {
         return;
       }
 
-      // 3. Fresh / New Date with no saved snapshot -> Carry Forward opening values from previous shift
-      const prevSnapshot = await getLatestPreviousShiftSnapshot(targetDate, targetShift);
-
-      // Check master configured nozzles first
-      let masterConfigNozzles = [];
+      // 3. Fresh / New Date with no saved snapshot -> Carry Forward opening values from latest prior cloud shift (or local fallback)
+      let cloudPrevShift = null;
       try {
-        const savedCfg = localStorage.getItem('pump_nozzle_master_config');
-        if (savedCfg) {
-          const parsedCfg = JSON.parse(savedCfg);
-          if (Array.isArray(parsedCfg) && parsedCfg.length > 0) masterConfigNozzles = parsedCfg;
+        const targetTag = normalizeShiftTag(targetShift);
+        const map = recordsByDateRef.current || {};
+        const prevCandidates = [];
+        Object.entries(map).forEach(([dKey, dayObj]) => {
+          if (!dayObj || typeof dayObj !== 'object') return;
+          ['dayShift', 'nightShift'].forEach((sKey) => {
+            const rec = dayObj[sKey];
+            if (!rec || typeof rec !== 'object') return;
+            const entryTag = sKey === 'nightShift' ? 'NIGHT' : 'DAY';
+            if (dKey < targetDate || (dKey === targetDate && targetTag === 'NIGHT' && entryTag === 'DAY')) {
+              prevCandidates.push({ sortKey: `${dKey}_${entryTag === 'DAY' ? '0' : '1'}`, rec });
+            }
+          });
+        });
+        if (prevCandidates.length > 0) {
+          prevCandidates.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+          cloudPrevShift = prevCandidates[prevCandidates.length - 1].rec;
         }
       } catch (e) {}
 
+      const prevSnapshot = cloudPrevShift || await getLatestPreviousShiftSnapshot(targetDate, targetShift);
+
+      // Check user-scoped master configured nozzles / active cloud nozzles first
+      let masterConfigNozzles = Array.isArray(workingStateRef.current?.nozzles) && workingStateRef.current.nozzles.length > 0
+        ? workingStateRef.current.nozzles
+        : [];
+      if (masterConfigNozzles.length === 0) {
+        try {
+          const scopedCfg = currentUser?.id ? localStorage.getItem(`mypump_${currentUser.id}_pump_nozzle_master_config`) : null;
+          const savedCfg = scopedCfg || localStorage.getItem('pump_nozzle_master_config');
+          if (savedCfg) {
+            const parsedCfg = JSON.parse(savedCfg);
+            if (Array.isArray(parsedCfg) && parsedCfg.length > 0) masterConfigNozzles = parsedCfg;
+          }
+        } catch (e) {}
+      }
+
       // Carry forward nozzle opening readings
       const allDbNozzles = await db.nozzleReadings.toArray();
-      const prevNozzles = (prevSnapshot && Array.isArray(prevSnapshot.sectionA_Nozzles) && prevSnapshot.sectionA_Nozzles.length > 0)
-        ? prevSnapshot.sectionA_Nozzles
+      const prevNozzleList = prevSnapshot?.sectionA_Nozzles || prevSnapshot?.nozzles || prevSnapshot?.nozzle_readings;
+      const prevNozzles = (Array.isArray(prevNozzleList) && prevNozzleList.length > 0)
+        ? prevNozzleList
         : (masterConfigNozzles.length > 0 ? masterConfigNozzles : (allDbNozzles.length > 0 ? allDbNozzles.slice(-masterConfigNozzles.length || -4) : []));
 
       if (prevNozzles.length > 0) {
@@ -1940,8 +1972,9 @@ export function AppProvider({ children }) {
       }
 
       // Carry forward tank dips
-      if (prevSnapshot && prevSnapshot.tankDips) {
-        setDips(prevSnapshot.tankDips);
+      const prevDips = prevSnapshot?.tankDips || prevSnapshot?.dips || prevSnapshot?.tanks;
+      if (prevDips && typeof prevDips === 'object') {
+        setDips(prevDips);
       }
 
       // Carry forward or preserve active locked fuel rates
@@ -1993,17 +2026,15 @@ export function AppProvider({ children }) {
     } finally {
       scheduleHydrationSettle(150);
     }
-  }, [dbReady, findPreviousClosingSilak]);
-
-  const currentLoadedShiftKeyRef = useRef('');
+  }, [dbReady, currentUser?.id, findPreviousClosingSilak, hydrateFromCloudRow]);
 
   useEffect(() => {
-    if (!dbReady) return;
+    if (!dbReady || !currentUser?.id) return;
     const shiftKey = `${selectedDate}_${activeShift}`;
     if (currentLoadedShiftKeyRef.current === shiftKey) return;
     currentLoadedShiftKeyRef.current = shiftKey;
     loadDateSnapshot(selectedDate, activeShift);
-  }, [dbReady, selectedDate, activeShift, loadDateSnapshot]);
+  }, [dbReady, currentUser?.id, selectedDate, activeShift, loadDateSnapshot]);
 
   // --- EXCEL-STYLE SNAPSHOT, DIRTY CHECK, EXPLICIT COMMIT & GUARDED NAVIGATION ---
   const cloneSafe = (val) => {

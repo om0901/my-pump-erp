@@ -33,7 +33,7 @@ export function AuthProvider({ children }) {
       id: user.id,
       email: user.email,
       fuelStationName: savedLocal?.fuelStationName || meta.fuelStationName || meta.station_name || '',
-      ownerName: savedLocal?.ownerName || meta.ownerName || meta.owner_name || '',
+      ownerName: savedLocal?.ownerName || meta.ownerName || meta.owner_name || meta.full_name || meta.name || '',
       managerName: savedLocal?.managerName || meta.managerName || '',
       mobile: savedLocal?.phone || savedLocal?.mobile || meta.mobile || '',
       gstin: savedLocal?.gstin || meta.gstin || '',
@@ -96,7 +96,7 @@ export function AuthProvider({ children }) {
     initAuth();
 
     // Listen for auth changes (sign in, sign out, token refresh)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, newSession) => {
       if (!mounted) return;
       if (newSession?.user) {
         setSession(newSession);
@@ -104,6 +104,9 @@ export function AuthProvider({ children }) {
         setIsAuthenticated(true);
         setAuthModalMode(null);
       } else {
+        if (event === 'SIGNED_OUT') {
+          try { localStorage.clear(); } catch (e) {}
+        }
         setSession(null);
         setCurrentUser(null);
         setIsAuthenticated(false);
@@ -221,44 +224,14 @@ export function AuthProvider({ children }) {
     } catch (err) {
       console.warn('[AuthContext] SignOut warning:', err);
     } finally {
+      try {
+        localStorage.clear();
+      } catch (e) {}
       setCurrentUser(null);
       setSession(null);
       setIsAuthenticated(false);
       setAuthModalMode(targetMode);
       setAuthLoading(false);
-      try {
-        localStorage.removeItem('mypump_current_user');
-        // Clean legacy un-prefixed keys so next user starts clean
-        const legacyKeys = [
-          'station_profile',
-          'mypump_onboarded',
-          'mypump_mpd_list',
-          'pump_last_fuel_rates',
-          'pump_nozzle_master_config',
-          'pump_last_dip_levels',
-          'pump_ushina_directory',
-          'ushina_accounts',
-          'pump_expense_categories',
-          'expense_categories',
-          'pump_other_expenses',
-          'pump_lubricant_monthly_matrix',
-          'lube_removed_products',
-          'staff_roster',
-          'pump_attendance_records',
-          'pump_product_catalog',
-          'pump_stock_patrak_store',
-          'pump_sell_patrak_store',
-          'pump_ledger_parties',
-          'pump_ledger_transactions',
-          'pump_bank_accounts_master',
-          'my_pump_master_bank_accounts',
-          'my_pump_master_parties_list',
-          'my_pump_daily_shifts_archive'
-        ];
-        legacyKeys.forEach(k => {
-          try { localStorage.removeItem(k); } catch (_) {}
-        });
-      } catch (e) {}
     }
   };
 

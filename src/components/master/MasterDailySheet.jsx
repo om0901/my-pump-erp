@@ -2599,6 +2599,22 @@ export default function MasterDailySheet() {
         } catch (e) {}
 
         try {
+          const totalInflowCalculated =
+            (Number(openingShreeSilak) || 0) +
+            (Number(totalFuelSalesAmount) || 0) +
+            (Number(totalOilCngAmount) || 0) +
+            (Number(totalJamaRecovered) || 0) +
+            (Number(totalOtherIncome) || 0);
+          const totalDeductionsCalculated =
+            (Number(totalCustomerDebits) || 0) +
+            (Number(totalSmartBalance) || 0) +
+            (Number(totalExpensesKharch) || 0) +
+            (Number(totalBankDeposits) || 0);
+          const finalClosingSilakCalculated =
+            totalInflowCalculated - totalDeductionsCalculated;
+          const netCashInHandCalculated =
+            finalClosingSilakCalculated + (Number(totalBankDeposits) || 0);
+
           const res = await upsertUserStationData(currentUser.id, {
             stationProfile,
             nozzles,
@@ -2611,7 +2627,15 @@ export default function MasterDailySheet() {
               {
                 date: selectedDate,
                 shiftType: activeShift,
-                totals: { grossInflow, totalDeductions, netCashInHand },
+                totals: {
+                  grossInflow: totalInflowCalculated,
+                  totalInflowCalculated,
+                  totalDeductions: totalDeductionsCalculated,
+                  totalDeductionsCalculated,
+                  closingSilak: finalClosingSilakCalculated,
+                  finalClosingSilakCalculated,
+                  netCashInHand: netCashInHandCalculated
+                },
                 savedAt: new Date().toISOString()
               }
             ],
