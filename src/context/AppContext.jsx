@@ -2377,11 +2377,11 @@ export function AppProvider({ children }) {
   const commitAllChanges = useCallback(async ({ silent = false } = {}) => {
     try {
       if (typeof moduleHandlersRef.current?.onSave === 'function') {
-        await moduleHandlersRef.current.onSave({ fromGlobalSave: true });
+        await moduleHandlersRef.current.onSave({ fromGlobalSave: true, silent });
       } else {
         await persistWorkspaceSnapshotToStorage();
         if (!silent) {
-          showToast('All changes saved!', 'success');
+          showToast('All Station Data Saved Successfully!', 'success');
         }
       }
       markWorkspaceClean();

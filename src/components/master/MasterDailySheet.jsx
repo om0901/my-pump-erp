@@ -94,6 +94,8 @@ export default function MasterDailySheet() {
     customerList = [],
     stationProfile,
     productCatalog = [],
+    updateProductCatalog,
+    addLubricantProduct,
     bankAccountsMaster = [],
     dbReady,
     updateLiveFuelSales,
@@ -2152,7 +2154,8 @@ export default function MasterDailySheet() {
   };
 
   // --- UNIFIED AUTOMATIC CROSS-MODULE SYNCHRONIZATION ENGINE ---
-  const handleSaveMasterShift = async (e) => {
+  const handleSaveMasterShift = async (e, opts = {}) => {
+    const isSilent = Boolean(e?.silent || opts?.silent);
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
     try {
@@ -2530,11 +2533,25 @@ export default function MasterDailySheet() {
                 currentMatrix[pName] = { openingTins: 0, openingLiters: 0, receiptDate: '', receiptTins: 0, receiptLiters: 0 };
                 matrixChanged = true;
               }
+              if (typeof addLubricantProduct === 'function') {
+                const existsInMaster = (Array.isArray(lubricantProducts) ? lubricantProducts : []).some(
+                  p => (p?.name || '').trim().toLowerCase() === pName.toLowerCase()
+                );
+                if (!existsInMaster) {
+                  addLubricantProduct({
+                    id: `lub-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                    name: pName,
+                    unit: 'Liter',
+                    volume: parseFloat(item.litreVolume ?? item.volume) || 1.0,
+                    price: parseFloat(item.unitPrice ?? item.rate) || 0
+                  });
+                }
+              }
             }
           }
         }
 
-        if (catalogChanged && updateProductCatalog) {
+        if (catalogChanged && typeof updateProductCatalog === 'function') {
           await updateProductCatalog(catalogCopy);
         }
 
@@ -2581,6 +2598,8 @@ export default function MasterDailySheet() {
             nozzles,
             rates,
             dips,
+            tankConfigs,
+            lubricantProducts,
             dailyRecords: updatedDateRecordsMap,
             dailyShifts: [
               {
@@ -2590,9 +2609,13 @@ export default function MasterDailySheet() {
                 savedAt: new Date().toISOString()
               }
             ],
-            otherAccounts: { ushinaDirectory, pumpExpenses: pumpExpenseCategories },
-            bankEntries,
-            staffAttendance: {}
+            otherAccounts: {
+              ushinaDirectory,
+              pumpExpenses: pumpExpenseCategories,
+              tankConfigs,
+              parties: Array.isArray(customerList) ? customerList : []
+            },
+            bankEntries
           });
           if (res?.error) {
             cloudError = res.error?.message || String(res.error);
@@ -2600,22 +2623,12 @@ export default function MasterDailySheet() {
         } catch (err) {
           cloudError = err?.message || String(err);
         }
-
-        syncStationDataToCloud(currentUser.id, {
-          date: selectedDate,
-          shiftId: activeShift,
-          fuelRates: rates,
-          nozzles,
-          dips,
-          stationProfile,
-          lastSavedAt: new Date().toISOString()
-        }).catch(err => console.warn('Supabase cloud shift sync error:', err));
       }
 
       if (cloudError) {
         showToast('Saved locally, but Cloud sync warning: ' + cloudError, 'warning');
-      } else {
-        showToast('All Station Data Saved to Your Account!', 'success');
+      } else if (!isSilent) {
+        showToast('All Station Data Saved Successfully!', 'success');
       }
       if (markWorkspaceClean) {
         markWorkspaceClean();
@@ -2634,7 +2647,7 @@ export default function MasterDailySheet() {
   useEffect(() => {
     if (!registerModuleHandlers) return;
     return registerModuleHandlers({
-      onSave: () => saveMasterShiftRef.current?.()
+      onSave: (opts) => saveMasterShiftRef.current?.(opts)
     });
   }, [registerModuleHandlers]);
 
@@ -2733,7 +2746,7 @@ export default function MasterDailySheet() {
           )}
 
           <button type="button"
-            onClick={handleSaveMasterShift}
+            onClick={() => (commitAllChanges ? commitAllChanges() : handleSaveMasterShift())}
             className="bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
