@@ -16,7 +16,7 @@ export default function Header() {
     requestProtectedLogout
   } = useApp();
 
-  const { currentUser, isAuthenticated } = useAuth();
+  const { currentUser, isAuthenticated, openAuthModal = () => {} } = useAuth();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [isSavingHeader, setIsSavingHeader] = useState(false);
   const menuRef = useRef(null);

@@ -81,7 +81,7 @@ export default function MasterDailySheet() {
     rates, setRates,
     lockFuelRates,
     nozzles, setNozzles,
-    lubricants, setLubricants,
+    lubricants = [], setLubricants = () => {},
     expenseEntries, setExpenseEntries,
     otherIncomeEntries = [], setOtherIncomeEntries,
     debitEntries, setDebitEntries,

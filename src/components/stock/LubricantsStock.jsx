@@ -30,6 +30,7 @@ export default function LubricantsStock() {
     showToast,
     productCatalog,
     updateProductCatalog,
+    lubricants = [],
     lubricantProducts = [],
     addLubricantProduct = () => {},
     updateLubricantProducts = () => {},
@@ -365,12 +366,13 @@ export default function LubricantsStock() {
     });
 
     // 2. LIVE OVERLAY from Rojmel Section B (lubricants state in AppContext)
-    if (selectedDate && selectedDate.startsWith(selectedMonth) && Array.isArray(lubricants)) {
+    const safeLiveLubricants = Array.isArray(lubricants) ? lubricants : [];
+    if (selectedDate && selectedDate.startsWith(selectedMonth) && safeLiveLubricants.length > 0) {
       const parts = selectedDate.split('-');
       const activeDay = parseInt(parts[2], 10);
       if (!isNaN(activeDay)) {
         const liveClearedProducts = new Set();
-        lubricants.forEach(item => {
+        safeLiveLubricants.forEach(item => {
           if (!item || !item.productName) return;
           const pName = item.productName;
           if (!map[pName]) map[pName] = {};

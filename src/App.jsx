@@ -348,20 +348,25 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-900 text-white p-6 text-center space-y-4">
-          <div className="p-4 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">
-            <AlertCircle className="w-10 h-10" />
+        <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#E0F2FE] p-6 text-center">
+          <div className="max-w-md w-full bg-white border border-sky-200 rounded-2xl shadow-xl p-8 flex flex-col items-center space-y-4">
+            <div className="p-4 rounded-full bg-rose-50 text-rose-600 border border-rose-200">
+              <AlertCircle className="w-10 h-10" />
+            </div>
+            <h2 className="text-xl font-black tracking-tight text-slate-900">
+              MY PUMP Application Error Recovered
+            </h2>
+            <p className="text-xs font-medium text-slate-700 leading-relaxed">
+              {this.state.error?.message || 'A render issue occurred. Click below to reload state.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, error: null })}
+              className="px-6 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs shadow-sm transition-all active:scale-95 cursor-pointer"
+            >
+              Recover Software Workspace
+            </button>
           </div>
-          <h2 className="text-xl font-black tracking-tight">MY PUMP Application Error Recovered</h2>
-          <p className="text-xs text-slate-400 max-w-md leading-relaxed">
-            {this.state.error?.message || 'A render issue occurred. Click below to reload state.'}
-          </p>
-          <button type="button"
-            onClick={() => this.setState({ hasError: false, error: null })}
-            className="px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs shadow-lg transition-all active:scale-95"
-          >
-            Recover Software Workspace
-          </button>
         </div>
       );
     }
