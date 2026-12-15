@@ -488,15 +488,61 @@ export function setScopedLocalData(userId, baseKey, data) {
 }
 
 /**
- * Pure Online Cloud Fetch: Queries pump_station_data directly from Supabase for userId.
- * Zero localStorage reads/writes or offline fallbacks.
+ * Unpacks both single-column `payload` JSONB format and legacy flat columns into one normalized object.
+ */
+export function unpackStationRow(rawRow) {
+  if (!rawRow || typeof rawRow !== 'object') return null;
+  const p = rawRow.payload && typeof rawRow.payload === 'object' ? rawRow.payload : {};
+  const otherAccounts =
+    (p.other_accounts && typeof p.other_accounts === 'object' ? p.other_accounts : null) ||
+    (p.otherAccounts && typeof p.otherAccounts === 'object' ? p.otherAccounts : null) ||
+    (rawRow.other_accounts && typeof rawRow.other_accounts === 'object' ? rawRow.other_accounts : null) ||
+    {};
+
+  return {
+    ...rawRow,
+    ...p,
+    user_id: rawRow.user_id || p.user_id,
+    updated_at: rawRow.updated_at || p.updated_at,
+    station_profile: p.station_profile ?? p.stationProfile ?? rawRow.station_profile ?? {},
+    nozzle_config: p.nozzle_config ?? p.nozzles ?? rawRow.nozzle_config ?? [],
+    fuel_rates: p.fuel_rates ?? p.rates ?? rawRow.fuel_rates ?? {},
+    dip_levels: p.dip_levels ?? p.dips ?? rawRow.dip_levels ?? {},
+    daily_shifts: p.daily_shifts ?? p.dailyShifts ?? rawRow.daily_shifts ?? [],
+    other_accounts: otherAccounts,
+    bank_hisab: p.bank_hisab ?? p.bankEntries ?? rawRow.bank_hisab ?? [],
+    staff_attendance: p.staff_attendance ?? p.staffAttendance ?? rawRow.staff_attendance ?? {
+      roster: [],
+      attendanceRecords: {},
+      attendanceByMonth: {},
+      advancesByMonth: {}
+    },
+    daily_records: p.daily_records ?? p.dailyRecords ?? otherAccounts.dailyRecords ?? rawRow.daily_records ?? {},
+    pdf_archive: p.pdf_archive ?? p.pdfArchive ?? otherAccounts.pdfArchive ?? rawRow.pdf_archive ?? [],
+    tank_configs:
+      (Array.isArray(p.tank_configs) ? p.tank_configs : null) ??
+      (Array.isArray(p.tankConfigs) ? p.tankConfigs : null) ??
+      (Array.isArray(otherAccounts.tankConfigs) ? otherAccounts.tankConfigs : null) ??
+      (Array.isArray(rawRow.tank_configs) ? rawRow.tank_configs : null),
+    lubricants_data:
+      (Array.isArray(p.lubricants_data) && p.lubricants_data.length > 0 ? p.lubricants_data : null) ??
+      (Array.isArray(p.lubricants_products) && p.lubricants_products.length > 0 ? p.lubricants_products : null) ??
+      (Array.isArray(otherAccounts?.lubricantsStock?.products) ? otherAccounts.lubricantsStock.products : null) ??
+      (Array.isArray(rawRow.lubricants_data) ? rawRow.lubricants_data : null) ??
+      []
+  };
+}
+
+/**
+ * Pure Online Cloud Fetch: Queries pump_station_data directly from Supabase for userId
+ * and unpacks the single `payload` JSONB column cleanly.
  */
 export async function fetchUserStationData(userId, defaultOverrides = {}, { createIfMissing = true } = {}) {
   if (!userId) return { data: null, error: 'User ID is required' };
 
   try {
     // 1. Query pump_station_data directly from Supabase for this authenticated user_id
-    const { data: row, error } = await supabase
+    const { data: rawRow, error } = await supabase
       .from('pump_station_data')
       .select('*')
       .eq('user_id', userId)
@@ -507,6 +553,7 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       return { data: null, isNew: false, fromCache: false, error: error.message || 'Unable to connect to Supabase Cloud.' };
     }
 
+    const row = unpackStationRow(rawRow);
     if (row) {
       // Cloud record exists: Supabase is Single & Exclusive Source of Truth
       setScopedLocalData(userId, 'data', row);
@@ -611,8 +658,8 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       isOnboarded: false
     };
 
-    const initialData = {
-      user_id: userId,
+    const nowIso = new Date().toISOString();
+    const initialPayload = {
       station_profile: defaultProfile,
       nozzle_config: defaultOverrides.nozzles || [],
       fuel_rates: defaultOverrides.fuel_rates || {
@@ -630,6 +677,10 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
         speedDipLiters: 0
       },
       daily_shifts: [],
+      daily_records: {},
+      pdf_archive: [],
+      tank_configs: defaultOverrides.tankConfigs ?? null,
+      lubricants_data: [],
       other_accounts: {
         ushinaDirectory: defaultOverrides.ushinaDirectory || [],
         pumpExpenses: defaultOverrides.pumpExpenses || [],
@@ -640,12 +691,19 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       },
       bank_hisab: defaultOverrides.bank_hisab || [],
       staff_attendance: { roster: [], attendanceRecords: {}, attendanceByMonth: {}, advancesByMonth: {} },
-      updated_at: new Date().toISOString()
+      updated_at: nowIso
     };
 
     const { data: inserted, error: insertError } = await supabase
       .from('pump_station_data')
-      .insert([initialData])
+      .upsert(
+        {
+          user_id: userId,
+          payload: initialPayload,
+          updated_at: nowIso
+        },
+        { onConflict: 'user_id' }
+      )
       .select()
       .maybeSingle();
 
@@ -654,7 +712,7 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       return { data: null, isNew: true, fromCache: false, error: insertError.message || 'Cloud initialization failed' };
     }
 
-    const activeRow = inserted || initialData;
+    const activeRow = unpackStationRow(inserted) || { user_id: userId, ...initialPayload };
     setScopedLocalData(userId, 'data', activeRow);
     setScopedLocalData(userId, 'station_profile', defaultProfile);
 
@@ -680,7 +738,7 @@ export async function upsertUserStationData(userId, snapshot = {}) {
         .select('*')
         .eq('user_id', userId)
         .maybeSingle();
-      if (cloudRow) existingCached = cloudRow;
+      if (cloudRow) existingCached = unpackStationRow(cloudRow);
     }
     existingCached = existingCached || {};
 
@@ -767,50 +825,47 @@ export async function upsertUserStationData(userId, snapshot = {}) {
       mergedDailyShifts = Array.from(shiftMap.values()).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     }
 
-    const payload = {
-      user_id: userId,
+    const nowIso = new Date().toISOString();
+    const fullStationStateObject = {
       station_profile: snapshot.stationProfile || snapshot.station_profile || existingCached.station_profile || {},
       nozzle_config: snapshot.nozzles || snapshot.nozzle_config || existingCached.nozzle_config || [],
       fuel_rates: snapshot.rates || snapshot.fuel_rates || existingCached.fuel_rates || {},
       dip_levels: snapshot.dips || snapshot.dip_levels || existingCached.dip_levels || {},
       daily_shifts: mergedDailyShifts,
-      other_accounts: mergedOtherAccounts,
-      bank_hisab: snapshot.bankEntries || snapshot.bank_hisab || existingCached.bank_hisab || [],
-      staff_attendance: mergedStaffAttendance,
-      updated_at: new Date().toISOString()
-    };
-
-    // Direct Upsert to Supabase pump_station_data (Single & Exclusive Source of Truth)
-    const payloadWithOptionalCols = {
-      ...payload,
+      daily_records: mergedOtherAccounts.dailyRecords || {},
+      pdf_archive: Array.isArray(mergedOtherAccounts.pdfArchive) ? mergedOtherAccounts.pdfArchive : [],
       tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs) ? mergedOtherAccounts.tankConfigs : [],
       lubricants_data: Array.isArray(mergedOtherAccounts.lubricantsStock?.products)
         ? mergedOtherAccounts.lubricantsStock.products
-        : []
+        : [],
+      other_accounts: mergedOtherAccounts,
+      bank_hisab: snapshot.bankEntries || snapshot.bank_hisab || existingCached.bank_hisab || [],
+      staff_attendance: mergedStaffAttendance,
+      updated_at: nowIso
     };
 
-    let { error } = await supabase
+    // Bundle all module states cleanly into single `payload` JSONB column (+ user_id & updated_at)
+    const { error } = await supabase
       .from('pump_station_data')
-      .upsert(payloadWithOptionalCols, { onConflict: 'user_id' });
-
-    if (error && (error.code === 'PGRST204' || /tank_configs|lubricants_data/i.test(error.message || ''))) {
-      const { error: tankErr } = await supabase
-        .from('pump_station_data')
-        .upsert({ ...payload, tank_configs: payloadWithOptionalCols.tank_configs }, { onConflict: 'user_id' });
-      if (tankErr && (tankErr.code === 'PGRST204' || /tank_configs/i.test(tankErr.message || ''))) {
-        const retryRes = await supabase
-          .from('pump_station_data')
-          .upsert(payload, { onConflict: 'user_id' });
-        error = retryRes.error;
-      } else {
-        error = tankErr;
-      }
-    }
+      .upsert(
+        {
+          user_id: userId,
+          payload: fullStationStateObject,
+          updated_at: nowIso
+        },
+        { onConflict: 'user_id' }
+      );
 
     if (error) {
       console.error('[dbStorageService] Supabase upsert error:', error.message, error);
       return { success: false, error: error.message || 'Cloud sync failed. Check network or authentication.' };
     }
+
+    const hydratedMirror = {
+      user_id: userId,
+      ...fullStationStateObject,
+      payload: fullStationStateObject
+    };
 
     // Update in-memory session mirror only after Supabase confirms write
     if (mergedOtherAccounts.lubricantsStock) {
@@ -836,17 +891,17 @@ export async function upsertUserStationData(userId, snapshot = {}) {
       setScopedLocalData(userId, 'tank_configs', mergedOtherAccounts.tankConfigs);
     }
 
-    setScopedLocalData(userId, 'data', payloadWithOptionalCols);
-    if (payload.station_profile) {
-      setScopedLocalData(userId, 'onboarded', payload.station_profile.isOnboarded ? 'true' : 'false');
-      setScopedLocalData(userId, 'station_profile', payload.station_profile);
+    setScopedLocalData(userId, 'data', hydratedMirror);
+    if (fullStationStateObject.station_profile) {
+      setScopedLocalData(userId, 'onboarded', fullStationStateObject.station_profile.isOnboarded ? 'true' : 'false');
+      setScopedLocalData(userId, 'station_profile', fullStationStateObject.station_profile);
     }
-    if (payload.fuel_rates) {
-      setScopedLocalData(userId, 'locked_fuel_rates', payload.fuel_rates);
-      setScopedLocalData(userId, 'pump_last_fuel_rates', payload.fuel_rates);
+    if (fullStationStateObject.fuel_rates) {
+      setScopedLocalData(userId, 'locked_fuel_rates', fullStationStateObject.fuel_rates);
+      setScopedLocalData(userId, 'pump_last_fuel_rates', fullStationStateObject.fuel_rates);
     }
-    if (payload.nozzle_config) setScopedLocalData(userId, 'pump_nozzle_master_config', payload.nozzle_config);
-    if (payload.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', payload.dip_levels);
+    if (fullStationStateObject.nozzle_config) setScopedLocalData(userId, 'pump_nozzle_master_config', fullStationStateObject.nozzle_config);
+    if (fullStationStateObject.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', fullStationStateObject.dip_levels);
 
     return { success: true, error: null };
   } catch (err) {

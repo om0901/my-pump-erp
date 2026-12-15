@@ -6,21 +6,11 @@
 -- station data table and enable strict Row Level Security (RLS) policies.
 -- ==============================================================================
 
--- 1. Create pump_station_data table
+-- 1. Create pump_station_data table (Single JSONB payload architecture)
 CREATE TABLE IF NOT EXISTS public.pump_station_data (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE UNIQUE NOT NULL,
-    station_profile JSONB DEFAULT '{}'::jsonb,
-    nozzle_config JSONB DEFAULT '[]'::jsonb,
-    fuel_rates JSONB DEFAULT '{}'::jsonb,
-    dip_levels JSONB DEFAULT '{}'::jsonb,
-    daily_shifts JSONB DEFAULT '[]'::jsonb,
-    daily_records JSONB DEFAULT '{}'::jsonb,
-    pdf_archive JSONB DEFAULT '[]'::jsonb,
-    tank_configs JSONB DEFAULT '[]'::jsonb,
-    other_accounts JSONB DEFAULT '{}'::jsonb,
-    bank_hisab JSONB DEFAULT '[]'::jsonb,
-    staff_attendance JSONB DEFAULT '{}'::jsonb,
+    payload JSONB DEFAULT '{}'::jsonb,
     updated_at TIMESTAMPTZ DEFAULT now()
 );
 

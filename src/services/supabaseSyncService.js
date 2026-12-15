@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabaseClient';
-import { upsertUserStationData, getScopedLocalData, setScopedLocalData } from './dbStorageService';
+import { upsertUserStationData, getScopedLocalData, setScopedLocalData, unpackStationRow } from './dbStorageService';
 
 /**
  * Generates an account-isolated storage key scoped strictly to the authenticated user.
@@ -77,16 +77,17 @@ export async function pullStationDataFromCloud(user) {
       .maybeSingle();
 
     if (!error && data) {
+      const unpacked = unpackStationRow(data);
       return {
-        stationProfile: data.station_profile,
-        rates: data.fuel_rates,
-        fuelRates: data.fuel_rates,
-        nozzles: data.nozzle_config,
-        dips: data.dip_levels,
-        dailyShifts: data.daily_shifts,
-        ushinaDirectory: data.other_accounts?.ushinaDirectory,
-        bank_hisab: data.bank_hisab,
-        staffAttendance: data.staff_attendance
+        stationProfile: unpacked.station_profile,
+        rates: unpacked.fuel_rates,
+        fuelRates: unpacked.fuel_rates,
+        nozzles: unpacked.nozzle_config,
+        dips: unpacked.dip_levels,
+        dailyShifts: unpacked.daily_shifts,
+        ushinaDirectory: unpacked.other_accounts?.ushinaDirectory,
+        bank_hisab: unpacked.bank_hisab,
+        staffAttendance: unpacked.staff_attendance
       };
     }
   } catch {
