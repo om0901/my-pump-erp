@@ -2576,8 +2576,8 @@ export default function MasterDailySheet() {
             },
             bankEntries
           });
-          if (!res?.success || res?.error) {
-            cloudError = res?.error?.message || String(res?.error || 'Failed to save to Supabase Cloud.');
+          if (!res?.success || !res?.data || res?.error) {
+            cloudError = res?.error?.message || String(res?.error || 'Failed to confirm write to Supabase Cloud.');
           }
         } catch (err) {
           cloudError = err?.message || String(err);

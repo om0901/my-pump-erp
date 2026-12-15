@@ -5,7 +5,7 @@ import { getMasterBankAccounts, saveMasterBankAccounts, DEFAULT_PUMP_BANKS } fro
 import { getMasterParties, saveMasterParties } from '../utils/partyMaster';
 import { useAuth } from './AuthContext';
 import { syncStationDataToCloud, pullStationDataFromCloud } from '../services/supabaseSyncService';
-import { fetchUserStationData, upsertUserStationData, getScopedLocalData, setScopedLocalData, clearMemoryCloudStore } from '../services/dbStorageService';
+import { fetchUserStationData, upsertUserStationData, unpackStationRow, getScopedLocalData, setScopedLocalData, clearMemoryCloudStore, getLastConfirmedWriteTimestamp, isUserCloudHydrated } from '../services/dbStorageService';
 import { supabase } from '../lib/supabaseClient';
 import { getTodayDateStr, getShiftRecordKey, normalizeShiftTag, formatShortShiftLabel } from '../utils/dateUtils';
 import { buildShiftReportFileName } from '../utils/shiftPdfGenerator';
@@ -60,6 +60,9 @@ export function AppProvider({ children }) {
   const [activeShift, setActiveShiftState] = useState('Day Shift (Morning 6am - 6pm)');
   const [dbReady, setDbReady] = useState(false);
   const [cloudHydrated, setCloudHydrated] = useState(false);
+  const cloudHydratedRef = useRef(false);
+  cloudHydratedRef.current = cloudHydrated;
+  const lastSyncedUpdatedAtRef = useRef(null);
   const [toastMessage, setToastMessage] = useState(null);
   const [isLocked, setIsLocked] = useState(false);
 
@@ -363,6 +366,7 @@ export function AppProvider({ children }) {
           updatedAt: new Date().toISOString()
         };
         setScopedLocalData(uid, 'lubricants', updatedLubes);
+        if (!cloudHydratedRef.current && !isUserCloudHydrated(uid)) return;
         upsertUserStationData(uid, {
           lubricantProducts: safeList,
           otherAccounts: { lubricantsStock: updatedLubes }
@@ -457,9 +461,11 @@ export function AppProvider({ children }) {
     setUshinaDirectory(list);
     if (currentUser?.id) {
       setScopedLocalData(currentUser.id, 'pump_ushina_directory', list);
-      upsertUserStationData(currentUser.id, {
-        otherAccounts: { ushinaDirectory: list }
-      }).catch(() => {});
+      if (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id)) {
+        upsertUserStationData(currentUser.id, {
+          otherAccounts: { ushinaDirectory: list }
+        }).catch(() => {});
+      }
     }
     try {
       window.dispatchEvent(new Event('ushina_directory_updated'));
@@ -476,9 +482,11 @@ export function AppProvider({ children }) {
     setPumpExpenseCategories(list);
     if (currentUser?.id) {
       setScopedLocalData(currentUser.id, 'pump_expense_categories', list);
-      upsertUserStationData(currentUser.id, {
-        otherAccounts: { pumpExpenses: list }
-      }).catch(() => {});
+      if (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id)) {
+        upsertUserStationData(currentUser.id, {
+          otherAccounts: { pumpExpenses: list }
+        }).catch(() => {});
+      }
     }
     try {
       window.dispatchEvent(new Event('pump_expense_categories_updated'));
@@ -695,6 +703,9 @@ export function AppProvider({ children }) {
     hasUnsavedChangesRef.current = false;
     moduleDirtyRef.current = false;
     currentLoadedShiftKeyRef.current = '';
+    cloudHydratedRef.current = false;
+    setCloudHydrated(false);
+    lastSyncedUpdatedAtRef.current = null;
 
     clearMemoryCloudStore(wipeUserId || undefined);
 
@@ -727,15 +738,21 @@ export function AppProvider({ children }) {
   const hydrateFromCloudRow = useCallback((stationRow, uid, isNew = false) => {
     if (!stationRow || typeof stationRow !== 'object') return;
 
-    if (stationRow.station_profile) {
+    if (stationRow.updated_at) {
+      lastSyncedUpdatedAtRef.current = stationRow.updated_at;
+    }
+
+    if (stationRow.station_profile && typeof stationRow.station_profile === 'object') {
       const hasOnboardedFlag = Boolean(
         stationRow.station_profile?.isOnboarded || !isNew
       );
       const mergedProfile = {
+        ...DEFAULT_STATION_PROFILE,
         ...stationRow.station_profile,
         isOnboarded: hasOnboardedFlag
       };
       setStationProfile(prev => ({
+        ...DEFAULT_STATION_PROFILE,
         ...prev,
         ...mergedProfile,
         isOnboarded: hasOnboardedFlag
@@ -744,13 +761,14 @@ export function AppProvider({ children }) {
       setScopedLocalData(uid, 'onboarded', hasOnboardedFlag ? 'true' : 'false');
     }
 
+    const defaultRates = { 'Motor Spirit (Petrol)': 0, 'High Speed Diesel': 0, 'Speed Petrol': 0, 'CNG': 0 };
     if (stationRow.fuel_rates && typeof stationRow.fuel_rates === 'object' && (!isNew || Object.keys(stationRow.fuel_rates).length > 0)) {
-      setRates(stationRow.fuel_rates);
-      setScopedLocalData(uid, 'pump_last_fuel_rates', stationRow.fuel_rates);
-      setScopedLocalData(uid, 'locked_fuel_rates', stationRow.fuel_rates);
+      const mergedRates = { ...defaultRates, ...stationRow.fuel_rates };
+      setRates(mergedRates);
+      setScopedLocalData(uid, 'pump_last_fuel_rates', mergedRates);
+      setScopedLocalData(uid, 'locked_fuel_rates', mergedRates);
     } else if (isNew) {
-      const zeroRates = { 'Motor Spirit (Petrol)': 0, 'High Speed Diesel': 0, 'Speed Petrol': 0, 'CNG': 0 };
-      setRates(zeroRates);
+      setRates(defaultRates);
     }
 
     if (Array.isArray(stationRow.nozzle_config)) {
@@ -764,11 +782,13 @@ export function AppProvider({ children }) {
       setNozzles([]);
     }
 
-    if (stationRow.dip_levels) {
-      setDips(stationRow.dip_levels);
-      setScopedLocalData(uid, 'pump_last_dip_levels', stationRow.dip_levels);
+    const defaultDips = { msDipCm: 0, msDipLiters: 0, hsdDipCm: 0, hsdDipLiters: 0, speedDipCm: 0, speedDipLiters: 0 };
+    if (stationRow.dip_levels && typeof stationRow.dip_levels === 'object') {
+      const mergedDips = { ...defaultDips, ...stationRow.dip_levels };
+      setDips(mergedDips);
+      setScopedLocalData(uid, 'pump_last_dip_levels', mergedDips);
     } else if (isNew) {
-      setDips({ msDipCm: 0, msDipLiters: 0, hsdDipCm: 0, hsdDipLiters: 0, speedDipCm: 0, speedDipLiters: 0 });
+      setDips(defaultDips);
     }
 
     if (Array.isArray(stationRow.other_accounts?.ushinaDirectory)) {
@@ -797,13 +817,32 @@ export function AppProvider({ children }) {
       setScopedLocalData(uid, 'parties', stationRow.other_accounts.parties);
     }
 
+    const cloudStaff =
+      (stationRow.staff_attendance && typeof stationRow.staff_attendance === 'object' ? stationRow.staff_attendance : null) ||
+      (stationRow.other_accounts?.staffAttendance && typeof stationRow.other_accounts.staffAttendance === 'object' ? stationRow.other_accounts.staffAttendance : null);
+    if (cloudStaff) {
+      const mergedStaff = {
+        roster: [],
+        attendanceRecords: {},
+        attendanceByMonth: {},
+        advancesByMonth: {},
+        ...cloudStaff
+      };
+      setScopedLocalData(uid, 'staff_attendance', mergedStaff);
+      if (Array.isArray(mergedStaff.roster)) {
+        setScopedLocalData(uid, 'staff_roster', mergedStaff.roster);
+      }
+      try { window.dispatchEvent(new Event('staff_attendance_updated')); } catch (e) {}
+    }
+
     const cloudDailyRecords =
       (stationRow.daily_records && typeof stationRow.daily_records === 'object' ? stationRow.daily_records : null) ||
       (stationRow.other_accounts?.dailyRecords && typeof stationRow.other_accounts.dailyRecords === 'object' ? stationRow.other_accounts.dailyRecords : null);
     if (cloudDailyRecords) {
-      recordsByDateRef.current = cloudDailyRecords;
-      setRecordsByDate(cloudDailyRecords);
-      setScopedLocalData(uid, 'records_by_date', cloudDailyRecords);
+      const mergedRecords = { ...cloudDailyRecords };
+      recordsByDateRef.current = mergedRecords;
+      setRecordsByDate(mergedRecords);
+      setScopedLocalData(uid, 'records_by_date', mergedRecords);
     }
 
     const cloudPdfArchive =
@@ -851,13 +890,18 @@ export function AppProvider({ children }) {
     prevUserIdRef.current = nextUid;
 
     if (!nextUid) {
+      cloudHydratedRef.current = false;
       setCloudHydrated(false);
+      lastSyncedUpdatedAtRef.current = null;
       resetAllWorkspaceStatesClean(Boolean(prevUid), prevUid);
       return;
     }
 
+    let isMounted = true;
     isHydratingRef.current = true;
+    cloudHydratedRef.current = false;
     setCloudHydrated(false);
+    lastSyncedUpdatedAtRef.current = null;
 
     const initAndHydrate = async () => {
       if (userChanged && prevUid && prevUid !== nextUid) {
@@ -865,6 +909,8 @@ export function AppProvider({ children }) {
       } else {
         await resetAllWorkspaceStatesClean(false);
       }
+
+      if (!isMounted) return;
 
       const meta = currentUser || {};
       if (meta.fuelStationName || meta.ownerName || meta.mobile || meta.gstin) {
@@ -880,6 +926,7 @@ export function AppProvider({ children }) {
       }
 
       // Pure Online Supabase Cloud Fetch from pump_station_data under user_id
+      let hydratedOk = false;
       try {
         const { data: stationRow, isNew, error } = await fetchUserStationData(nextUid, {
           fuelStationName: currentUser.fuelStationName,
@@ -888,13 +935,16 @@ export function AppProvider({ children }) {
           email: currentUser.email
         });
 
+        if (!isMounted) return;
+
         if (error) {
           showToast('Cloud Connection Error: ' + error, 'error');
         } else if (stationRow && typeof stationRow === 'object') {
           hydrateFromCloudRow(stationRow, nextUid, isNew);
+          hydratedOk = true;
         }
 
-        if (dbReady) {
+        if (dbReady && hydratedOk) {
           const targetD = workingStateRef.current.selectedDate || getTodayDateStr();
           const targetS = workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
           currentLoadedShiftKeyRef.current = `${targetD}_${targetS}`;
@@ -904,12 +954,18 @@ export function AppProvider({ children }) {
         console.warn('Could not hydrate cloud data:', err);
         showToast('Cloud Connection Error: ' + (err?.message || 'Unable to load station data'), 'error');
       } finally {
-        setCloudHydrated(true);
-        scheduleHydrationSettle(200);
+        if (isMounted) {
+          cloudHydratedRef.current = hydratedOk;
+          setCloudHydrated(hydratedOk);
+          scheduleHydrationSettle(200);
+        }
       }
     };
 
     initAndHydrate();
+    return () => {
+      isMounted = false;
+    };
   }, [currentUser?.id]);
 
   const updateStationProfile = async (newProfile) => {
@@ -1217,13 +1273,15 @@ export function AppProvider({ children }) {
 
     if (currentUser?.id) {
       setScopedLocalData(currentUser.id, 'records_by_date', nextMap);
-      if (syncCloud) {
+      if (syncCloud && (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id))) {
         const res = await upsertUserStationData(currentUser.id, {
           dailyRecords: nextMap,
           pdfArchive: pdfArchiveRef.current
         });
         if (!res?.success) {
           showToast('Cloud Save Failed: ' + (res?.error || 'Check network connection'), 'error');
+        } else if (res?.updatedAt) {
+          lastSyncedUpdatedAtRef.current = res.updatedAt;
         }
       }
     }
@@ -1298,10 +1356,12 @@ export function AppProvider({ children }) {
 
     if (currentUser?.id) {
       setScopedLocalData(currentUser.id, 'pdf_archive', nextArchive);
-      upsertUserStationData(currentUser.id, {
-        pdfArchive: nextArchive,
-        dailyRecords: recordsByDateRef.current
-      }).catch(() => {});
+      if (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id)) {
+        upsertUserStationData(currentUser.id, {
+          pdfArchive: nextArchive,
+          dailyRecords: recordsByDateRef.current
+        }).catch(() => {});
+      }
     }
 
     return archiveEntry;
@@ -1329,6 +1389,8 @@ export function AppProvider({ children }) {
           showToast('Cloud Sync Error: ' + error, 'error');
         } else if (stationRow) {
           hydrateFromCloudRow(stationRow, currentUser.id, isNew);
+          cloudHydratedRef.current = true;
+          setCloudHydrated(true);
         }
       }
 
@@ -1673,12 +1735,168 @@ export function AppProvider({ children }) {
   }, [dbReady, currentUser?.id, findPreviousClosingSilak, hydrateFromCloudRow]);
 
   useEffect(() => {
-    if (!dbReady || !currentUser?.id) return;
+    if (!dbReady || !currentUser?.id || !cloudHydrated) return;
     const shiftKey = `${selectedDate}_${activeShift}`;
     if (currentLoadedShiftKeyRef.current === shiftKey) return;
     currentLoadedShiftKeyRef.current = shiftKey;
     loadDateSnapshot(selectedDate, activeShift);
-  }, [dbReady, currentUser?.id, selectedDate, activeShift, loadDateSnapshot]);
+  }, [dbReady, currentUser?.id, cloudHydrated, selectedDate, activeShift, loadDateSnapshot]);
+
+  // --- CROSS-DEVICE REAL-TIME & TAB-FOCUS SYNC (STRICT user.id SCOPING) ---
+  useEffect(() => {
+    const uid = currentUser?.id;
+    if (!uid) return;
+
+    let isMounted = true;
+    let lastFocusSyncAt = 0;
+
+    const refreshFromCloudIfSafe = async (reason = 'focus') => {
+      if (!isMounted || !uid) return;
+      if (hasUnsavedChangesRef.current || isHydratingRef.current) return;
+      const now = Date.now();
+      if (now - lastFocusSyncAt < 2000) return;
+      lastFocusSyncAt = now;
+
+      try {
+        const { data: stationRow, isNew, error } = await fetchUserStationData(
+          uid,
+          {
+            fuelStationName: currentUser.fuelStationName,
+            ownerName: currentUser.ownerName,
+            mobile: currentUser.mobile,
+            email: currentUser.email
+          },
+          { createIfMissing: false }
+        );
+        if (!isMounted || error || !stationRow) return;
+
+        const incomingTs = stationRow.updated_at || null;
+        if (
+          cloudHydratedRef.current &&
+          incomingTs &&
+          lastSyncedUpdatedAtRef.current &&
+          incomingTs === lastSyncedUpdatedAtRef.current
+        ) {
+          return;
+        }
+        if (
+          cloudHydratedRef.current &&
+          incomingTs &&
+          incomingTs === getLastConfirmedWriteTimestamp() &&
+          lastSyncedUpdatedAtRef.current === incomingTs
+        ) {
+          return;
+        }
+
+        if (hasUnsavedChangesRef.current) return;
+        isHydratingRef.current = true;
+        hydrateFromCloudRow(stationRow, uid, isNew);
+        cloudHydratedRef.current = true;
+        setCloudHydrated(true);
+
+        if (dbReady) {
+          const targetD = workingStateRef.current.selectedDate || getTodayDateStr();
+          const targetS = workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
+          currentLoadedShiftKeyRef.current = `${targetD}_${targetS}`;
+          await loadDateSnapshot(targetD, targetS, { skipCloudFetch: true });
+        }
+        scheduleHydrationSettle(150);
+      } catch (err) {
+        console.warn(`[AppContext] Cross-device ${reason} refresh warning:`, err);
+      }
+    };
+
+    const handleWindowFocus = () => {
+      refreshFromCloudIfSafe('focus');
+    };
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        refreshFromCloudIfSafe('visibility');
+      }
+    };
+
+    window.addEventListener('focus', handleWindowFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    let realtimeChannel = null;
+    try {
+      realtimeChannel = supabase
+        .channel(`pump-station-sync-${uid}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'pump_station_data',
+            filter: `user_id=eq.${uid}`
+          },
+          async (pgPayload) => {
+            if (!isMounted || !pgPayload?.new) return;
+            if (pgPayload.new.user_id && pgPayload.new.user_id !== uid) return;
+
+            const incomingUpdatedAt = pgPayload.new.updated_at || null;
+            const lastWriteTs = getLastConfirmedWriteTimestamp();
+            if (incomingUpdatedAt && lastWriteTs && incomingUpdatedAt === lastWriteTs) {
+              lastSyncedUpdatedAtRef.current = incomingUpdatedAt;
+              return;
+            }
+            if (
+              incomingUpdatedAt &&
+              lastSyncedUpdatedAtRef.current &&
+              incomingUpdatedAt === lastSyncedUpdatedAtRef.current
+            ) {
+              return;
+            }
+            if (hasUnsavedChangesRef.current || isHydratingRef.current) {
+              return;
+            }
+
+            try {
+              const unpacked = unpackStationRow(pgPayload.new);
+              if (!unpacked) return;
+              setScopedLocalData(uid, 'data', unpacked);
+              if (unpacked.staff_attendance) {
+                setScopedLocalData(uid, 'staff_attendance', unpacked.staff_attendance);
+                if (Array.isArray(unpacked.staff_attendance.roster)) {
+                  setScopedLocalData(uid, 'staff_roster', unpacked.staff_attendance.roster);
+                }
+              }
+
+              isHydratingRef.current = true;
+              hydrateFromCloudRow(unpacked, uid, false);
+              cloudHydratedRef.current = true;
+              setCloudHydrated(true);
+
+              if (dbReady) {
+                const targetD = workingStateRef.current.selectedDate || getTodayDateStr();
+                const targetS = workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
+                currentLoadedShiftKeyRef.current = `${targetD}_${targetS}`;
+                await loadDateSnapshot(targetD, targetS, { skipCloudFetch: true });
+              }
+              scheduleHydrationSettle(150);
+            } catch (rtErr) {
+              console.warn('[AppContext] Realtime sync apply warning:', rtErr);
+              scheduleHydrationSettle(100);
+            }
+          }
+        )
+        .subscribe();
+    } catch (subErr) {
+      console.warn('[AppContext] Realtime subscription warning:', subErr);
+    }
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (realtimeChannel) {
+        try {
+          supabase.removeChannel(realtimeChannel);
+        } catch (remErr) {}
+      }
+    };
+  }, [currentUser?.id, dbReady, hydrateFromCloudRow, loadDateSnapshot]);
 
   // --- EXCEL-STYLE SNAPSHOT, DIRTY CHECK, EXPLICIT COMMIT & GUARDED NAVIGATION ---
   const cloneSafe = (val) => {
@@ -2039,6 +2257,9 @@ export function AppProvider({ children }) {
           console.error('[AppContext] Cloud upsert error on Save:', cloudRes?.error);
           throw new Error(cloudRes?.error || 'Cloud Save Failed. Please check your internet connection.');
         }
+        if (cloudRes?.updatedAt) {
+          lastSyncedUpdatedAtRef.current = cloudRes.updatedAt;
+        }
       }
     } catch (err) {
       console.error('Explicit save error:', err);
@@ -2359,6 +2580,7 @@ export function AppProvider({ children }) {
         loadArchiveReportIntoRojmel,
         dbReady,
         cloudHydrated,
+        isCloudHydrated: cloudHydrated,
         showToast,
         toastMessage,
         isLocked,
@@ -2486,10 +2708,13 @@ export function AppProvider({ children }) {
             console.warn('[updateTankConfigs] IndexedDB sync warning:', err);
           }
 
-          if (currentUser?.id) {
-            await upsertUserStationData(currentUser.id, {
+          if (currentUser?.id && (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id))) {
+            const tankRes = await upsertUserStationData(currentUser.id, {
               tankConfigs: cleaned
-            }).catch(() => {});
+            }).catch(() => null);
+            if (tankRes?.updatedAt) {
+              lastSyncedUpdatedAtRef.current = tankRes.updatedAt;
+            }
           }
           return cleaned;
         }
@@ -2606,6 +2831,8 @@ export function useApp() {
       setCustomerList: () => {},
       loadDateSnapshot: async () => {},
       hasUnsavedChanges: false,
+      isCloudHydrated: false,
+      cloudHydrated: false,
       setHasUnsavedChanges: () => {},
       lastSavedSnapshot: null,
       markDirty: () => {},

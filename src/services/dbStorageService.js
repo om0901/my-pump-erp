@@ -448,12 +448,25 @@ export function getStorageStatus() {
 // ==============================================================================
 
 const memoryCloudMap = new Map();
+const hydratedUserIds = new Set();
+let lastConfirmedWriteTimestamp = null;
+
+export function getLastConfirmedWriteTimestamp() {
+  return lastConfirmedWriteTimestamp;
+}
+
+export function isUserCloudHydrated(userId) {
+  return Boolean(userId && hydratedUserIds.has(userId));
+}
 
 export function clearMemoryCloudStore(userId = null) {
   if (!userId) {
     memoryCloudMap.clear();
+    hydratedUserIds.clear();
+    lastConfirmedWriteTimestamp = null;
     return;
   }
+  hydratedUserIds.delete(userId);
   const prefix = `mypump_${userId}_`;
   for (const key of Array.from(memoryCloudMap.keys())) {
     if (key.startsWith(prefix)) {
@@ -555,6 +568,8 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
 
     const row = unpackStationRow(rawRow);
     if (row) {
+      // Mark this user as cloud-hydrated ONLY after Supabase fetch succeeds
+      hydratedUserIds.add(userId);
       // Cloud record exists: Supabase is Single & Exclusive Source of Truth
       setScopedLocalData(userId, 'data', row);
       if (row.station_profile) {
@@ -713,6 +728,7 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
     }
 
     const activeRow = unpackStationRow(inserted) || { user_id: userId, ...initialPayload };
+    hydratedUserIds.add(userId);
     setScopedLocalData(userId, 'data', activeRow);
     setScopedLocalData(userId, 'station_profile', defaultProfile);
 
@@ -727,17 +743,24 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
  * Pure Online Cloud Save: Upserts state directly into Supabase pump_station_data
  * filtered by user.id. Never retains offline browser storage.
  */
-export async function upsertUserStationData(userId, snapshot = {}) {
+export async function upsertUserStationData(userId, snapshot = {}, { allowBeforeHydration = false } = {}) {
   if (!userId) return { success: false, error: 'Authentication required to save to Supabase Cloud.' };
+  if (!allowBeforeHydration && !hydratedUserIds.has(userId)) {
+    console.warn('[dbStorageService] Blocked pre-hydration upsert to protect existing Supabase cloud data for user:', userId);
+    return { success: false, error: 'Cloud data is still loading. Please wait a moment and try again.' };
+  }
 
   try {
     let existingCached = getScopedLocalData(userId, 'data', null);
     if (!existingCached || !existingCached.user_id) {
-      const { data: cloudRow } = await supabase
+      const { data: cloudRow, error: fetchErr } = await supabase
         .from('pump_station_data')
         .select('*')
         .eq('user_id', userId)
         .maybeSingle();
+      if (fetchErr && fetchErr.code !== 'PGRST116') {
+        return { success: false, error: fetchErr.message || 'Unable to verify existing cloud state before save.' };
+      }
       if (cloudRow) existingCached = unpackStationRow(cloudRow);
     }
     existingCached = existingCached || {};
@@ -844,8 +867,8 @@ export async function upsertUserStationData(userId, snapshot = {}) {
       updated_at: nowIso
     };
 
-    // Bundle all module states cleanly into single `payload` JSONB column (+ user_id & updated_at)
-    const { error } = await supabase
+    // Atomic Save Confirmation: Upsert single `payload` JSONB column and verify server write with .select().single()
+    const { data: savedRow, error } = await supabase
       .from('pump_station_data')
       .upsert(
         {
@@ -854,18 +877,23 @@ export async function upsertUserStationData(userId, snapshot = {}) {
           updated_at: nowIso
         },
         { onConflict: 'user_id' }
-      );
+      )
+      .select()
+      .single();
 
-    if (error) {
-      console.error('[dbStorageService] Supabase upsert error:', error.message, error);
-      return { success: false, error: error.message || 'Cloud sync failed. Check network or authentication.' };
+    if (error || !savedRow) {
+      console.error('[dbStorageService] Supabase upsert error:', error?.message, error);
+      return { success: false, error: error?.message || 'Cloud sync failed. Server did not confirm save.' };
     }
 
-    const hydratedMirror = {
+    lastConfirmedWriteTimestamp = savedRow.updated_at || nowIso;
+    const unpackedSaved = unpackStationRow(savedRow) || {
       user_id: userId,
       ...fullStationStateObject,
-      payload: fullStationStateObject
+      payload: fullStationStateObject,
+      updated_at: lastConfirmedWriteTimestamp
     };
+    const hydratedMirror = unpackedSaved;
 
     // Update in-memory session mirror only after Supabase confirms write
     if (mergedOtherAccounts.lubricantsStock) {
@@ -903,7 +931,7 @@ export async function upsertUserStationData(userId, snapshot = {}) {
     if (fullStationStateObject.nozzle_config) setScopedLocalData(userId, 'pump_nozzle_master_config', fullStationStateObject.nozzle_config);
     if (fullStationStateObject.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', fullStationStateObject.dip_levels);
 
-    return { success: true, error: null };
+    return { success: true, data: hydratedMirror, updatedAt: lastConfirmedWriteTimestamp, error: null };
   } catch (err) {
     console.error('[dbStorageService] upsertUserStationData unexpected error:', err);
     return { success: false, error: err?.message || 'Network error while saving to Supabase Cloud.' };
