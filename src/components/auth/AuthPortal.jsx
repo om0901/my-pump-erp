@@ -304,8 +304,8 @@ export default function AuthPortal({ initialMode = 'signin' }) {
             <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#0B2545] border border-[#163A63]">
               <Sparkles className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
               <div>
-                <p className="text-xs font-bold text-white">Dual Sync Architecture</p>
-                <p className="text-[11px] text-[#BAE6FD]">Instant offline local cache with automated background cloud sync.</p>
+                <p className="text-xs font-bold text-white">Pure Cloud Architecture</p>
+                <p className="text-[11px] text-[#BAE6FD]">Real-time Supabase Cloud synchronization across every browser and device.</p>
               </div>
             </div>
 
@@ -321,7 +321,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
           {/* Bottom Security Footer */}
           <div className="z-10 pt-4 border-t border-[#141923] flex items-center justify-between text-[11px] text-[#CBD5E1] font-medium">
             <span>Enterprise 256-bit Security</span>
-            <span className="font-semibold text-[#38BDF8]">Offline Ready</span>
+            <span className="font-semibold text-[#38BDF8]">Supabase Cloud Portal</span>
           </div>
         </div>
 

@@ -123,11 +123,6 @@ export async function processShiftSave({ selectedDate, activeShift, shiftData, s
       }
     }
 
-    // Persist into pump_stock_patrak_store in localStorage
-    const allTanks = await db.tanks.toArray();
-    const allLedgers = await db.tankLedger.toArray();
-    localStorage.setItem('pump_stock_patrak_store', JSON.stringify({ tanks: allTanks, ledgers: allLedgers }));
-
     window.dispatchEvent(new CustomEvent('stock_patrak_updated', {
       detail: { date: selectedDate, nextShiftDate, isFinalized: true }
     }));

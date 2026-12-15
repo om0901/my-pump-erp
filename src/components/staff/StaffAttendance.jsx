@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { upsertUserStationData } from '../../services/dbStorageService';
+import { upsertUserStationData, getScopedLocalData, setScopedLocalData } from '../../services/dbStorageService';
 import { db } from '../../db/database';
 import {
   UserCheck,
@@ -80,59 +80,10 @@ export default function StaffAttendance() {
   const [roster, setRoster] = useState([]);
 
   // Attendance Dictionary: { [empId]: { [dayNum]: { dayShift: 'P'|'HD'|'-', nightShift: 'P'|'HD'|'-' } } }
-  const [attendanceMap, setAttendanceMap] = useState(() => {
-    try {
-      const uid = currentUser?.id;
-      const d = new Date(selectedDate || Date.now());
-      const curYearMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const savedMonthly = localStorage.getItem(getUserScopedKey(uid, `staff_monthly_attendance_${curYearMonth}`));
-      if (savedMonthly) {
-        const parsed = JSON.parse(savedMonthly);
-        if (parsed && typeof parsed === 'object') return parsed;
-      }
-
-      const savedAll = localStorage.getItem(getUserScopedKey(uid, 'attendance_records'));
-      if (savedAll) {
-        const allRecords = JSON.parse(savedAll);
-        const map = {};
-        Object.keys(allRecords).forEach(empId => {
-          map[empId] = {};
-          const empDates = allRecords[empId] || {};
-          Object.keys(empDates).forEach(dateStr => {
-            if (dateStr.startsWith(curYearMonth)) {
-              const dayNum = parseInt(dateStr.split('-')[2], 10);
-              const val = empDates[dateStr];
-              if (typeof val === 'object' && val !== null) {
-                map[empId][dayNum] = {
-                  dayShift: val.dayShift || (val.status === 'PRESENT' ? 'P' : (val.status === 'HALF_DAY' ? 'HD' : '-')),
-                  nightShift: val.nightShift || '-'
-                };
-              } else if (typeof val === 'string') {
-                const s = val === 'PRESENT' || val === 'P' ? 'P' : (val === 'HALF_DAY' || val === 'HD' ? 'HD' : '-');
-                map[empId][dayNum] = { dayShift: s, nightShift: '-' };
-              }
-            }
-          });
-        });
-        if (Object.keys(map).length > 0) return map;
-      }
-    } catch (e) {
-      console.warn('Error reading initial attendance records:', e);
-    }
-    return {};
-  });
+  const [attendanceMap, setAttendanceMap] = useState({});
 
   // Staff Advances Dictionary: { [empId]: [ { id, date, amount, description } ] }
-  const [advancesMap, setAdvancesMap] = useState(() => {
-    try {
-      const uid = currentUser?.id;
-      const d = new Date(selectedDate || Date.now());
-      const curYearMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const savedAdv = localStorage.getItem(getUserScopedKey(uid, `staff_advances_${curYearMonth}`));
-      if (savedAdv) return JSON.parse(savedAdv) || {};
-    } catch (e) { }
-    return {};
-  });
+  const [advancesMap, setAdvancesMap] = useState({});
 
   // Employee Udhar-Jama Modal State
   const [selectedEmpDetail, setSelectedEmpDetail] = useState(null);
@@ -173,7 +124,7 @@ export default function StaffAttendance() {
     loadAttendanceSheet();
   }, [selectedYearMonth, currentUser?.id]);
 
-  // Master persistent save helper across User-Scoped LocalStorage, IndexedDB, and Supabase
+  // Master persistent save helper: Supabase Cloud & IndexedDB (zero localStorage)
   const persistAttendanceState = async (updatedMap = attendanceMap, updatedRoster = roster, updatedAdvMap = advancesMap) => {
     const uid = currentUser?.id;
     const recordsKey = getUserScopedKey(uid, 'attendance_records');
@@ -183,12 +134,8 @@ export default function StaffAttendance() {
     const advKey = getUserScopedKey(uid, `staff_advances_${selectedYearMonth}`);
 
     try {
-      // 1. Merge date-wise into user-scoped attendance_records
-      let masterRecords = {};
-      try {
-        const saved = localStorage.getItem(recordsKey);
-        if (saved) masterRecords = JSON.parse(saved) || {};
-      } catch (e) { }
+      // 1. Merge date-wise into session attendance_records
+      let masterRecords = { ...(uid ? (getScopedLocalData(uid, 'attendance_records', {}) || {}) : {}) };
 
       try {
         const dbAll = await db.settings.get(recordsKey);
@@ -215,14 +162,15 @@ export default function StaffAttendance() {
         });
       });
 
-      localStorage.setItem(recordsKey, JSON.stringify(masterRecords));
-      localStorage.setItem(monthAttKey, JSON.stringify(updatedMap));
-      localStorage.setItem(monthMapKey, JSON.stringify(updatedMap));
-      if (Array.isArray(updatedRoster)) {
-        localStorage.setItem(rosterKey, JSON.stringify(updatedRoster));
-      }
-      if (updatedAdvMap) {
-        localStorage.setItem(advKey, JSON.stringify(updatedAdvMap));
+      if (uid) {
+        setScopedLocalData(uid, 'attendance_records', masterRecords);
+        setScopedLocalData(uid, `staff_monthly_attendance_${selectedYearMonth}`, updatedMap);
+        if (Array.isArray(updatedRoster)) {
+          setScopedLocalData(uid, 'staff_roster', updatedRoster);
+        }
+        if (updatedAdvMap) {
+          setScopedLocalData(uid, `staff_advances_${selectedYearMonth}`, updatedAdvMap);
+        }
       }
 
       await db.settings.put({
@@ -257,7 +205,7 @@ export default function StaffAttendance() {
 
       // Supabase Cloud Attendance & Roster Sync (strictly per user_id)
       if (uid) {
-        upsertUserStationData(uid, {
+        const res = await upsertUserStationData(uid, {
           staffAttendance: {
             roster: Array.isArray(updatedRoster) ? updatedRoster : [],
             attendanceRecords: masterRecords,
@@ -265,7 +213,10 @@ export default function StaffAttendance() {
             advancesByMonth: { [selectedYearMonth]: updatedAdvMap || {} },
             lastAttendanceSavedAt: new Date().toISOString()
           }
-        }).catch(err => console.warn('Supabase cloud attendance sync error:', err));
+        });
+        if (!res?.success) {
+          showToast('Cloud Save Failed: ' + (res?.error || 'Check network connection'), 'error');
+        }
       }
     } catch (err) {
       console.error('Error auto-persisting attendance:', err);
@@ -282,35 +233,22 @@ export default function StaffAttendance() {
     const advKey = getUserScopedKey(uid, `staff_advances_${selectedYearMonth}`);
 
     try {
-      // 1. Load Roster strictly for the current user (starts empty [])
+      // 1. Load Roster strictly from Supabase Cloud session state for current user (starts empty [])
+      const cloudRoster = uid ? getScopedLocalData(uid, 'staff_roster', null) : null;
       const rosterRec = await db.settings.get(rosterKey);
-      const savedRoster = localStorage.getItem(rosterKey);
-      if (savedRoster) {
-        try {
-          const parsed = JSON.parse(savedRoster);
-          if (Array.isArray(parsed)) setRoster(parsed);
-          else setRoster(INITIAL_ROSTER);
-        } catch (e) { setRoster(INITIAL_ROSTER); }
+      if (Array.isArray(cloudRoster)) {
+        setRoster(cloudRoster);
       } else if (rosterRec && Array.isArray(rosterRec.data)) {
         setRoster(rosterRec.data);
-        localStorage.setItem(rosterKey, JSON.stringify(rosterRec.data));
+        if (uid) setScopedLocalData(uid, 'staff_roster', rosterRec.data);
       } else {
         setRoster(INITIAL_ROSTER);
-        localStorage.setItem(rosterKey, JSON.stringify(INITIAL_ROSTER));
-        await db.settings.put({
-          key: rosterKey,
-          data: INITIAL_ROSTER,
-          updatedAt: new Date().toISOString()
-        });
+        if (uid) setScopedLocalData(uid, 'staff_roster', INITIAL_ROSTER);
       }
 
       // 2. Load User-Scoped Dual-Shift Attendance
       let resolvedMap = {};
-      let allRecords = {};
-      try {
-        const lsAll = localStorage.getItem(recordsKey);
-        if (lsAll) allRecords = JSON.parse(lsAll) || {};
-      } catch (e) { }
+      let allRecords = { ...(uid ? (getScopedLocalData(uid, 'attendance_records', {}) || {}) : {}) };
 
       try {
         const dbAll = await db.settings.get(recordsKey);
@@ -339,17 +277,12 @@ export default function StaffAttendance() {
         });
       });
 
-      try {
-        const lsMonth = localStorage.getItem(monthAttKey);
-        if (lsMonth) {
-          const parsedMonth = JSON.parse(lsMonth);
-          if (parsedMonth && typeof parsedMonth === 'object') {
-            Object.keys(parsedMonth).forEach(empId => {
-              resolvedMap[empId] = { ...(resolvedMap[empId] || {}), ...(parsedMonth[empId] || {}) };
-            });
-          }
-        }
-      } catch (e) { }
+      const cloudMonth = uid ? getScopedLocalData(uid, `staff_monthly_attendance_${selectedYearMonth}`, null) : null;
+      if (cloudMonth && typeof cloudMonth === 'object') {
+        Object.keys(cloudMonth).forEach(empId => {
+          resolvedMap[empId] = { ...(resolvedMap[empId] || {}), ...(cloudMonth[empId] || {}) };
+        });
+      }
 
       try {
         const attRec = (await db.settings.get(monthAttKey)) || (await db.settings.get(monthMapKey));
@@ -363,11 +296,7 @@ export default function StaffAttendance() {
       setAttendanceMap(resolvedMap);
 
       // 3. Load User-Scoped Advances Map for selected month
-      let resolvedAdv = {};
-      try {
-        const lsAdv = localStorage.getItem(advKey);
-        if (lsAdv) resolvedAdv = JSON.parse(lsAdv) || {};
-      } catch (e) { }
+      let resolvedAdv = { ...(uid ? (getScopedLocalData(uid, `staff_advances_${selectedYearMonth}`, {}) || {}) : {}) };
       try {
         const advRec = await db.settings.get(advKey);
         if (advRec && advRec.data && typeof advRec.data === 'object') {

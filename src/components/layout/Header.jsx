@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { LogOut, ChevronDown, UserCheck, LogIn, UserPlus, Power, Save, Loader2, Calendar } from 'lucide-react';
+import { LogOut, ChevronDown, UserCheck, LogIn, UserPlus, Save, Loader2, Calendar } from 'lucide-react';
 import { getTodayDateStr, formatDateDDMMYYYY } from '../../utils/dateUtils';
 
 export default function Header() {
@@ -225,17 +225,6 @@ export default function Header() {
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Sign Out</span>
                 </button>
-
-                {typeof window !== 'undefined' && window.electronAPI?.closeWindow && (
-                  <button type="button"
-                    onClick={() => { setShowProfileMenu(false); window.electronAPI.closeWindow(); }}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50/50 hover:bg-rose-100/70 border-t border-rose-100 flex items-center gap-2 cursor-pointer transition-colors"
-                    title="Close MY PUMP Desktop Software"
-                  >
-                    <Power className="w-3.5 h-3.5 text-rose-600" />
-                    <span>Exit Software (Quit)</span>
-                  </button>
-                )}
               </div>
             </div>
           )}

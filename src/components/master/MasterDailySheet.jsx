@@ -4,7 +4,7 @@ import autoTable from 'jspdf-autotable';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { syncStationDataToCloud } from '../../services/supabaseSyncService';
-import { upsertUserStationData } from '../../services/dbStorageService';
+import { upsertUserStationData, getScopedLocalData, setScopedLocalData, getMemoryCloudRow } from '../../services/dbStorageService';
 import { db } from '../../db/database';
 import { syncSectionBToLubricants, syncDailyEntryToModules, syncNozzlesToStockPatrak, calculateLubricantRowTotal, saveShiftSnapshotToArchive, getShiftSnapshotForDate } from '../../db/storageService';
 import { processShiftSave } from '../../services/shiftPipelineService';
@@ -106,6 +106,7 @@ export default function MasterDailySheet() {
     updateCngDispensedLive = () => {},
     ushinaDirectory = [],
     ushinaDirectoryList = ushinaDirectory,
+    updateUshinaDirectory = () => {},
     pumpExpenseCategories = [],
     hasUnsavedChanges,
     markWorkspaceClean,
@@ -229,50 +230,33 @@ export default function MasterDailySheet() {
     return null;
   };
 
-  const [matrixProducts, setMatrixProducts] = useState(() => {
-    try {
-      const saved = localStorage.getItem('pump_lubricant_monthly_matrix');
-      return saved ? JSON.parse(saved) : [];
-    } catch (e) { return []; }
-  });
-
-  const [removedLubes, setRemovedLubes] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lube_removed_products');
-      return saved ? JSON.parse(saved) : [];
-    } catch (e) { return []; }
-  });
+  const [matrixProducts, setMatrixProducts] = useState([]);
+  const [removedLubes, setRemovedLubes] = useState([]);
 
   useEffect(() => {
     let isMounted = true;
     const syncMatrixProducts = () => {
-      if (!isMounted) return;
-      try {
-        const saved = localStorage.getItem('pump_lubricant_monthly_matrix');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          setMatrixProducts(prev => (JSON.stringify(prev) === JSON.stringify(parsed) ? prev : parsed));
-        }
-        const savedRemoved = localStorage.getItem('lube_removed_products');
-        if (savedRemoved) {
-          const parsedRemoved = JSON.parse(savedRemoved);
-          setRemovedLubes(prev => (JSON.stringify(prev) === JSON.stringify(parsedRemoved) ? prev : parsedRemoved));
-        }
-      } catch (e) {}
+      if (!isMounted || !currentUser?.id) return;
+      const cloudRow = getMemoryCloudRow(currentUser.id);
+      const stockObj = cloudRow?.other_accounts?.lubricantsStock || {};
+      const prods = Array.isArray(lubricantProducts) && lubricantProducts.length > 0
+        ? lubricantProducts
+        : (Array.isArray(stockObj.products) ? stockObj.products : []);
+      setMatrixProducts(prev => (JSON.stringify(prev) === JSON.stringify(prods) ? prev : prods));
+      const rem = Array.isArray(stockObj.removedProducts) ? stockObj.removedProducts : [];
+      setRemovedLubes(prev => (JSON.stringify(prev) === JSON.stringify(rem) ? prev : rem));
     };
 
     window.addEventListener('pump_product_catalog_updated', syncMatrixProducts);
     window.addEventListener('lubricant_matrix_updated', syncMatrixProducts);
-    window.addEventListener('storage', syncMatrixProducts);
     syncMatrixProducts();
 
     return () => {
       isMounted = false;
       window.removeEventListener('pump_product_catalog_updated', syncMatrixProducts);
       window.removeEventListener('lubricant_matrix_updated', syncMatrixProducts);
-      window.removeEventListener('storage', syncMatrixProducts);
     };
-  }, []);
+  }, [currentUser?.id, lubricantProducts]);
 
   // Exclusive Active Lubricant Products from User's Lubricants Module (zero hardcoded fallback)
   const activeLubricantOptions = React.useMemo(() => {
@@ -657,15 +641,10 @@ export default function MasterDailySheet() {
     const cleanVal = Number.isNaN(numVal) ? 0 : Math.max(0, numVal);
     setRates(prev => {
       const updated = { ...prev, [fuelKey]: cleanVal };
-      try {
-        localStorage.setItem('pump_last_fuel_rates', JSON.stringify(updated));
-        const activeUser = localStorage.getItem('mypump_current_user');
-        const userId = activeUser ? JSON.parse(activeUser)?.id : null;
-        if (userId) {
-          localStorage.setItem(`mypump_${userId}_pump_last_fuel_rates`, JSON.stringify(updated));
-          localStorage.setItem(`mypump_${userId}_locked_fuel_rates`, JSON.stringify(updated));
-        }
-      } catch (e) {}
+      if (currentUser?.id) {
+        setScopedLocalData(currentUser.id, 'pump_last_fuel_rates', updated);
+        setScopedLocalData(currentUser.id, 'locked_fuel_rates', updated);
+      }
       return updated;
     });
   };
@@ -675,15 +654,10 @@ export default function MasterDailySheet() {
       const currentVal = prev[fuelKey];
       if (currentVal === '' || currentVal === null || currentVal === undefined || Number.isNaN(Number(currentVal))) {
         const updated = { ...prev, [fuelKey]: 0 };
-        try {
-          localStorage.setItem('pump_last_fuel_rates', JSON.stringify(updated));
-          const activeUser = localStorage.getItem('mypump_current_user');
-          const userId = activeUser ? JSON.parse(activeUser)?.id : null;
-          if (userId) {
-            localStorage.setItem(`mypump_${userId}_pump_last_fuel_rates`, JSON.stringify(updated));
-            localStorage.setItem(`mypump_${userId}_locked_fuel_rates`, JSON.stringify(updated));
-          }
-        } catch (e) {}
+        if (currentUser?.id) {
+          setScopedLocalData(currentUser.id, 'pump_last_fuel_rates', updated);
+          setScopedLocalData(currentUser.id, 'locked_fuel_rates', updated);
+        }
         return updated;
       }
       return prev;
@@ -1065,14 +1039,9 @@ export default function MasterDailySheet() {
         });
         setNozzles(updated);
 
-        try {
-          localStorage.setItem('pump_nozzle_master_config', JSON.stringify(updated));
-          const activeUser = localStorage.getItem('mypump_current_user');
-          const userId = activeUser ? JSON.parse(activeUser)?.id : null;
-          if (userId) {
-            localStorage.setItem(`mypump_${userId}_pump_nozzle_master_config`, JSON.stringify(updated));
-          }
-        } catch (err) {}
+        if (currentUser?.id) {
+          setScopedLocalData(currentUser.id, 'pump_nozzle_master_config', updated);
+        }
         if (markWorkspaceClean) {
           markWorkspaceClean({ rates: lockedRates, nozzles: updated });
         }
@@ -1324,16 +1293,11 @@ export default function MasterDailySheet() {
       const nextOpeningCash = closingShreeSilak;
       setOpeningShreeSilak(nextOpeningCash);
 
-      // Preserve locked fuel rates across shifts
-      try {
-        localStorage.setItem('pump_last_fuel_rates', JSON.stringify(rates));
-        const activeUser = localStorage.getItem('mypump_current_user');
-        const userId = activeUser ? JSON.parse(activeUser)?.id : null;
-        if (userId) {
-          localStorage.setItem(`mypump_${userId}_pump_last_fuel_rates`, JSON.stringify(rates));
-          localStorage.setItem(`mypump_${userId}_locked_fuel_rates`, JSON.stringify(rates));
-        }
-      } catch (e) {}
+      // Preserve locked fuel rates across shifts in session state
+      if (currentUser?.id) {
+        setScopedLocalData(currentUser.id, 'pump_last_fuel_rates', rates);
+        setScopedLocalData(currentUser.id, 'locked_fuel_rates', rates);
+      }
 
       // Apply In-Place Reset States for Sections A through H (Clean Zero State)
       setNozzles(refreshedNozzles);
@@ -1373,16 +1337,7 @@ export default function MasterDailySheet() {
   const handleSaveShift = handleSaveToNextShift;
 
   // --- MPD Dispenser Grouped Architecture (Fully Dynamic Multi-MPD & Multi-Nozzle) ---
-  const [mpdList, setMpdList] = useState(() => {
-    try {
-      const saved = localStorage.getItem('mypump_mpd_list');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return ['MPD-1', 'MPD-2', 'MPD-3', 'MPD-4'];
-  });
+  const [mpdList, setMpdList] = useState(['MPD-1', 'MPD-2', 'MPD-3', 'MPD-4']);
 
   const getMpdIdForNozzle = (n, index) => {
     if (n?.mpdId && typeof n.mpdId === 'string' && n.mpdId.startsWith('MPD-')) {
@@ -1463,9 +1418,6 @@ export default function MasterDailySheet() {
         return (parseInt(a.replace('MPD-', ''), 10) || 0) - (parseInt(b.replace('MPD-', ''), 10) || 0);
       });
       setMpdList(nextMpdList);
-      try {
-        localStorage.setItem('mypump_mpd_list', JSON.stringify(nextMpdList));
-      } catch (err) {}
 
       const newNozzles = [
         { _localId: Date.now() + Math.random(), date: selectedDate, mpdId: newMpdId, nozzleId: `N${startIdx}`, productName: 'Motor Spirit (Petrol)', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: msRate, totalAmount: 0, shiftId: activeShift },
@@ -1474,11 +1426,7 @@ export default function MasterDailySheet() {
         { _localId: Date.now() + Math.random(), date: selectedDate, mpdId: newMpdId, nozzleId: `N${startIdx + 3}`, productName: 'High Speed Diesel', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: hsdRate, totalAmount: 0, shiftId: activeShift }
       ];
 
-      setNozzles(prev => {
-        const next = [...(Array.isArray(prev) ? prev : []), ...newNozzles];
-        try { localStorage.setItem('pump_nozzle_master_config', JSON.stringify(next)); } catch (e) {}
-        return next;
-      });
+      setNozzles(prev => [...(Array.isArray(prev) ? prev : []), ...newNozzles]);
       showToast(`Added ${newMpdId} (Dispenser Unit ${nextNum}) with 4 standard nozzles!`, 'success');
     } catch (err) {
       console.error('Handled action error in handleAddMpd:', err);
@@ -1494,16 +1442,9 @@ export default function MasterDailySheet() {
         ? window.confirm(`Are you sure you want to remove ${targetMpdId} and all its nozzles?`)
         : true;
       if (confirmed) {
-        setNozzles(prev => {
-          const next = (Array.isArray(prev) ? prev.filter((n, idx) => getMpdIdForNozzle(n, idx) !== targetMpdId) : []);
-          try { localStorage.setItem('pump_nozzle_master_config', JSON.stringify(next)); } catch (e) {}
-          return next;
-        });
+        setNozzles(prev => (Array.isArray(prev) ? prev.filter((n, idx) => getMpdIdForNozzle(n, idx) !== targetMpdId) : []));
         const filteredMpds = mpdList.filter(id => id !== targetMpdId);
         setMpdList(filteredMpds);
-        try {
-          localStorage.setItem('mypump_mpd_list', JSON.stringify(filteredMpds));
-        } catch (err) {}
         showToast(`Removed ${targetMpdId} from station configuration.`, 'info');
       }
     } catch (err) {
@@ -1550,11 +1491,7 @@ export default function MasterDailySheet() {
         shiftId: activeShift
       };
 
-      setNozzles(prev => {
-        const next = [...(Array.isArray(prev) ? prev : []), newNozzle];
-        try { localStorage.setItem('pump_nozzle_master_config', JSON.stringify(next)); } catch (e) {}
-        return next;
-      });
+      setNozzles(prev => [...(Array.isArray(prev) ? prev : []), newNozzle]);
       showToast(`Added new nozzle (${newNozzle.nozzleId}) to ${targetMpdId}`, 'success');
     } catch (err) {
       console.error('Handled action error in handleAddNozzleToMpd:', err);
@@ -1579,7 +1516,6 @@ export default function MasterDailySheet() {
         } else if (typeof realIdx === 'number' && realIdx >= 0) {
           next = prev.filter((_, i) => i !== realIdx);
         }
-        try { localStorage.setItem('pump_nozzle_master_config', JSON.stringify(next)); } catch (e) {}
         return next;
       });
       showToast('Nozzle deleted successfully', 'info');
@@ -2206,6 +2142,8 @@ export default function MasterDailySheet() {
         db.masterShifts
       ].filter(Boolean);
 
+      let syncedUshinaForCloud = Array.isArray(ushinaDirectory) ? ushinaDirectory : [];
+
       await db.transaction('rw', activeTables, async () => {
         // 1. Underground Tank Dips
         const existingDip = await db.tankDips.where('date').equals(selectedDate).first();
@@ -2222,14 +2160,11 @@ export default function MasterDailySheet() {
         } else {
           await db.dailyRates.add({ date: selectedDate, shiftId: activeShift, rates });
         }
+        if (currentUser?.id) {
+          setScopedLocalData(currentUser.id, 'pump_last_fuel_rates', rates);
+          setScopedLocalData(currentUser.id, 'locked_fuel_rates', rates);
+        }
         try {
-          localStorage.setItem('pump_last_fuel_rates', JSON.stringify(rates));
-          const activeUser = localStorage.getItem('mypump_current_user');
-          const userId = activeUser ? JSON.parse(activeUser)?.id : null;
-          if (userId) {
-            localStorage.setItem(`mypump_${userId}_pump_last_fuel_rates`, JSON.stringify(rates));
-            localStorage.setItem(`mypump_${userId}_locked_fuel_rates`, JSON.stringify(rates));
-          }
           await db.settings.put({
             key: 'pump_last_fuel_rates',
             data: rates,
@@ -2298,12 +2233,8 @@ export default function MasterDailySheet() {
         );
         if (otherExps.length > 0) {
           try {
-            let existingOther = [];
-            const saved = localStorage.getItem('pump_other_expenses') || localStorage.getItem('other_expenses');
-            if (saved) {
-              try { existingOther = JSON.parse(saved); } catch (e) {}
-            }
-            if (!Array.isArray(existingOther)) existingOther = [];
+            const dbRec = await db.settings.get('pump_other_expenses');
+            let existingOther = Array.isArray(dbRec?.data) ? dbRec.data : [];
             const filtered = existingOther.filter(e => !(e.date === selectedDate && e.shiftId === activeShift && e.fromDailyShift));
             const newItems = otherExps.map((e, idx) => ({
               id: `oe-shift-${selectedDate}-${activeShift}-${e.id || idx}`,
@@ -2314,7 +2245,6 @@ export default function MasterDailySheet() {
               fromDailyShift: true
             }));
             const merged = [...newItems, ...filtered];
-            localStorage.setItem('pump_other_expenses', JSON.stringify(merged));
             await db.settings.put({
               key: 'pump_other_expenses',
               data: merged,
@@ -2328,15 +2258,12 @@ export default function MasterDailySheet() {
 
         // 5c. Sync Ushina Accounts: Section D (Other Income -> Ushina JAMA) & Section G (Ushina Khata -> Ushina UDHAR)
         try {
-          let currentUshina = [];
-          const savedUsh = localStorage.getItem('ushina_accounts') || localStorage.getItem('pump_ushina_directory');
-          if (savedUsh) {
-            try { currentUshina = JSON.parse(savedUsh); } catch (e) {}
-          }
-          if (!Array.isArray(currentUshina) || currentUshina.length === 0) {
+          let currentUshina = Array.isArray(ushinaDirectory) && ushinaDirectory.length > 0
+            ? ushinaDirectory
+            : [];
+          if (currentUshina.length === 0) {
             const dbUsh = (await db.settings.get('other_accounts_ushina')) || (await db.settings.get('vividh_khata_accounts'));
             if (dbUsh && Array.isArray(dbUsh.data)) currentUshina = dbUsh.data;
-            else currentUshina = Array.isArray(ushinaDirectory) ? ushinaDirectory : [];
           }
 
           if (Array.isArray(currentUshina) && currentUshina.length > 0) {
@@ -2402,8 +2329,13 @@ export default function MasterDailySheet() {
               };
             });
 
-            localStorage.setItem('ushina_accounts', JSON.stringify(updatedUshina));
-            localStorage.setItem('pump_ushina_directory', JSON.stringify(updatedUshina));
+            syncedUshinaForCloud = updatedUshina;
+            if (currentUser?.id) {
+              setScopedLocalData(currentUser.id, 'pump_ushina_directory', updatedUshina);
+            }
+            if (typeof updateUshinaDirectory === 'function') {
+              updateUshinaDirectory(updatedUshina);
+            }
             await db.settings.put({
               key: 'other_accounts_ushina',
               data: updatedUshina,
@@ -2503,12 +2435,8 @@ export default function MasterDailySheet() {
         }
 
         const currentMonthKey = selectedDate ? selectedDate.slice(0, 7) : new Date().toISOString().slice(0, 7);
-        const scopedMatrixKey = currentUser?.id ? `mypump_${currentUser.id}_lube_stock_matrix_${currentMonthKey}` : null;
-        let currentMatrix = {};
-        try {
-          const saved = (scopedMatrixKey && localStorage.getItem(scopedMatrixKey)) || localStorage.getItem(`lube_stock_matrix_${currentMonthKey}`);
-          currentMatrix = saved ? JSON.parse(saved) : {};
-        } catch (err) {}
+        const prevStockObj = currentUser?.id ? (getScopedLocalData(currentUser.id, 'lubricants', {}) || {}) : {};
+        let currentMatrix = { ...(prevStockObj.stockMatrixByMonth?.[currentMonthKey] || getScopedLocalData(currentUser?.id, `lube_stock_matrix_${currentMonthKey}`, {}) || {}) };
 
         let matrixChanged = false;
 
@@ -2561,13 +2489,16 @@ export default function MasterDailySheet() {
           await updateProductCatalog(catalogCopy);
         }
 
-        if (matrixChanged) {
-          try {
-            localStorage.setItem(`lube_stock_matrix_${currentMonthKey}`, JSON.stringify(currentMatrix));
-            if (scopedMatrixKey) {
-              localStorage.setItem(scopedMatrixKey, JSON.stringify(currentMatrix));
+        if (matrixChanged && currentUser?.id) {
+          setScopedLocalData(currentUser.id, `lube_stock_matrix_${currentMonthKey}`, currentMatrix);
+          setScopedLocalData(currentUser.id, 'lubricants', {
+            ...prevStockObj,
+            products: Array.isArray(lubricantProducts) ? lubricantProducts : (prevStockObj.products || []),
+            stockMatrixByMonth: {
+              ...(prevStockObj.stockMatrixByMonth || {}),
+              [currentMonthKey]: currentMatrix
             }
-          } catch (err) {}
+          });
         }
       }
 
@@ -2591,13 +2522,11 @@ export default function MasterDailySheet() {
         );
       }
 
-      // Supabase Cloud Shift Snapshot Sync (Account-isolated into pump_station_data)
+      // Direct Supabase Cloud Save (Exclusive Cloud Truth — zero localStorage persistence)
       let cloudError = null;
-      if (currentUser?.id) {
-        try {
-          localStorage.setItem(`mypump_${currentUser.id}_workspace`, JSON.stringify(shiftSnapshot));
-        } catch (e) {}
-
+      if (!currentUser?.id) {
+        cloudError = 'Authentication required to save to Supabase Cloud.';
+      } else {
         try {
           const totalInflowCalculated =
             (Number(openingShreeSilak) || 0) +
@@ -2640,15 +2569,15 @@ export default function MasterDailySheet() {
               }
             ],
             otherAccounts: {
-              ushinaDirectory,
+              ushinaDirectory: syncedUshinaForCloud,
               pumpExpenses: pumpExpenseCategories,
               tankConfigs,
               parties: Array.isArray(customerList) ? customerList : []
             },
             bankEntries
           });
-          if (res?.error) {
-            cloudError = res.error?.message || String(res.error);
+          if (!res?.success || res?.error) {
+            cloudError = res?.error?.message || String(res?.error || 'Failed to save to Supabase Cloud.');
           }
         } catch (err) {
           cloudError = err?.message || String(err);
@@ -2656,9 +2585,10 @@ export default function MasterDailySheet() {
       }
 
       if (cloudError) {
-        showToast('Saved locally, but Cloud sync warning: ' + cloudError, 'warning');
+        showToast('Cloud Save Failed: ' + cloudError, 'error');
+        throw new Error(cloudError);
       } else if (!isSilent) {
-        showToast('All Station Data Saved Successfully!', 'success');
+        showToast('Saved to Cloud Successfully!', 'success');
       }
       if (markWorkspaceClean) {
         markWorkspaceClean();

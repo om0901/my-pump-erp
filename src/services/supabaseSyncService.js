@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabaseClient';
-import { upsertUserStationData } from './dbStorageService';
+import { upsertUserStationData, getScopedLocalData, setScopedLocalData } from './dbStorageService';
 
 /**
  * Generates an account-isolated storage key scoped strictly to the authenticated user.
@@ -10,54 +10,17 @@ export function getScopedKey(userId, baseKey) {
 }
 
 /**
- * Saves a user-scoped item to localStorage
+ * Saves a user-scoped item to in-memory session cache (no localStorage).
  */
 export function setScopedItem(userId, baseKey, value) {
-  try {
-    const key = getScopedKey(userId, baseKey);
-    const serialized = typeof value === 'string' ? value : JSON.stringify(value);
-    localStorage.setItem(key, serialized);
-  } catch (err) {
-    console.warn(`[supabaseSyncService] Failed to setScopedItem for ${baseKey}:`, err);
-  }
+  setScopedLocalData(userId, baseKey, value);
 }
 
 /**
- * Reads a user-scoped item from localStorage, falling back to legacy global key if user key doesn't exist yet
+ * Reads a user-scoped item from in-memory session cache (no localStorage).
  */
 export function getScopedItem(userId, baseKey, fallback = null) {
-  try {
-    if (userId) {
-      const userKey = getScopedKey(userId, baseKey);
-      const userVal = localStorage.getItem(userKey);
-      if (userVal !== null) {
-        try {
-          return JSON.parse(userVal);
-        } catch {
-          return userVal;
-        }
-      }
-    }
-
-    // Check legacy global key (for smooth migration of existing workstation data)
-    const legacyVal = localStorage.getItem(baseKey);
-    if (legacyVal !== null) {
-      try {
-        const parsed = JSON.parse(legacyVal);
-        // Migrate to user scope if userId provided
-        if (userId) {
-          setScopedItem(userId, baseKey, parsed);
-        }
-        return parsed;
-      } catch {
-        if (userId) setScopedItem(userId, baseKey, legacyVal);
-        return legacyVal;
-      }
-    }
-  } catch (err) {
-    console.warn(`[supabaseSyncService] Failed to getScopedItem for ${baseKey}:`, err);
-  }
-  return fallback;
+  return getScopedLocalData(userId, baseKey, fallback);
 }
 
 /**

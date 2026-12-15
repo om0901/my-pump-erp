@@ -89,25 +89,11 @@ export default function ExpenseTracker() {
 
   // --- TAB 1: USHINA KHATA STATE ---
   const [ushinaAccounts, setUshinaAccounts] = useState(() => {
-    try {
-      const saved = localStorage.getItem('ushina_accounts') || localStorage.getItem('pump_ushina_directory');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return sanitizeUshinaList(parsed);
-      }
-    } catch (e) { }
-    const list = Array.isArray(ushinaDirectoryList) ? ushinaDirectoryList : ushinaDirectory;
+    const list = Array.isArray(ushinaDirectoryList) && ushinaDirectoryList.length > 0 ? ushinaDirectoryList : ushinaDirectory;
     return sanitizeUshinaList(list);
   });
   const [selectedUshinaId, setSelectedUshinaId] = useState(() => {
-    try {
-      const saved = localStorage.getItem('ushina_accounts') || localStorage.getItem('pump_ushina_directory');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed[0]?.id || null;
-      }
-    } catch (e) { }
-    const list = Array.isArray(ushinaDirectoryList) ? ushinaDirectoryList : ushinaDirectory;
+    const list = Array.isArray(ushinaDirectoryList) && ushinaDirectoryList.length > 0 ? ushinaDirectoryList : ushinaDirectory;
     if (Array.isArray(list) && list.length > 0) return list[0]?.id || null;
     return null;
   });
@@ -115,40 +101,17 @@ export default function ExpenseTracker() {
 
   // --- TAB 2: PUMP EXPENSES STATE ---
   const [expenseCategories, setExpenseCategories] = useState(() => {
-    try {
-      const saved = localStorage.getItem('expense_categories') || localStorage.getItem('pump_expense_categories');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return sanitizeExpenseCategoryList(parsed);
-      }
-    } catch (e) { }
-    if (Array.isArray(pumpExpenseCategories)) return sanitizeExpenseCategoryList(pumpExpenseCategories);
+    if (Array.isArray(pumpExpenseCategories) && pumpExpenseCategories.length > 0) return sanitizeExpenseCategoryList(pumpExpenseCategories);
     return sanitizeExpenseCategoryList(DEFAULT_EXPENSE_CATEGORIES);
   });
   const [selectedExpenseCatId, setSelectedExpenseCatId] = useState(() => {
-    try {
-      const saved = localStorage.getItem('expense_categories') || localStorage.getItem('pump_expense_categories');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed[0]?.id || null;
-      }
-    } catch (e) { }
     if (Array.isArray(pumpExpenseCategories) && pumpExpenseCategories.length > 0) return pumpExpenseCategories[0]?.id || null;
     return null;
   });
   const [expenseSearch, setExpenseSearch] = useState('');
 
   // --- TAB 3: OTHER EXPENSES STATE ---
-  const [otherExpenses, setOtherExpenses] = useState(() => {
-    try {
-      const saved = localStorage.getItem('pump_other_expenses') || localStorage.getItem('other_expenses');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) { }
-    return [];
-  });
+  const [otherExpenses, setOtherExpenses] = useState([]);
   const [otherExpSearch, setOtherExpSearch] = useState('');
   const [showOtherExpModal, setShowOtherExpModal] = useState(false);
   const [otherExpDate, setOtherExpDate] = useState(selectedDate || new Date().toISOString().split('T')[0]);
@@ -189,33 +152,22 @@ export default function ExpenseTracker() {
     if (Array.isArray(activeList) && activeList.length > 0) {
       setUshinaAccounts(prev => {
         const prevList = Array.isArray(prev) && prev.length > 0 ? prev : [];
-        let savedList = [];
-        try {
-          const s = localStorage.getItem('ushina_accounts') || localStorage.getItem('pump_ushina_directory');
-          if (s) {
-            const p = JSON.parse(s);
-            if (Array.isArray(p)) savedList = p;
-          }
-        } catch (e) { }
 
         const merged = activeList.map(activeAcc => {
           const activeCleanName = (activeAcc.name || '').trim().toLowerCase();
           const existingInPrev = prevList.find(p => p.id === activeAcc.id || (p.name && p.name.trim().toLowerCase() === activeCleanName));
-          const existingInSaved = savedList.find(s => s.id === activeAcc.id || (s.name && s.name.trim().toLowerCase() === activeCleanName));
 
           const prevJama = Array.isArray(existingInPrev?.jamaEntries) && existingInPrev.jamaEntries.length > 0 ? existingInPrev.jamaEntries : [];
-          const savedJama = Array.isArray(existingInSaved?.jamaEntries) && existingInSaved.jamaEntries.length > 0 ? existingInSaved.jamaEntries : [];
           const activeJama = Array.isArray(activeAcc.jamaEntries) && activeAcc.jamaEntries.length > 0 ? activeAcc.jamaEntries : [];
-          const bestJama = activeJama.length >= Math.max(prevJama.length, savedJama.length) ? activeJama : (prevJama.length >= savedJama.length ? prevJama : savedJama);
+          const bestJama = activeJama.length >= prevJama.length ? activeJama : prevJama;
 
           const prevUdhar = Array.isArray(existingInPrev?.udharEntries) && existingInPrev.udharEntries.length > 0 ? existingInPrev.udharEntries : [];
-          const savedUdhar = Array.isArray(existingInSaved?.udharEntries) && existingInSaved.udharEntries.length > 0 ? existingInSaved.udharEntries : [];
           const activeUdhar = Array.isArray(activeAcc.udharEntries) && activeAcc.udharEntries.length > 0 ? activeAcc.udharEntries : [];
-          const bestUdhar = activeUdhar.length >= Math.max(prevUdhar.length, savedUdhar.length) ? activeUdhar : (prevUdhar.length >= savedUdhar.length ? prevUdhar : savedUdhar);
+          const bestUdhar = activeUdhar.length >= prevUdhar.length ? activeUdhar : prevUdhar;
 
           return {
             ...activeAcc,
-            openingBalance: activeAcc.openingBalance !== undefined ? activeAcc.openingBalance : (existingInPrev?.openingBalance ?? existingInSaved?.openingBalance ?? 0),
+            openingBalance: activeAcc.openingBalance !== undefined ? activeAcc.openingBalance : (existingInPrev?.openingBalance ?? 0),
             jamaEntries: bestJama,
             udharEntries: bestUdhar
           };
@@ -248,18 +200,12 @@ export default function ExpenseTracker() {
   }, [selectedDate]);
 
   useEffect(() => {
-    const handleOaSync = () => {
+    const handleOaSync = async () => {
       try {
-        const savedOther = localStorage.getItem('pump_other_expenses') || localStorage.getItem('other_expenses');
-        if (savedOther) {
-          const parsed = JSON.parse(savedOther);
-          if (Array.isArray(parsed)) setOtherExpenses(parsed);
-        }
-        const savedUsh = localStorage.getItem('ushina_accounts') || localStorage.getItem('pump_ushina_directory');
-        if (savedUsh) {
-          const parsedUsh = JSON.parse(savedUsh);
-          if (Array.isArray(parsedUsh)) setUshinaAccounts(sanitizeUshinaList(parsedUsh));
-        }
+        const otherRec = await db.settings.get('pump_other_expenses');
+        if (otherRec && Array.isArray(otherRec.data)) setOtherExpenses(otherRec.data);
+        const ushRec = (await db.settings.get('other_accounts_ushina')) || (await db.settings.get('vividh_khata_accounts'));
+        if (ushRec && Array.isArray(ushRec.data)) setUshinaAccounts(sanitizeUshinaList(ushRec.data));
       } catch (e) { }
     };
     window.addEventListener('pump_oa_sync', handleOaSync);
@@ -269,34 +215,24 @@ export default function ExpenseTracker() {
   const loadAllStores = async () => {
     setLoading(true);
     try {
-      // 1. Load Ushina Khata Accounts
+      // 1. Load Ushina Khata Accounts (prefer AppContext Cloud state)
       let ushRec = await db.settings.get('other_accounts_ushina');
       if (!ushRec) {
         ushRec = await db.settings.get('vividh_khata_accounts');
       }
+      const ctxUsh = Array.isArray(ushinaDirectoryList) && ushinaDirectoryList.length > 0 ? ushinaDirectoryList : ushinaDirectory;
 
-      const savedUsh = localStorage.getItem('ushina_accounts') || localStorage.getItem('pump_ushina_directory');
-
-      if (ushRec && Array.isArray(ushRec.data)) {
+      if (Array.isArray(ctxUsh) && ctxUsh.length > 0) {
+        const sanitizedUsh = sanitizeUshinaList(ctxUsh);
+        setUshinaAccounts(sanitizedUsh);
+        setSelectedUshinaId(sanitizedUsh[0].id);
+        await saveUshinaAccountsToDb(sanitizedUsh);
+      } else if (ushRec && Array.isArray(ushRec.data)) {
         const sanitizedUsh = sanitizeUshinaList(ushRec.data);
         setUshinaAccounts(sanitizedUsh);
         setSelectedUshinaId(sanitizedUsh.length > 0 ? sanitizedUsh[0].id : null);
         if (typeof updateUshinaDirectoryList === 'function') updateUshinaDirectoryList(sanitizedUsh);
         else if (typeof updateUshinaDirectory === 'function') updateUshinaDirectory(sanitizedUsh);
-      } else if (savedUsh !== null) {
-        try {
-          const parsedUsh = JSON.parse(savedUsh);
-          if (Array.isArray(parsedUsh)) {
-            const sanitizedUsh = sanitizeUshinaList(parsedUsh);
-            setUshinaAccounts(sanitizedUsh);
-            setSelectedUshinaId(sanitizedUsh.length > 0 ? sanitizedUsh[0].id : null);
-            if (typeof updateUshinaDirectoryList === 'function') updateUshinaDirectoryList(sanitizedUsh);
-            else if (typeof updateUshinaDirectory === 'function') updateUshinaDirectory(sanitizedUsh);
-            await saveUshinaAccountsToDb(sanitizedUsh);
-          }
-        } catch (e) {
-          console.error('Error parsing saved Ushina accounts:', e);
-        }
       } else {
         const defaultUsh = sanitizeUshinaList(DEFAULT_USHINA_ACCOUNTS);
         setUshinaAccounts(defaultUsh);
@@ -388,26 +324,17 @@ export default function ExpenseTracker() {
 
       // 2. Load Pump Direct Expenses Categories
       const expRec = await db.settings.get('pump_direct_expenses');
-      const savedExp = localStorage.getItem('expense_categories') || localStorage.getItem('pump_expense_categories');
 
-      if (expRec && Array.isArray(expRec.data)) {
+      if (Array.isArray(pumpExpenseCategories) && pumpExpenseCategories.length > 0) {
+        const sanitizedExp = sanitizeExpenseCategoryList(pumpExpenseCategories);
+        setExpenseCategories(sanitizedExp);
+        setSelectedExpenseCatId(sanitizedExp[0].id);
+        await saveExpenseCategoriesToDb(sanitizedExp);
+      } else if (expRec && Array.isArray(expRec.data)) {
         const sanitizedExp = sanitizeExpenseCategoryList(expRec.data);
         setExpenseCategories(sanitizedExp);
         setSelectedExpenseCatId(sanitizedExp.length > 0 ? sanitizedExp[0].id : null);
         if (typeof updatePumpExpenseCategories === 'function') updatePumpExpenseCategories(sanitizedExp);
-      } else if (savedExp !== null) {
-        try {
-          const parsedExp = JSON.parse(savedExp);
-          if (Array.isArray(parsedExp)) {
-            const sanitizedExp = sanitizeExpenseCategoryList(parsedExp);
-            setExpenseCategories(sanitizedExp);
-            setSelectedExpenseCatId(sanitizedExp.length > 0 ? sanitizedExp[0].id : null);
-            if (typeof updatePumpExpenseCategories === 'function') updatePumpExpenseCategories(sanitizedExp);
-            await saveExpenseCategoriesToDb(sanitizedExp);
-          }
-        } catch (e) {
-          console.error('Error parsing saved expense categories:', e);
-        }
       } else {
         const defaultExp = sanitizeExpenseCategoryList(DEFAULT_EXPENSE_CATEGORIES);
         setExpenseCategories(defaultExp);
@@ -418,14 +345,8 @@ export default function ExpenseTracker() {
 
       // 3. Load Other Expenses Register
       const otherExpRec = await db.settings.get('pump_other_expenses');
-      const savedOtherExp = localStorage.getItem('pump_other_expenses') || localStorage.getItem('other_expenses');
       if (otherExpRec && Array.isArray(otherExpRec.data)) {
         setOtherExpenses(otherExpRec.data);
-      } else if (savedOtherExp !== null) {
-        try {
-          const parsedOther = JSON.parse(savedOtherExp);
-          if (Array.isArray(parsedOther)) setOtherExpenses(parsedOther);
-        } catch (e) { }
       }
     } catch (err) {
       console.error('Error loading other accounts modules:', err);
@@ -437,8 +358,6 @@ export default function ExpenseTracker() {
   const saveUshinaAccountsToDb = async (updatedList) => {
     try {
       const list = Array.isArray(updatedList) ? updatedList : [];
-      localStorage.setItem('ushina_accounts', JSON.stringify(list));
-      localStorage.setItem('pump_ushina_directory', JSON.stringify(list));
       window.dispatchEvent(new Event('pump_oa_sync'));
       await db.settings.put({
         key: 'other_accounts_ushina',
@@ -458,8 +377,6 @@ export default function ExpenseTracker() {
   const saveExpenseCategoriesToDb = async (updatedList) => {
     try {
       const list = Array.isArray(updatedList) ? updatedList : [];
-      localStorage.setItem('expense_categories', JSON.stringify(list));
-      localStorage.setItem('pump_expense_categories', JSON.stringify(list));
       window.dispatchEvent(new Event('pump_oa_sync'));
       await db.settings.put({
         key: 'pump_direct_expenses',
@@ -474,7 +391,6 @@ export default function ExpenseTracker() {
   const saveOtherExpensesToDb = async (updatedList) => {
     try {
       const list = Array.isArray(updatedList) ? updatedList : [];
-      localStorage.setItem('pump_other_expenses', JSON.stringify(list));
       window.dispatchEvent(new Event('pump_oa_sync'));
       await db.settings.put({
         key: 'pump_other_expenses',

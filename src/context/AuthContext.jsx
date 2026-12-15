@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { clearMemoryCloudStore } from '../services/dbStorageService';
 
 const AuthContext = createContext();
 
@@ -12,51 +13,25 @@ export function AuthProvider({ children }) {
   // authModalMode: null | 'login' | 'signup'
   const [authModalMode, setAuthModalMode] = useState(null);
 
-  // Helper to construct a clean user profile from Supabase User & Metadata,
-  // prioritizing saved user-scoped station profile over initial signup metadata
+  // Helper to construct a clean user profile purely from Supabase User & Metadata
   const mapSupabaseUser = (user) => {
     if (!user) return null;
     const meta = user.user_metadata || {};
 
-    let savedLocal = null;
-    let userOnboarded = false;
-    try {
-      userOnboarded = localStorage.getItem(`mypump_${user.id}_onboarded`) === 'true';
-      const s = localStorage.getItem(`mypump_${user.id}_station_profile`);
-      if (s) {
-        const parsed = JSON.parse(s);
-        if (parsed && typeof parsed === 'object') savedLocal = parsed;
-      }
-    } catch (e) {}
-
     return {
       id: user.id,
       email: user.email,
-      fuelStationName: savedLocal?.fuelStationName || meta.fuelStationName || meta.station_name || '',
-      ownerName: savedLocal?.ownerName || meta.ownerName || meta.owner_name || meta.full_name || meta.name || '',
-      managerName: savedLocal?.managerName || meta.managerName || '',
-      mobile: savedLocal?.phone || savedLocal?.mobile || meta.mobile || '',
-      gstin: savedLocal?.gstin || meta.gstin || '',
-      address: savedLocal?.address || meta.address || '',
-      openingShreeSilak: savedLocal?.openingShreeSilak !== undefined ? parseFloat(savedLocal.openingShreeSilak) : (parseFloat(meta.openingShreeSilak) || 0),
-      isOnboarded: userOnboarded || Boolean(savedLocal?.isOnboarded) || Boolean(meta.isOnboarded),
+      fuelStationName: meta.fuelStationName || meta.station_name || '',
+      ownerName: meta.ownerName || meta.owner_name || meta.full_name || meta.name || '',
+      managerName: meta.managerName || '',
+      mobile: meta.mobile || '',
+      gstin: meta.gstin || '',
+      address: meta.address || '',
+      openingShreeSilak: parseFloat(meta.openingShreeSilak) || 0,
+      isOnboarded: Boolean(meta.isOnboarded),
       createdAt: user.created_at
     };
   };
-
-  // Keep mypump_current_user synced in localStorage safely without overwriting station_profile
-  useEffect(() => {
-    if (currentUser?.id) {
-      try {
-        localStorage.setItem('mypump_current_user', JSON.stringify({
-          id: currentUser.id,
-          email: currentUser.email,
-          fuelStationName: currentUser.fuelStationName,
-          ownerName: currentUser.ownerName
-        }));
-      } catch (e) {}
-    }
-  }, [currentUser]);
 
   // Initial session restoration and real-time auth state listener
   useEffect(() => {
@@ -105,7 +80,7 @@ export function AuthProvider({ children }) {
         setAuthModalMode(null);
       } else {
         if (event === 'SIGNED_OUT') {
-          try { localStorage.clear(); } catch (e) {}
+          clearMemoryCloudStore();
         }
         setSession(null);
         setCurrentUser(null);
@@ -224,9 +199,7 @@ export function AuthProvider({ children }) {
     } catch (err) {
       console.warn('[AuthContext] SignOut warning:', err);
     } finally {
-      try {
-        localStorage.clear();
-      } catch (e) {}
+      clearMemoryCloudStore();
       setCurrentUser(null);
       setSession(null);
       setIsAuthenticated(false);

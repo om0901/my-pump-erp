@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
+import { getMemoryCloudRow } from '../../services/dbStorageService';
 import { getDailyFinancialSummary } from '../../db/storageService';
 import { calculateDealerMisMetrics } from '../../utils/petroleumMath';
 import { formatDateDDMMYYYY, getTodayDateStr } from '../../utils/dateUtils';
@@ -27,6 +29,7 @@ import {
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 
 export default function Dashboard() {
+  const { currentUser } = useAuth();
   const {
     selectedDate,
     activeWorkingDate = selectedDate,
@@ -77,16 +80,13 @@ export default function Dashboard() {
 
     let presentStaffCount = 0;
     try {
-      const savedAtt = localStorage.getItem('pump_attendance_records');
-      if (savedAtt) {
-        const parsed = JSON.parse(savedAtt);
-        Object.values(parsed || {}).forEach(empDates => {
-          const dayRec = empDates?.[activeWorkingDate];
-          if (dayRec && (dayRec.dayShift === 'P' || dayRec.nightShift === 'P' || dayRec.status === 'PRESENT')) {
-            presentStaffCount += 1;
-          }
-        });
-      }
+      const attMap = getMemoryCloudRow(currentUser?.id)?.staff_attendance?.attendanceRecords || {};
+      Object.values(attMap).forEach(empDates => {
+        const dayRec = empDates?.[activeWorkingDate];
+        if (dayRec && (dayRec.dayShift === 'P' || dayRec.nightShift === 'P' || dayRec.status === 'PRESENT')) {
+          presentStaffCount += 1;
+        }
+      });
     } catch {}
 
     let taxLiabilityMonth = 0;

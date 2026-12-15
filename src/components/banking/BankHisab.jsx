@@ -75,21 +75,11 @@ export default function BankHisab() {
   // Active Sub-Tab: 'bank', 'upi', 'atm', 'smart_money'
   const [activeBankSubTab, setActiveBankSubTab] = useState('bank');
 
-  // Master Bank Accounts List & Selected Bank ID for Tab 1
+  // Master Bank Accounts List & Selected Bank ID for Tab 1 (pure React state / Cloud hydrated)
   const [bankAccounts, setBankAccounts] = useState(() => {
-    const saved = localStorage.getItem('pump_bank_accounts') ??
-                  localStorage.getItem(BANK_STORAGE_KEY) ??
-                  localStorage.getItem(LEGACY_STORAGE_KEY);
-    // If explicitly saved in storage (even as an empty array []), respect it!
-    if (saved !== null) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      } catch (e) {
-        console.error('Error parsing bank accounts:', e);
-      }
-    }
-    return DEFAULT_BANK_ACCOUNTS; // Only use default if first time launch (null)
+    return Array.isArray(bankAccountsMaster) && bankAccountsMaster.length > 0
+      ? bankAccountsMaster
+      : DEFAULT_BANK_ACCOUNTS;
   });
   const [selectedBankId, setSelectedBankId] = useState(null);
   const [bankSearch, setBankSearch] = useState('');
@@ -190,24 +180,12 @@ export default function BankHisab() {
       const rec = await db.settings.get('bank_hisab_store');
       let currentAccounts = [];
 
-      if (rec && rec.data && Array.isArray(rec.data.bank_accounts)) {
+      if (Array.isArray(bankAccountsMaster) && bankAccountsMaster.length > 0) {
+        currentAccounts = bankAccountsMaster;
+      } else if (rec && rec.data && Array.isArray(rec.data.bank_accounts)) {
         currentAccounts = rec.data.bank_accounts;
       } else {
-        const saved = localStorage.getItem('pump_bank_accounts') ??
-                      localStorage.getItem(BANK_STORAGE_KEY) ??
-                      localStorage.getItem(LEGACY_STORAGE_KEY);
-        if (saved !== null) {
-          try {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed)) {
-              currentAccounts = parsed;
-            }
-          } catch (e) {}
-        } else if (Array.isArray(bankAccountsMaster)) {
-          currentAccounts = bankAccountsMaster;
-        } else {
-          currentAccounts = DEFAULT_BANK_ACCOUNTS;
-        }
+        currentAccounts = DEFAULT_BANK_ACCOUNTS;
       }
 
       const sanitizedAccounts = currentAccounts.map(b => ({
@@ -514,12 +492,6 @@ export default function BankHisab() {
     }
     const updated = bankAccounts.filter(b => b.id !== bankId);
     setBankAccounts(updated);
-
-    // Explicitly update all localStorage keys immediately
-    const updatedJson = JSON.stringify(updated);
-    localStorage.setItem('pump_bank_accounts', updatedJson);
-    localStorage.setItem(BANK_STORAGE_KEY, updatedJson);
-    localStorage.setItem(LEGACY_STORAGE_KEY, updatedJson);
 
     // Handle selected bank pointer
     setSelectedBankId(prevId => {

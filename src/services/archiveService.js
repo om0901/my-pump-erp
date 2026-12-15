@@ -54,29 +54,14 @@ export async function saveShiftArchive(date, shiftType, snapshotData) {
     snapshot: snapshotData,
   };
 
-  // 1. Dexie IndexedDB
+  // 1. Dexie IndexedDB session mirror
   try {
     await db.shift_archives.put(record);
   } catch (err) {
     console.error('[archiveService] Dexie write failed:', err);
   }
 
-  // 2. localStorage fast-cache
-  try {
-    const existing = _loadLocalStorageArchiveMap();
-    existing[archiveKey] = {
-      date,
-      shiftType,
-      status: 'LOCKED',
-      savedAt: record.savedAt,
-      snapshot: snapshotData,
-    };
-    localStorage.setItem('my_pump_daily_shifts_archive', JSON.stringify(existing));
-  } catch (err) {
-    console.warn('[archiveService] localStorage cache failed:', err);
-  }
-
-  // 3. Local file (C:\MyPumpData\archives\)
+  // 2. In-memory / export file mirror
   const jsonContent = JSON.stringify(record, null, 2);
   let writtenToDisk = false;
   try {
@@ -111,25 +96,7 @@ export async function loadShiftArchive(date, shiftType) {
     console.warn('[archiveService] Dexie read failed:', err);
   }
 
-  // 2. Try localStorage fallback
-  try {
-    const map = _loadLocalStorageArchiveMap();
-    // Exact match
-    if (map[archiveKey]) {
-      const r = map[archiveKey];
-      return { snapshot: r.snapshot, isLocked: r.status === 'LOCKED', savedAt: r.savedAt };
-    }
-    // Date-only match (any shift for that date)
-    const dateKey = Object.keys(map).find(k => k.startsWith(date));
-    if (dateKey && map[dateKey]) {
-      const r = map[dateKey];
-      return { snapshot: r.snapshot, isLocked: r.status === 'LOCKED', savedAt: r.savedAt };
-    }
-  } catch (err) {
-    console.warn('[archiveService] localStorage read failed:', err);
-  }
-
-  // 3. Try local file
+  // 2. In-memory file mirror fallback
   try {
     const filename = buildArchiveFilename(date, shiftType);
     const content = await readLocalFile('archives', filename);
@@ -138,7 +105,7 @@ export async function loadShiftArchive(date, shiftType) {
       return { snapshot: rec.snapshot, isLocked: rec.status === 'LOCKED', savedAt: rec.savedAt };
     }
   } catch (err) {
-    console.warn('[archiveService] Local file read failed:', err);
+    console.warn('[archiveService] Archive file read failed:', err);
   }
 
   return { snapshot: null, isLocked: false, savedAt: null };
@@ -173,23 +140,6 @@ export async function listAllArchives() {
     console.warn('[archiveService] Dexie list failed:', err);
   }
 
-  // Fallback: localStorage
-  try {
-    const map = _loadLocalStorageArchiveMap();
-    Object.keys(map).sort().forEach(key => {
-      const r = map[key];
-      results.push({
-        archiveKey: key,
-        date: r.date || key.slice(0, 10),
-        shiftType: r.shiftType || key.slice(11),
-        savedAt: r.savedAt,
-        status: r.status || 'LOCKED',
-      });
-    });
-  } catch (err) {
-    console.warn('[archiveService] localStorage list failed:', err);
-  }
-
   return results;
 }
 
@@ -219,17 +169,4 @@ export async function writeBackupFile(backupData) {
   const filename = `BACKUP_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
   const content = JSON.stringify(backupData, null, 2);
   return writeLocalFile('backups', filename, content);
-}
-
-// ─── Private Helpers ─────────────────────────────────────────────────────────
-
-function _loadLocalStorageArchiveMap() {
-  try {
-    const raw = localStorage.getItem('my_pump_daily_shifts_archive');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return typeof parsed === 'object' && parsed !== null ? parsed : {};
-    }
-  } catch { }
-  return {};
 }

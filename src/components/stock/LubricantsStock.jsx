@@ -3,7 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../db/database';
 import { calculateLubricantRowTotal } from '../../db/storageService';
-import { upsertUserStationData } from '../../services/dbStorageService';
+import { upsertUserStationData, getScopedLocalData, setScopedLocalData } from '../../services/dbStorageService';
 import { useExcelNavigation } from '../../hooks/useExcelNavigation';
 import {
   Droplet,
@@ -49,15 +49,13 @@ export default function LubricantsStock() {
   });
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Removed Products State (Persisted per-user in localStorage)
+  // Removed Products State (Persisted in Supabase Cloud other_accounts.lubricantsStock)
   const readRemovedProducts = (uid) => {
-    try {
-      const key = uid ? `mypump_${uid}_lube_removed_products` : 'lube_removed_products';
-      const saved = localStorage.getItem(key);
-      return saved ? JSON.parse(saved) : [];
-    } catch (e) {
-      return [];
-    }
+    if (!uid) return [];
+    const saved = getScopedLocalData(uid, 'lube_removed_products', null);
+    if (Array.isArray(saved)) return saved;
+    const lubeStore = getScopedLocalData(uid, 'lubricants', null);
+    return Array.isArray(lubeStore?.removedProducts) ? lubeStore.removedProducts : [];
   };
   const [removedProducts, setRemovedProducts] = useState(() => readRemovedProducts(currentUser?.id));
 
@@ -66,30 +64,17 @@ export default function LubricantsStock() {
   }, [currentUser?.id]);
 
   const readSavedMatrixForMonth = (month, userId) => {
-    try {
-      if (userId) {
-        const userMonthSaved = localStorage.getItem(`mypump_${userId}_lube_stock_matrix_${month}`);
-        if (userMonthSaved) {
-          const parsed = JSON.parse(userMonthSaved);
-          if (parsed && typeof parsed === 'object') return parsed;
-        }
-        const userLubesSaved = localStorage.getItem(`mypump_${userId}_lubricants`);
-        if (userLubesSaved) {
-          const parsedLubes = JSON.parse(userLubesSaved);
-          if (parsedLubes?.stockMatrixByMonth?.[month]) {
-            return parsedLubes.stockMatrixByMonth[month];
-          }
-        }
-        return {};
-      }
-      const saved = localStorage.getItem(`lube_stock_matrix_${month}`);
-      return saved ? JSON.parse(saved) : {};
-    } catch (err) {
-      return {};
+    if (!userId) return {};
+    const userMonthSaved = getScopedLocalData(userId, `lube_stock_matrix_${month}`, null);
+    if (userMonthSaved && typeof userMonthSaved === 'object') return userMonthSaved;
+    const userLubesSaved = getScopedLocalData(userId, 'lubricants', null);
+    if (userLubesSaved?.stockMatrixByMonth?.[month]) {
+      return userLubesSaved.stockMatrixByMonth[month];
     }
+    return {};
   };
 
-  // Stock Matrix Opening & Receipts state (persisted to user-scoped localStorage & Supabase)
+  // Stock Matrix Opening & Receipts state (pure Supabase Cloud)
   const [stockMatrix, setStockMatrix] = useState(() => readSavedMatrixForMonth(selectedMonth, currentUser?.id));
   const stockMatrixRef = useRef(stockMatrix);
   stockMatrixRef.current = stockMatrix;
@@ -104,44 +89,45 @@ export default function LubricantsStock() {
   const lubricantProductsRef = useRef(lubricantProducts);
   lubricantProductsRef.current = lubricantProducts;
 
-  const persistStockMatrix = async (updatedMatrix, monthToSave = selectedMonth, productsOverride = null) => {
+  const persistStockMatrix = async (updatedMatrix, monthToSave = selectedMonth, productsOverride = null, removedOverride = null) => {
     try {
       const uid = userIdRef.current || currentUser?.id;
-      if (uid) {
-        localStorage.setItem(`mypump_${uid}_lube_stock_matrix_${monthToSave}`, JSON.stringify(updatedMatrix));
-        let prevStore = {};
-        try {
-          const raw = localStorage.getItem(`mypump_${uid}_lubricants`);
-          if (raw) prevStore = JSON.parse(raw) || {};
-        } catch (e) {}
+      if (!uid) return;
 
-        const resolvedProducts = Array.isArray(productsOverride)
-          ? productsOverride
-          : (Array.isArray(lubricantProductsRef.current) ? lubricantProductsRef.current : (prevStore.products || []));
+      setScopedLocalData(uid, `lube_stock_matrix_${monthToSave}`, updatedMatrix);
+      const prevStore = getScopedLocalData(uid, 'lubricants', {}) || {};
+      const resolvedProducts = Array.isArray(productsOverride)
+        ? productsOverride
+        : (Array.isArray(lubricantProductsRef.current) ? lubricantProductsRef.current : (prevStore.products || []));
+      const resolvedRemoved = Array.isArray(removedOverride)
+        ? removedOverride
+        : (Array.isArray(prevStore.removedProducts) ? prevStore.removedProducts : []);
 
-        const lubricantsStore = {
-          ...prevStore,
-          products: resolvedProducts,
-          stockMatrixByMonth: {
-            ...(prevStore.stockMatrixByMonth || {}),
-            [monthToSave]: updatedMatrix
-          },
-          updatedAt: new Date().toISOString()
-        };
-        localStorage.setItem(`mypump_${uid}_lubricants`, JSON.stringify(lubricantsStore));
-        localStorage.setItem(`mypump_${uid}_lubricants_products`, JSON.stringify(resolvedProducts));
-        localStorage.setItem(`mypump_${uid}_lubricant_products`, JSON.stringify(resolvedProducts));
+      const lubricantsStore = {
+        ...prevStore,
+        products: resolvedProducts,
+        removedProducts: resolvedRemoved,
+        stockMatrixByMonth: {
+          ...(prevStore.stockMatrixByMonth || {}),
+          [monthToSave]: updatedMatrix
+        },
+        updatedAt: new Date().toISOString()
+      };
+      setScopedLocalData(uid, 'lubricants', lubricantsStore);
+      setScopedLocalData(uid, 'lubricants_products', resolvedProducts);
+      setScopedLocalData(uid, 'lubricant_products', resolvedProducts);
 
-        if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
-        await upsertUserStationData(uid, {
-          lubricantProducts: resolvedProducts,
-          otherAccounts: { lubricantsStock: lubricantsStore }
-        }).catch(err => console.warn('[LubricantsStock] Cloud sync warning:', err));
-      } else {
-        localStorage.setItem(`lube_stock_matrix_${monthToSave}`, JSON.stringify(updatedMatrix));
+      if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
+      const res = await upsertUserStationData(uid, {
+        lubricantProducts: resolvedProducts,
+        otherAccounts: { lubricantsStock: lubricantsStore }
+      });
+      if (!res?.success) {
+        showToast('Cloud Save Failed: ' + (res?.error || 'Check internet connection'), 'error');
       }
     } catch (err) {
-      console.error('Error saving stock matrix to local storage:', err);
+      console.error('Error saving stock matrix to Supabase Cloud:', err);
+      showToast('Cloud Save Failed: ' + (err?.message || 'Network error'), 'error');
     }
   };
 
@@ -223,13 +209,9 @@ export default function LubricantsStock() {
 
     const uid = userIdRef.current || currentUser?.id;
     const activeMonth = selectedMonthRef.current || selectedMonth;
-    try {
-      if (uid) {
-        localStorage.setItem(`mypump_${uid}_lube_stock_matrix_${activeMonth}`, JSON.stringify(updated));
-      } else {
-        localStorage.setItem(`lube_stock_matrix_${activeMonth}`, JSON.stringify(updated));
-      }
-    } catch (e) {}
+    if (uid) {
+      setScopedLocalData(uid, `lube_stock_matrix_${activeMonth}`, updated);
+    }
 
     if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
     cloudSyncTimerRef.current = setTimeout(() => {
@@ -575,10 +557,10 @@ export default function LubricantsStock() {
     if (removedProducts.includes(prodName)) {
       const updatedRemoved = removedProducts.filter(p => p !== prodName);
       setRemovedProducts(updatedRemoved);
-      try {
-        const key = currentUser?.id ? `mypump_${currentUser.id}_lube_removed_products` : 'lube_removed_products';
-        localStorage.setItem(key, JSON.stringify(updatedRemoved));
-      } catch (err) {}
+      if (currentUser?.id) {
+        setScopedLocalData(currentUser.id, 'lube_removed_products', updatedRemoved);
+        await persistStockMatrix(nextMatrix, selectedMonth, updatedProducts, updatedRemoved);
+      }
     }
 
     // 3. Reset form & close modal
@@ -683,11 +665,8 @@ export default function LubricantsStock() {
       // 1. Add to user-scoped removed list
       const newRemoved = Array.from(new Set([...removedProducts, targetId, targetName]));
       setRemovedProducts(newRemoved);
-      try {
-        const key = currentUser?.id ? `mypump_${currentUser.id}_lube_removed_products` : 'lube_removed_products';
-        localStorage.setItem(key, JSON.stringify(newRemoved));
-      } catch (err) {
-        console.error('Error saving removed products to local storage:', err);
+      if (currentUser?.id) {
+        setScopedLocalData(currentUser.id, 'lube_removed_products', newRemoved);
       }
 
       // 2. Remove product from global productCatalog state & IndexedDB

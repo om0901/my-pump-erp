@@ -48,23 +48,13 @@ export default function OnboardingModal({ onClose }) {
       setStationProfile(updatedProfile);
     }
 
-    // 2. Immediately persist flag in user-scoped localStorage so any reload/effect sees true
-    try {
-      if (currentUser?.id) {
-        localStorage.setItem(`mypump_${currentUser.id}_onboarded`, 'true');
-        localStorage.setItem(`mypump_${currentUser.id}_station_profile`, JSON.stringify(updatedProfile));
-      }
-      localStorage.setItem('mypump_onboarded', 'true');
-      localStorage.setItem('station_profile', JSON.stringify(updatedProfile));
-    } catch (e) {}
-
-    // 3. Sync to Supabase in background (do NOT await before closing modal)
+    // 2. Sync station initialization directly to Supabase Cloud
     try {
       if (typeof updateStationProfile === 'function') {
         updateStationProfile(updatedProfile);
       }
     } catch (err) {
-      console.warn('[OnboardingModal] Background sync error:', err);
+      console.warn('[OnboardingModal] Cloud sync error:', err);
     }
 
     showToast('Station initialized successfully! Welcome to MY PUMP.', 'success');

@@ -2,16 +2,12 @@ import { db } from './database';
 
 // --- DAY-WISE SHIFT ARCHIVE & AUTOMATIC CARRY-FORWARD STORAGE ENGINE ---
 
-// Retrieve complete Day-Wise Shifts Archive dictionary from IndexedDB & localStorage
+// Retrieve complete Day-Wise Shifts Archive dictionary from session IndexedDB
 export async function getDailyShiftsArchive() {
   try {
     const rec = await db.settings.get('my_pump_daily_shifts_archive');
     if (rec && rec.data && typeof rec.data === 'object') {
       return rec.data;
-    }
-    const local = localStorage.getItem('my_pump_daily_shifts_archive');
-    if (local) {
-      return JSON.parse(local);
     }
   } catch (err) {
     console.error('Error loading daily shifts archive:', err);
@@ -53,7 +49,6 @@ export async function saveShiftSnapshotToArchive(snapshot) {
       data: archive,
       updatedAt: nowIso
     });
-    localStorage.setItem('my_pump_daily_shifts_archive', JSON.stringify(archive));
 
     // 1. Persist into db.shift_archives table (Dexie Version 12)
     try {
@@ -389,11 +384,6 @@ export async function syncNozzlesToStockPatrak(shiftDate, volumes, isFinalized =
       }
     }
 
-    // Persist to localStorage key pump_stock_patrak_store as requested
-    const allTanks = await db.tanks.toArray();
-    const allLedgers = await db.tankLedger.toArray();
-    localStorage.setItem('pump_stock_patrak_store', JSON.stringify({ tanks: allTanks, ledgers: allLedgers }));
-
     // Broadcast update events
     window.dispatchEvent(new CustomEvent('stock_patrak_updated', {
       detail: { date: shiftDate, isFinalized }
@@ -586,8 +576,6 @@ export async function processSellPatrakSync(shiftDate, dailyData) {
       data: loaded,
       updatedAt: new Date().toISOString()
     });
-
-    localStorage.setItem('pump_sell_patrak_store', JSON.stringify(loaded));
 
     window.dispatchEvent(new CustomEvent('sell_patrak_updated', {
       detail: { date: activeDate, monthKey }
@@ -1033,43 +1021,32 @@ export async function syncDailyEntryToModules(shiftDate, shiftType, dailyData) {
         (e.category === 'Other Expenses' || e.category === 'Other Expense') && (parseFloat(e.amount) || 0) > 0
       );
       if (otherExps.length > 0) {
-        try {
-          let existingOther = [];
-          const saved = localStorage.getItem('pump_other_expenses') || localStorage.getItem('other_expenses');
-          if (saved) {
-            try { existingOther = JSON.parse(saved); } catch (e) {}
+          try {
+            const dbRec = await db.settings.get('pump_other_expenses');
+            let existingOther = Array.isArray(dbRec?.data) ? dbRec.data : [];
+            const filtered = existingOther.filter(e => !(e.date === activeDate && e.shiftId === activeShift && e.fromDailyShift));
+            const newItems = otherExps.map((e, idx) => ({
+              id: `oe-shift-${activeDate}-${activeShift}-${e.id || idx}`,
+              date: activeDate,
+              shiftId: activeShift,
+              remarks: e.description || 'Shift Expense',
+              amount: parseFloat(e.amount) || 0,
+              fromDailyShift: true
+            }));
+            const merged = [...newItems, ...filtered];
+            await db.settings.put({
+              key: 'pump_other_expenses',
+              data: merged,
+              updatedAt: new Date().toISOString()
+            });
+          } catch (err) {
+            console.error('Error syncing other expenses in storageService:', err);
           }
-          if (!Array.isArray(existingOther)) existingOther = [];
-          const filtered = existingOther.filter(e => !(e.date === activeDate && e.shiftId === activeShift && e.fromDailyShift));
-          const newItems = otherExps.map((e, idx) => ({
-            id: `oe-shift-${activeDate}-${activeShift}-${e.id || idx}`,
-            date: activeDate,
-            shiftId: activeShift,
-            remarks: e.description || 'Shift Expense',
-            amount: parseFloat(e.amount) || 0,
-            fromDailyShift: true
-          }));
-          const merged = [...newItems, ...filtered];
-          localStorage.setItem('pump_other_expenses', JSON.stringify(merged));
-          await db.settings.put({
-            key: 'pump_other_expenses',
-            data: merged,
-            updatedAt: new Date().toISOString()
-          });
-        } catch (err) {
-          console.error('Error syncing other expenses in storageService:', err);
-        }
-        // 10. Sync Ushina Accounts: Section D (Other Income -> Ushina JAMA) & Section G (Ushina Khata -> Ushina UDHAR)
-        try {
-          let currentUshina = [];
-          const savedUsh = localStorage.getItem('ushina_accounts') || localStorage.getItem('pump_ushina_directory');
-          if (savedUsh) {
-            try { currentUshina = JSON.parse(savedUsh); } catch (e) {}
-          }
-          if (!Array.isArray(currentUshina) || currentUshina.length === 0) {
+          // 10. Sync Ushina Accounts: Section D (Other Income -> Ushina JAMA) & Section G (Ushina Khata -> Ushina UDHAR)
+          try {
+            let currentUshina = [];
             const dbUsh = (await db.settings.get('other_accounts_ushina')) || (await db.settings.get('vividh_khata_accounts'));
             if (dbUsh && Array.isArray(dbUsh.data)) currentUshina = dbUsh.data;
-          }
 
           if (Array.isArray(currentUshina) && currentUshina.length > 0) {
             const updatedUshina = currentUshina.map((acc, aIdx) => {
@@ -1136,8 +1113,6 @@ export async function syncDailyEntryToModules(shiftDate, shiftType, dailyData) {
               };
             });
 
-            localStorage.setItem('ushina_accounts', JSON.stringify(updatedUshina));
-            localStorage.setItem('pump_ushina_directory', JSON.stringify(updatedUshina));
             await db.settings.put({
               key: 'other_accounts_ushina',
               data: updatedUshina,

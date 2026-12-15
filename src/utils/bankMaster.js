@@ -1,38 +1,31 @@
 import { db } from '../db/database';
+import { getScopedLocalData, setScopedLocalData } from '../services/dbStorageService';
 
 export const BANK_STORAGE_KEY = 'my_pump_master_bank_accounts';
 export const LEGACY_STORAGE_KEY = 'pump_bank_accounts_master';
 
 export const DEFAULT_BANKS = [];
-
 export const DEFAULT_PUMP_BANKS = DEFAULT_BANKS;
 
-export const getMasterBankAccounts = () => {
-  try {
-    const rawData = localStorage.getItem('pump_bank_accounts') ??
-                    localStorage.getItem(BANK_STORAGE_KEY) ??
-                    localStorage.getItem(LEGACY_STORAGE_KEY);
-    
-    // If explicitly saved in storage (even as an empty array []), respect it!
-    if (rawData !== null) {
-      try {
-        const parsed = JSON.parse(rawData);
-        if (Array.isArray(parsed)) {
-          return parsed.map((b, idx) => ({
-            id: b?.id || `bank-${idx + 1}`,
-            name: b?.name || 'Bank Account',
-            accountNumber: b?.accountNumber || '',
-            branch: b?.branch || '',
-            balance: parseFloat(b?.balance) || 0,
-            openingBalance: parseFloat(b?.openingBalance) || 0,
-            deposits: Array.isArray(b?.deposits) ? b.deposits : []
-          }));
-        }
-      } catch (e) {
-        console.error('Error parsing bank accounts:', e);
-      }
-    }
+let _memoryBankAccounts = [];
 
+export const getMasterBankAccounts = (userId = null) => {
+  try {
+    const rawList = userId
+      ? getScopedLocalData(userId, 'pump_bank_accounts', null)
+      : _memoryBankAccounts;
+
+    if (Array.isArray(rawList)) {
+      return rawList.map((b, idx) => ({
+        id: b?.id || `bank-${idx + 1}`,
+        name: b?.name || 'Bank Account',
+        accountNumber: b?.accountNumber || '',
+        branch: b?.branch || '',
+        balance: parseFloat(b?.balance) || 0,
+        openingBalance: parseFloat(b?.openingBalance) || 0,
+        deposits: Array.isArray(b?.deposits) ? b.deposits : []
+      }));
+    }
     return [];
   } catch (err) {
     console.error('Error reading master bank accounts:', err);
@@ -40,15 +33,14 @@ export const getMasterBankAccounts = () => {
   }
 };
 
-export const saveMasterBankAccounts = async (updatedBanks) => {
+export const saveMasterBankAccounts = async (updatedBanks, userId = null) => {
   if (!Array.isArray(updatedBanks)) return;
   try {
-    const freshJson = JSON.stringify(updatedBanks);
+    _memoryBankAccounts = updatedBanks;
+    if (userId) {
+      setScopedLocalData(userId, 'pump_bank_accounts', updatedBanks);
+    }
 
-    localStorage.setItem('pump_bank_accounts', freshJson);
-    localStorage.setItem(BANK_STORAGE_KEY, freshJson);
-    localStorage.setItem(LEGACY_STORAGE_KEY, freshJson);
-    
     if (db && db.settings) {
       await db.settings.put({
         key: 'bank_accounts_master',

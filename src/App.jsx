@@ -29,6 +29,7 @@ function AppContent() {
   const {
     activeTab,
     dbReady,
+    cloudHydrated,
     toastMessage,
     stationProfile,
     hasUnsavedChanges,
@@ -41,26 +42,24 @@ function AppContent() {
   } = useApp();
   const { authLoading, isAuthenticated, session, currentUser, authModalMode } = useAuth();
 
-  // Onboarding modal lock: Strictly per authenticated user (cloud stationProfile or scoped flag)
-  const isOnboarded = Boolean(
-    stationProfile?.isOnboarded ||
-    (currentUser?.id && localStorage.getItem(`mypump_${currentUser.id}_onboarded`) === 'true')
-  );
+  // Onboarding modal lock: Strictly driven by Supabase cloud stationProfile
+  const isOnboarded = Boolean(stationProfile?.isOnboarded);
 
-  const [showOnboarding, setShowOnboarding] = useState(() => !isOnboarded);
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   useEffect(() => {
+    if (!cloudHydrated) {
+      setShowOnboarding(false);
+      return;
+    }
     setShowOnboarding(!isOnboarded);
-  }, [isOnboarded, currentUser?.id]);
+  }, [cloudHydrated, isOnboarded, currentUser?.id]);
 
   // Attach Universal Excel-style 4-arrow key & Enter keyboard navigation across all modules
   useExcelNavigation();
 
   // --- DRAG-TO-RESIZE SIDEBAR DIVIDER (GEMINI / VS CODE STYLE) ---
-  const [sidebarWidth, setSidebarWidth] = useState(() => {
-    const saved = localStorage.getItem('mypump_sidebar_width');
-    return saved ? parseInt(saved, 10) : 260;
-  });
+  const [sidebarWidth, setSidebarWidth] = useState(260);
   const isResizingRef = useRef(false);
 
   // Strictly block keyboard reload shortcuts (F5, Ctrl+R), intercept Ctrl+S globally,
@@ -110,32 +109,6 @@ function AppContent() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  // One-time clean-slate migration for zero production state
-  useEffect(() => {
-    const SYSTEM_SCHEMA_VERSION = 'v2_clean_production_zero_state';
-    const currentVersion = localStorage.getItem('pump_erp_schema_version');
-
-    if (currentVersion !== SYSTEM_SCHEMA_VERSION) {
-      const keysToClean = [
-        'pump_stock_patrak_store',
-        'pump_ledger_parties',
-        'pump_ledger_transactions',
-        'pump_sell_patrak_store',
-        'pump_lubricant_monthly_matrix',
-        'my_pump_daily_shifts_archive',
-        'my_pump_master_parties_list',
-        'my_pump_master_bank_accounts',
-        'pump_bank_accounts_master',
-        'lube_removed_products',
-        'sell_patrak_2026-05',
-        'sell_patrak_2026-09'
-      ];
-      keysToClean.forEach(k => localStorage.removeItem(k));
-
-      localStorage.setItem('pump_erp_schema_version', SYSTEM_SCHEMA_VERSION);
-    }
-  }, []);
-
   useEffect(() => {
     const handleAutoSelect = (e) => {
       const target = e.target;
@@ -162,7 +135,6 @@ function AppContent() {
       else if (newWidth < 180) newWidth = 180;
 
       setSidebarWidth(newWidth);
-      localStorage.setItem('mypump_sidebar_width', newWidth.toString());
     };
 
     const handleMouseUp = () => {
@@ -191,7 +163,6 @@ function AppContent() {
   const toggleCompactSidebar = () => {
     const nextWidth = sidebarWidth < 140 ? 260 : 70;
     setSidebarWidth(nextWidth);
-    localStorage.setItem('mypump_sidebar_width', nextWidth.toString());
   };
 
   if (authLoading || !dbReady) {
@@ -307,8 +278,8 @@ function AppContent() {
         onCancel={cancelPendingTransition}
       />
 
-      {/* First-Time User Onboarding Modal (Appears Strictly Once Ever Per User) */}
-      {isAuthenticated && session && !isOnboarded && showOnboarding && (
+      {/* First-Time User Onboarding Modal (Appears Strictly Once Ever Per Cloud User) */}
+      {isAuthenticated && session && cloudHydrated && !isOnboarded && showOnboarding && (
         <OnboardingModal onClose={() => setShowOnboarding(false)} />
       )}
 

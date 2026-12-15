@@ -335,7 +335,6 @@ export async function updateConsolidatedDatabase(latestShiftRecord) {
 
     const jsonStr = JSON.stringify(consolidated, null, 2);
     await writeLocalFile('', STORAGE_CONFIG.databaseFileName, jsonStr);
-    localStorage.setItem('mypump_consolidated_db', jsonStr);
     return true;
   } catch (err) {
     console.warn('[dbStorageService] Could not update database.json:', err);
@@ -370,16 +369,6 @@ export async function readConsolidatedDatabase() {
     }
   } catch (err) {
     console.warn('[dbStorageService] readLocalFile database.json failed:', err);
-  }
-
-  try {
-    const local = localStorage.getItem('mypump_consolidated_db');
-    if (local) {
-      const parsed = JSON.parse(local);
-      return sanitizeConsolidated(parsed);
-    }
-  } catch (err) {
-    console.warn('[dbStorageService] localStorage read failed:', err);
   }
 
   return { ...DEFAULT_DATABASE_SCHEMA };
@@ -455,12 +444,31 @@ export function getStorageStatus() {
 }
 
 // ==============================================================================
-// ACCOUNT-WISE DATA ISOLATION (CLOUD + LOCAL CACHE SYNC)
+// PURE ONLINE SUPABASE CLOUD STORE (ZERO LOCALSTORAGE PERSISTENCE)
 // ==============================================================================
 
+const memoryCloudMap = new Map();
+
+export function clearMemoryCloudStore(userId = null) {
+  if (!userId) {
+    memoryCloudMap.clear();
+    return;
+  }
+  const prefix = `mypump_${userId}_`;
+  for (const key of Array.from(memoryCloudMap.keys())) {
+    if (key.startsWith(prefix)) {
+      memoryCloudMap.delete(key);
+    }
+  }
+}
+
+export function getMemoryCloudRow(userId) {
+  if (!userId) return null;
+  return getScopedLocalData(userId, 'data', null);
+}
+
 /**
- * Namespace all local cache keys by user.id (e.g. mypump_${user.id}_data)
- * so two users on the same browser never overwrite each other's data.
+ * Namespace all session keys strictly by user.id inside in-memory session state.
  */
 export function getNamespacedKey(userId, baseKey) {
   if (!userId) return `mypump_guest_${baseKey}`;
@@ -468,46 +476,20 @@ export function getNamespacedKey(userId, baseKey) {
 }
 
 export function getScopedLocalData(userId, baseKey, fallback = null) {
-  try {
-    const key = getNamespacedKey(userId, baseKey);
-    const item = localStorage.getItem(key);
-    if (item !== null) {
-      try {
-        return JSON.parse(item);
-      } catch {
-        return item;
-      }
-    }
-    // Strictly never read unscoped legacy keys when an authenticated userId is active
-    if (!userId) {
-      const legacy = localStorage.getItem(baseKey);
-      if (legacy !== null) {
-        try {
-          return JSON.parse(legacy);
-        } catch {
-          return legacy;
-        }
-      }
-    }
-  } catch (err) {
-    console.warn(`[dbStorageService] getScopedLocalData error for ${baseKey}:`, err);
-  }
-  return fallback;
+  if (!userId) return fallback;
+  const key = getNamespacedKey(userId, baseKey);
+  return memoryCloudMap.has(key) ? memoryCloudMap.get(key) : fallback;
 }
 
 export function setScopedLocalData(userId, baseKey, data) {
-  try {
-    const key = getNamespacedKey(userId, baseKey);
-    const serialized = typeof data === 'string' ? data : JSON.stringify(data);
-    localStorage.setItem(key, serialized);
-  } catch (err) {
-    console.warn(`[dbStorageService] setScopedLocalData error for ${baseKey}:`, err);
-  }
+  if (!userId) return;
+  const key = getNamespacedKey(userId, baseKey);
+  memoryCloudMap.set(key, data);
 }
 
 /**
- * On Login / App Launch / Date Change: Fetch the user's authoritative data row from pump_station_data in Supabase.
- * localStorage is strictly used as a temporary cache/offline fallback — NEVER as primary truth when online.
+ * Pure Online Cloud Fetch: Queries pump_station_data directly from Supabase for userId.
+ * Zero localStorage reads/writes or offline fallbacks.
  */
 export async function fetchUserStationData(userId, defaultOverrides = {}, { createIfMissing = true } = {}) {
   if (!userId) return { data: null, error: 'User ID is required' };
@@ -521,13 +503,12 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       .maybeSingle();
 
     if (error && error.code !== 'PGRST116') {
-      console.warn('[dbStorageService] Supabase fetch warning (using offline cache fallback):', error.message);
-      const cached = getScopedLocalData(userId, 'data', null);
-      return { data: cached, isNew: false, fromCache: true, error };
+      console.error('[dbStorageService] Supabase cloud fetch error:', error.message);
+      return { data: null, isNew: false, fromCache: false, error: error.message || 'Unable to connect to Supabase Cloud.' };
     }
 
     if (row) {
-      // Cloud record exists: Supabase is Single Source of Truth -> refresh temporary local cache
+      // Cloud record exists: Supabase is Single & Exclusive Source of Truth
       setScopedLocalData(userId, 'data', row);
       if (row.station_profile) {
         row.station_profile.isOnboarded = row.station_profile.isOnboarded !== false;
@@ -617,7 +598,7 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       return { data: null, isNew: false, fromCache: false, error: null };
     }
 
-    // 2. First-time login: Initialize fresh default profile for that user_id
+    // 2. First-time cloud setup: Initialize fresh default profile directly in Supabase
     const defaultProfile = {
       fuelStationName: defaultOverrides.fuelStationName || '',
       ownerName: defaultOverrides.ownerName || '',
@@ -662,11 +643,6 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       updated_at: new Date().toISOString()
     };
 
-    // Update temporary cache
-    setScopedLocalData(userId, 'data', initialData);
-    setScopedLocalData(userId, 'station_profile', defaultProfile);
-
-    // Persist to Supabase
     const { data: inserted, error: insertError } = await supabase
       .from('pump_station_data')
       .insert([initialData])
@@ -674,36 +650,37 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       .maybeSingle();
 
     if (insertError) {
-      console.warn('[dbStorageService] Supabase insert default row warning:', insertError.message);
+      console.error('[dbStorageService] Supabase insert default row error:', insertError.message);
+      return { data: null, isNew: true, fromCache: false, error: insertError.message || 'Cloud initialization failed' };
     }
 
-    return { data: inserted || initialData, isNew: true, fromCache: false, error: insertError };
+    const activeRow = inserted || initialData;
+    setScopedLocalData(userId, 'data', activeRow);
+    setScopedLocalData(userId, 'station_profile', defaultProfile);
+
+    return { data: activeRow, isNew: true, fromCache: false, error: null };
   } catch (err) {
-    console.error('[dbStorageService] fetchUserStationData error:', err);
-    // Offline fallback ONLY when network/Supabase fails
-    const cached = getScopedLocalData(userId, 'data', null);
-    return { data: cached, isNew: false, fromCache: true, error: err };
+    console.error('[dbStorageService] fetchUserStationData network/cloud error:', err);
+    return { data: null, isNew: false, fromCache: false, error: err?.message || 'Network error connecting to Supabase Cloud' };
   }
 }
 
 /**
- * On Save (Ctrl+S or auto-save): Upsert the state directly into pump_station_data
- * for that user.id so Supabase remains the Single Source of Truth across all devices.
+ * Pure Online Cloud Save: Upserts state directly into Supabase pump_station_data
+ * filtered by user.id. Never retains offline browser storage.
  */
 export async function upsertUserStationData(userId, snapshot = {}) {
-  if (!userId) return { success: false, error: 'User ID is required' };
+  if (!userId) return { success: false, error: 'Authentication required to save to Supabase Cloud.' };
 
   try {
     let existingCached = getScopedLocalData(userId, 'data', null);
     if (!existingCached || !existingCached.user_id) {
-      try {
-        const { data: cloudRow } = await supabase
-          .from('pump_station_data')
-          .select('*')
-          .eq('user_id', userId)
-          .maybeSingle();
-        if (cloudRow) existingCached = cloudRow;
-      } catch (_) {}
+      const { data: cloudRow } = await supabase
+        .from('pump_station_data')
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (cloudRow) existingCached = cloudRow;
     }
     existingCached = existingCached || {};
 
@@ -803,46 +780,7 @@ export async function upsertUserStationData(userId, snapshot = {}) {
       updated_at: new Date().toISOString()
     };
 
-    // Update temporary local cache layer after constructing authoritative cloud payload
-    if (mergedOtherAccounts.lubricantsStock) {
-      setScopedLocalData(userId, 'lubricants', mergedOtherAccounts.lubricantsStock);
-      if (Array.isArray(mergedOtherAccounts.lubricantsStock.products)) {
-        setScopedLocalData(userId, 'lubricants_products', mergedOtherAccounts.lubricantsStock.products);
-        setScopedLocalData(userId, 'lubricant_products', mergedOtherAccounts.lubricantsStock.products);
-      }
-    }
-    if (Array.isArray(mergedStaffAttendance.roster)) {
-      setScopedLocalData(userId, 'staff_roster', mergedStaffAttendance.roster);
-    }
-    if (mergedStaffAttendance.attendanceRecords && typeof mergedStaffAttendance.attendanceRecords === 'object') {
-      setScopedLocalData(userId, 'attendance_records', mergedStaffAttendance.attendanceRecords);
-    }
-    if (mergedOtherAccounts.dailyRecords && typeof mergedOtherAccounts.dailyRecords === 'object') {
-      setScopedLocalData(userId, 'records_by_date', mergedOtherAccounts.dailyRecords);
-    }
-    if (Array.isArray(mergedOtherAccounts.pdfArchive)) {
-      setScopedLocalData(userId, 'pdf_archive', mergedOtherAccounts.pdfArchive);
-    }
-    if (Array.isArray(mergedOtherAccounts.tankConfigs)) {
-      setScopedLocalData(userId, 'tank_configs', mergedOtherAccounts.tankConfigs);
-    }
-
-    setScopedLocalData(userId, 'data', payload);
-    if (payload.station_profile) {
-      if (localStorage.getItem(`mypump_${userId}_onboarded`) === 'true' || payload.station_profile.isOnboarded) {
-        payload.station_profile.isOnboarded = true;
-        setScopedLocalData(userId, 'onboarded', 'true');
-      }
-      setScopedLocalData(userId, 'station_profile', payload.station_profile);
-    }
-    if (payload.fuel_rates) {
-      setScopedLocalData(userId, 'locked_fuel_rates', payload.fuel_rates);
-      setScopedLocalData(userId, 'pump_last_fuel_rates', payload.fuel_rates);
-    }
-    if (payload.nozzle_config) setScopedLocalData(userId, 'pump_nozzle_master_config', payload.nozzle_config);
-    if (payload.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', payload.dip_levels);
-
-    // Direct Upsert to Supabase pump_station_data (Single Source of Truth)
+    // Direct Upsert to Supabase pump_station_data (Single & Exclusive Source of Truth)
     const payloadWithOptionalCols = {
       ...payload,
       tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs) ? mergedOtherAccounts.tankConfigs : [],
@@ -871,13 +809,49 @@ export async function upsertUserStationData(userId, snapshot = {}) {
 
     if (error) {
       console.error('[dbStorageService] Supabase upsert error:', error.message, error);
-      return { success: false, error: error.message || 'Cloud sync failed' };
+      return { success: false, error: error.message || 'Cloud sync failed. Check network or authentication.' };
     }
+
+    // Update in-memory session mirror only after Supabase confirms write
+    if (mergedOtherAccounts.lubricantsStock) {
+      setScopedLocalData(userId, 'lubricants', mergedOtherAccounts.lubricantsStock);
+      if (Array.isArray(mergedOtherAccounts.lubricantsStock.products)) {
+        setScopedLocalData(userId, 'lubricants_products', mergedOtherAccounts.lubricantsStock.products);
+        setScopedLocalData(userId, 'lubricant_products', mergedOtherAccounts.lubricantsStock.products);
+      }
+    }
+    if (Array.isArray(mergedStaffAttendance.roster)) {
+      setScopedLocalData(userId, 'staff_roster', mergedStaffAttendance.roster);
+    }
+    if (mergedStaffAttendance.attendanceRecords && typeof mergedStaffAttendance.attendanceRecords === 'object') {
+      setScopedLocalData(userId, 'attendance_records', mergedStaffAttendance.attendanceRecords);
+    }
+    if (mergedOtherAccounts.dailyRecords && typeof mergedOtherAccounts.dailyRecords === 'object') {
+      setScopedLocalData(userId, 'records_by_date', mergedOtherAccounts.dailyRecords);
+    }
+    if (Array.isArray(mergedOtherAccounts.pdfArchive)) {
+      setScopedLocalData(userId, 'pdf_archive', mergedOtherAccounts.pdfArchive);
+    }
+    if (Array.isArray(mergedOtherAccounts.tankConfigs)) {
+      setScopedLocalData(userId, 'tank_configs', mergedOtherAccounts.tankConfigs);
+    }
+
+    setScopedLocalData(userId, 'data', payloadWithOptionalCols);
+    if (payload.station_profile) {
+      setScopedLocalData(userId, 'onboarded', payload.station_profile.isOnboarded ? 'true' : 'false');
+      setScopedLocalData(userId, 'station_profile', payload.station_profile);
+    }
+    if (payload.fuel_rates) {
+      setScopedLocalData(userId, 'locked_fuel_rates', payload.fuel_rates);
+      setScopedLocalData(userId, 'pump_last_fuel_rates', payload.fuel_rates);
+    }
+    if (payload.nozzle_config) setScopedLocalData(userId, 'pump_nozzle_master_config', payload.nozzle_config);
+    if (payload.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', payload.dip_levels);
 
     return { success: true, error: null };
   } catch (err) {
     console.error('[dbStorageService] upsertUserStationData unexpected error:', err);
-    return { success: false, error: err?.message || 'Failed to upsert station data' };
+    return { success: false, error: err?.message || 'Network error while saving to Supabase Cloud.' };
   }
 }
 

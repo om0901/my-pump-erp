@@ -4,14 +4,14 @@ import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: './',
+  base: '/',
   plugins: [
     react(),
     tailwindcss(),
   ],
   server: {
     watch: {
-      ignored: ['**/build_output/**', '**/dist/**']
+      ignored: ['**/dist/**']
     }
   }
 })
