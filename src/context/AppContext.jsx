@@ -1071,15 +1071,19 @@ export function AppProvider({ children }) {
     if (currentUser?.id) {
       setScopedLocalData(currentUser.id, 'locked_fuel_rates', cleanRates);
       setScopedLocalData(currentUser.id, 'pump_last_fuel_rates', cleanRates);
-      const res = await upsertUserStationData(currentUser.id, {
-        fuel_rates: cleanRates,
-        rates: cleanRates,
-        nozzles,
-        dips,
-        stationProfile
-      });
-      if (!res?.success) {
-        showToast('Cloud Save Failed: ' + (res?.error || 'Check internet connection'), 'error');
+      if (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id)) {
+        const res = await upsertUserStationData(currentUser.id, {
+          fuel_rates: cleanRates,
+          rates: cleanRates,
+          nozzles,
+          dips,
+          stationProfile
+        });
+        if (!res?.success) {
+          showToast('Cloud Save Failed: ' + (res?.error || 'Check internet connection'), 'error');
+        } else if (res?.updatedAt) {
+          lastSyncedUpdatedAtRef.current = res.updatedAt;
+        }
       }
     }
     markWorkspaceClean({ rates: cleanRates });
@@ -1111,15 +1115,30 @@ export function AppProvider({ children }) {
 
   // --- INITIAL SEED & RECTIFICATION ---
   useEffect(() => {
-    seedSampleData()
-      .then(() => {
-        setDbReady(true);
-        loadCustomerList();
-      })
-      .catch((err) => {
-        console.error('DB Seed Error:', err);
-        setDbReady(true);
-      });
+    let settled = false;
+    const finishReady = () => {
+      if (settled) return;
+      settled = true;
+      setDbReady(true);
+    };
+    const safetyTimer = setTimeout(finishReady, 3000);
+
+    try {
+      seedSampleData()
+        .then(() => {
+          finishReady();
+          loadCustomerList();
+        })
+        .catch((err) => {
+          console.error('DB Seed Error:', err);
+          finishReady();
+        });
+    } catch (err) {
+      console.error('DB Seed Init Error:', err);
+      finishReady();
+    }
+
+    return () => clearTimeout(safetyTimer);
   }, []);
 
   const loadCustomerList = async () => {

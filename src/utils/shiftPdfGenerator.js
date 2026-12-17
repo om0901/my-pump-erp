@@ -224,15 +224,15 @@ export function generateShiftSummaryPdf(data, { showToast, stationProfile, tankC
       ];
     });
 
-    const pLitres = data.nozzleTotals?.petrolLitres || 0;
-    const pAmt = data.nozzleTotals?.petrolAmount || 0;
-    const dLitres = data.nozzleTotals?.dieselLitres || 0;
-    const dAmt = data.nozzleTotals?.dieselAmount || 0;
-    const sLitres = data.nozzleTotals?.speedLitres || 0;
-    const sAmt = data.nozzleTotals?.speedAmount || 0;
-    const cngKg = data.totalCngKgCombined || data.nozzleTotals?.cngKg || 0;
-    const cngAmt = data.totalCngAmtCombined || data.nozzleTotals?.cngAmount || 0;
-    const fuelTotalAmt = data.totalFuelSalesAmount || (pAmt + dAmt + sAmt + cngAmt);
+    const pLitres = parseFloat(data.nozzleTotals?.petrolLitres) || 0;
+    const pAmt = parseFloat(data.nozzleTotals?.petrolAmount) || 0;
+    const dLitres = parseFloat(data.nozzleTotals?.dieselLitres) || 0;
+    const dAmt = parseFloat(data.nozzleTotals?.dieselAmount) || 0;
+    const sLitres = parseFloat(data.nozzleTotals?.speedLitres) || 0;
+    const sAmt = parseFloat(data.nozzleTotals?.speedAmount) || 0;
+    const cngKg = parseFloat(data.totalCngKgCombined ?? data.nozzleTotals?.cngKg) || 0;
+    const cngAmt = parseFloat(data.totalCngAmtCombined ?? data.nozzleTotals?.cngAmount) || 0;
+    const fuelTotalAmt = parseFloat(data.totalFuelSalesAmount) || (pAmt + dAmt + sAmt + cngAmt);
 
     nozzleRows.push([
       {

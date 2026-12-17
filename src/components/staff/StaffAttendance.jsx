@@ -34,6 +34,7 @@ import {
   FileText,
   Pencil
 } from 'lucide-react';
+import { getTodayDateStr } from '../../utils/dateUtils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import NumericInput from '../common/NumericInput';
@@ -72,8 +73,10 @@ export default function StaffAttendance() {
 
   // Month-Year Filter
   const [selectedYearMonth, setSelectedYearMonth] = useState(() => {
-    const d = new Date(selectedDate || Date.now());
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    if (selectedDate && typeof selectedDate === 'string' && selectedDate.length >= 7) {
+      return selectedDate.slice(0, 7);
+    }
+    return getTodayDateStr().slice(0, 7);
   });
 
   // Staff Roster Array
@@ -122,6 +125,11 @@ export default function StaffAttendance() {
 
   useEffect(() => {
     loadAttendanceSheet();
+    const handleCloudStaffSync = () => {
+      loadAttendanceSheet();
+    };
+    window.addEventListener('staff_attendance_updated', handleCloudStaffSync);
+    return () => window.removeEventListener('staff_attendance_updated', handleCloudStaffSync);
   }, [selectedYearMonth, currentUser?.id]);
 
   // Master persistent save helper: Supabase Cloud & IndexedDB (zero localStorage)
@@ -173,34 +181,38 @@ export default function StaffAttendance() {
         }
       }
 
-      await db.settings.put({
-        key: recordsKey,
-        data: masterRecords,
-        updatedAt: new Date().toISOString()
-      });
-      await db.settings.put({
-        key: monthAttKey,
-        data: updatedMap,
-        updatedAt: new Date().toISOString()
-      });
-      await db.settings.put({
-        key: monthMapKey,
-        data: updatedMap,
-        updatedAt: new Date().toISOString()
-      });
-      if (Array.isArray(updatedRoster)) {
+      try {
         await db.settings.put({
-          key: rosterKey,
-          data: updatedRoster,
+          key: recordsKey,
+          data: masterRecords,
           updatedAt: new Date().toISOString()
         });
-      }
-      if (updatedAdvMap) {
         await db.settings.put({
-          key: advKey,
-          data: updatedAdvMap,
+          key: monthAttKey,
+          data: updatedMap,
           updatedAt: new Date().toISOString()
         });
+        await db.settings.put({
+          key: monthMapKey,
+          data: updatedMap,
+          updatedAt: new Date().toISOString()
+        });
+        if (Array.isArray(updatedRoster)) {
+          await db.settings.put({
+            key: rosterKey,
+            data: updatedRoster,
+            updatedAt: new Date().toISOString()
+          });
+        }
+        if (updatedAdvMap) {
+          await db.settings.put({
+            key: advKey,
+            data: updatedAdvMap,
+            updatedAt: new Date().toISOString()
+          });
+        }
+      } catch (idbErr) {
+        console.warn('[StaffAttendance] IndexedDB cache skipped:', idbErr);
       }
 
       // Supabase Cloud Attendance & Roster Sync (strictly per user_id)
@@ -235,7 +247,10 @@ export default function StaffAttendance() {
     try {
       // 1. Load Roster strictly from Supabase Cloud session state for current user (starts empty [])
       const cloudRoster = uid ? getScopedLocalData(uid, 'staff_roster', null) : null;
-      const rosterRec = await db.settings.get(rosterKey);
+      let rosterRec = null;
+      try {
+        rosterRec = await db.settings.get(rosterKey);
+      } catch {}
       if (Array.isArray(cloudRoster)) {
         setRoster(cloudRoster);
       } else if (rosterRec && Array.isArray(rosterRec.data)) {

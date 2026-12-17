@@ -215,23 +215,26 @@ export async function restoreDatabaseFromFile(jsonFile) {
 export async function getDailyFinancialSummary(dateStr) {
   const today = dateStr || new Date().toISOString().split('T')[0];
 
-  const nozzleData = await db.nozzleReadings.where('date').equals(today).toArray();
-  const totalFuelSales = nozzleData.reduce((acc, curr) => acc + (curr.totalAmount || 0), 0);
-  const totalLitres = nozzleData.reduce((acc, curr) => acc + (curr.salesLitres || 0), 0);
+  let nozzleData = [];
+  let expenses = [];
+  let upiLogs = [];
+  let ledgerEntries = [];
+  let cashData = null;
 
-  const expenses = await db.expenses.where('date').equals(today).toArray();
-  const totalExpenses = expenses.reduce((acc, curr) => acc + (curr.amount || 0), 0);
+  try { nozzleData = await db.nozzleReadings.where('date').equals(today).toArray(); } catch {}
+  try { expenses = await db.expenses.where('date').equals(today).toArray(); } catch {}
+  try { upiLogs = await db.upiLogs.where('date').equals(today).toArray(); } catch {}
+  try { ledgerEntries = await db.ledgerEntries.where('date').equals(today).toArray(); } catch {}
+  try { cashData = await db.cashDenominations.where('date').equals(today).first(); } catch {}
 
-  const upiLogs = await db.upiLogs.where('date').equals(today).toArray();
-  const totalUpi = upiLogs.reduce((acc, curr) => acc + (curr.amount || 0), 0);
-
-  const ledgerEntries = await db.ledgerEntries.where('date').equals(today).toArray();
-  const totalCustomerDebits = ledgerEntries
-    .filter(e => e.type === 'DEBIT')
-    .reduce((acc, curr) => acc + (curr.amount || 0), 0);
-
-  const cashData = await db.cashDenominations.where('date').equals(today).first();
-  const actualCashCollected = cashData ? cashData.totalCash : 0;
+  const totalFuelSales = (nozzleData || []).reduce((acc, curr) => acc + (parseFloat(curr?.totalAmount) || 0), 0);
+  const totalLitres = (nozzleData || []).reduce((acc, curr) => acc + (parseFloat(curr?.salesLitres) || 0), 0);
+  const totalExpenses = (expenses || []).reduce((acc, curr) => acc + (parseFloat(curr?.amount) || 0), 0);
+  const totalUpi = (upiLogs || []).reduce((acc, curr) => acc + (parseFloat(curr?.amount) || 0), 0);
+  const totalCustomerDebits = (ledgerEntries || [])
+    .filter(e => e?.type === 'DEBIT')
+    .reduce((acc, curr) => acc + (parseFloat(curr?.amount) || 0), 0);
+  const actualCashCollected = cashData ? (parseFloat(cashData.totalCash) || 0) : 0;
 
   // Expected Physical Cash formula
   const expectedCash = totalFuelSales - (totalCustomerDebits + totalUpi + totalExpenses);

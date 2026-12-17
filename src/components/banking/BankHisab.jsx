@@ -23,6 +23,7 @@ import {
   FileSpreadsheet,
   FolderPlus
 } from 'lucide-react';
+import { getTodayDateStr } from '../../utils/dateUtils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import NumericInput from '../common/NumericInput';
@@ -92,11 +93,13 @@ export default function BankHisab() {
   // --- BANK TAB FILTERING & REPORTING STATE ---
   const [filterMode, setFilterMode] = useState('month'); // 'month' or 'custom'
   const [selectedYearMonth, setSelectedYearMonth] = useState(() => {
-    const d = new Date(selectedDate || Date.now());
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    if (selectedDate && typeof selectedDate === 'string' && selectedDate.length >= 7) {
+      return selectedDate.slice(0, 7);
+    }
+    return getTodayDateStr().slice(0, 7);
   });
-  const [fromDate, setFromDate] = useState(selectedDate || new Date().toISOString().split('T')[0]);
-  const [toDate, setToDate] = useState(selectedDate || new Date().toISOString().split('T')[0]);
+  const [fromDate, setFromDate] = useState(selectedDate || getTodayDateStr());
+  const [toDate, setToDate] = useState(selectedDate || getTodayDateStr());
 
   useEffect(() => {
     if (selectedDate) {
@@ -166,8 +169,7 @@ export default function BankHisab() {
   useEffect(() => {
     if (selectedDate) {
       setEntryDate(selectedDate);
-      const d = new Date(selectedDate);
-      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const ym = selectedDate.slice(0, 7);
       setSelectedYearMonth(ym);
       setFromDate(selectedDate);
       setToDate(selectedDate);
@@ -177,7 +179,10 @@ export default function BankHisab() {
   const loadBankHisabStore = async () => {
     setLoading(true);
     try {
-      const rec = await db.settings.get('bank_hisab_store');
+      let rec = null;
+      try {
+        rec = await db.settings.get('bank_hisab_store');
+      } catch {}
       let currentAccounts = [];
 
       if (Array.isArray(bankAccountsMaster) && bankAccountsMaster.length > 0) {
@@ -188,11 +193,11 @@ export default function BankHisab() {
         currentAccounts = DEFAULT_BANK_ACCOUNTS;
       }
 
-      const sanitizedAccounts = currentAccounts.map(b => ({
+      const sanitizedAccounts = (currentAccounts || []).filter(Boolean).map(b => ({
         ...b,
-        openingBalance: parseFloat(b.openingBalance) || 0,
-        deposits: (b.deposits || [])
-          .filter(d => !d.isLive && !String(d.id).startsWith('live-sectionH-'))
+        openingBalance: parseFloat(b?.openingBalance) || 0,
+        deposits: (Array.isArray(b?.deposits) ? b.deposits : [])
+          .filter(d => d && !d.isLive && !String(d.id).startsWith('live-sectionH-'))
           .map(d => ({
             ...d,
             debit: d.debit !== undefined ? (parseFloat(d.debit) || 0) : 0,

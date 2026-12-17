@@ -19,6 +19,7 @@ import {
   Activity,
   History
 } from 'lucide-react';
+import { getTodayDateStr } from '../../utils/dateUtils';
 import NumericInput from '../common/NumericInput';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -53,8 +54,10 @@ export default function SellPatrak() {
 
   // Month-Year Filter
   const [selectedYearMonth, setSelectedYearMonth] = useState(() => {
-    const d = new Date(selectedDate || Date.now());
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    if (selectedDate && typeof selectedDate === 'string' && selectedDate.length >= 7) {
+      return selectedDate.slice(0, 7);
+    }
+    return getTodayDateStr().slice(0, 7);
   });
 
   // Custom Date Range State for CNG Reconciliation

@@ -165,7 +165,27 @@ function AppContent() {
     setSidebarWidth(nextWidth);
   };
 
-  if (authLoading || !dbReady) {
+  // --- AUTHENTICATION GATE & ROUTE PROTECTION ---
+  if (authLoading) {
+    return (
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-white gap-3 select-none">
+        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center animate-pulse shadow-xl shadow-blue-500/20">
+          <Fuel className="w-6 h-6 text-white" />
+        </div>
+        <div className="flex items-center gap-2 text-xs font-bold text-slate-300">
+          <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
+          <span>Connecting to Station Cloud...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Strict route protection: If no authenticated session, render full-screen AuthPortal gate
+  if (!isAuthenticated || !session) {
+    return <AuthPortal initialMode={authModalMode || 'signin'} />;
+  }
+
+  if (!dbReady) {
     return (
       <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-900 text-white font-bold text-sm space-y-3">
         <div className="w-10 h-10 border-4 border-orange-500 border-t-transparent rounded-full animate-spin" />
@@ -206,26 +226,6 @@ function AppContent() {
         return <MasterDailySheet />;
     }
   };
-
-  // --- AUTHENTICATION GATE & ROUTE PROTECTION ---
-  if (authLoading) {
-    return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-white gap-3 select-none">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center animate-pulse shadow-xl shadow-blue-500/20">
-          <Fuel className="w-6 h-6 text-white" />
-        </div>
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-300">
-          <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
-          <span>Connecting to Station Cloud...</span>
-        </div>
-      </div>
-    );
-  }
-
-  // Strict route protection: If no authenticated session, render full-screen AuthPortal gate
-  if (!isAuthenticated || !session) {
-    return <AuthPortal initialMode={authModalMode || 'signin'} />;
-  }
 
   return (
     <div className="flex h-screen bg-[#07090E] text-[#0B192C] overflow-hidden">

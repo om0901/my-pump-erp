@@ -28,16 +28,17 @@ export default function ShiftArchive() {
   } = useApp();
 
   const todayStr = getTodayDateStr();
+  const safeArchive = Array.isArray(pdfArchive) ? pdfArchive : [];
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'single' | 'range'
   const [singleDate, setSingleDate] = useState(() => activeWorkingDate || todayStr);
   const [fromDate, setFromDate] = useState(() => {
-    const d = new Date((activeWorkingDate || todayStr) + 'T00:00:00');
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+    const base = (activeWorkingDate || todayStr).slice(0, 7);
+    return base && base.length === 7 ? `${base}-01` : `${todayStr.slice(0, 7)}-01`;
   });
   const [toDate, setToDate] = useState(() => activeWorkingDate || todayStr);
 
   const filteredReports = useMemo(() => {
-    const list = Array.isArray(pdfArchive) ? [...pdfArchive] : [];
+    const list = [...safeArchive];
     let filtered = list;
 
     if (filterMode === 'single' && singleDate) {
@@ -74,7 +75,7 @@ export default function ShiftArchive() {
   const summaryStats = useMemo(() => {
     return filteredReports.reduce(
       (acc, entry) => {
-        const m = entry.summaryMetrics || {};
+        const m = entry?.summaryMetrics || {};
         acc.fuelRevenue += parseFloat(m.totalFuelRevenue) || 0;
         acc.collections += parseFloat(m.totalCollections) || 0;
         acc.deductions += parseFloat(m.totalDeductions) || 0;
@@ -191,7 +192,7 @@ export default function ShiftArchive() {
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
-                <span>All Saved ({pdfArchive.length})</span>
+                <span>All Saved ({safeArchive.length})</span>
               </button>
             </div>
 

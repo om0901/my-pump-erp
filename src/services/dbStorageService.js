@@ -857,7 +857,9 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       daily_shifts: mergedDailyShifts,
       daily_records: mergedOtherAccounts.dailyRecords || {},
       pdf_archive: Array.isArray(mergedOtherAccounts.pdfArchive) ? mergedOtherAccounts.pdfArchive : [],
-      tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs) ? mergedOtherAccounts.tankConfigs : [],
+      tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs)
+        ? mergedOtherAccounts.tankConfigs
+        : (Array.isArray(existingCached.tank_configs) ? existingCached.tank_configs : null),
       lubricants_data: Array.isArray(mergedOtherAccounts.lubricantsStock?.products)
         ? mergedOtherAccounts.lubricantsStock.products
         : [],

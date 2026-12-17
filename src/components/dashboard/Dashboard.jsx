@@ -48,23 +48,28 @@ export default function Dashboard() {
   }, [activeWorkingDate, nozzles, lubricants, debitEntries, expenseEntries, fuelStockState]);
 
   const loadDashboardData = async () => {
-    const data = await getDailyFinancialSummary(activeWorkingDate);
+    let data = {};
+    try {
+      data = (await getDailyFinancialSummary(activeWorkingDate)) || {};
+    } catch {
+      data = {};
+    }
 
     // Live reactive metrics for activeWorkingDate (no mock fallbacks — strictly 0 if empty)
-    const liveFuelSales = (nozzles || []).reduce((s, n) => s + (parseFloat(n.totalAmount) || 0), 0);
-    const liveLubeSales = (lubricants || []).reduce((s, l) => {
-      const qty = parseFloat(l.soldQty ?? l.soldCount) || 0;
-      const unitP = parseFloat(l.unitPrice ?? l.rate) || 0;
+    const liveFuelSales = (Array.isArray(nozzles) ? nozzles : []).reduce((s, n) => s + (parseFloat(n?.totalAmount) || 0), 0);
+    const liveLubeSales = (Array.isArray(lubricants) ? lubricants : []).reduce((s, l) => {
+      const qty = parseFloat(l?.soldQty ?? l?.soldCount) || 0;
+      const unitP = parseFloat(l?.unitPrice ?? l?.rate) || 0;
       return s + (qty * unitP);
     }, 0);
-    const liveDebits = (debitEntries || []).reduce((s, d) => s + (parseFloat(d.amount) || 0), 0);
-    const liveExpenses = (expenseEntries || []).reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
+    const liveDebits = (Array.isArray(debitEntries) ? debitEntries : []).reduce((s, d) => s + (parseFloat(d?.amount) || 0), 0);
+    const liveExpenses = (Array.isArray(expenseEntries) ? expenseEntries : []).reduce((s, e) => s + (parseFloat(e?.amount) || 0), 0);
 
     let closingStockLiters = 0;
     try {
       const tankRows = await db.tankLedger.where('date').equals(activeWorkingDate).toArray();
       if (tankRows && tankRows.length > 0) {
-        closingStockLiters = tankRows.reduce((s, r) => s + (parseFloat(r.closingStock) || 0), 0);
+        closingStockLiters = tankRows.reduce((s, r) => s + (parseFloat(r?.closingStock) || 0), 0);
       } else {
         closingStockLiters = Object.values(fuelStockState || {}).reduce((s, t) => s + (parseFloat(t?.closingStock) || 0), 0);
       }
@@ -94,25 +99,25 @@ export default function Dashboard() {
       const ym = (activeWorkingDate || '').slice(0, 7);
       const tRecs = await db.taxRecords.where('monthYear').equals(ym).toArray();
       if (tRecs && tRecs.length > 0) {
-        taxLiabilityMonth = tRecs.reduce((s, r) => s + (parseFloat(r.taxAmount || r.amount) || 0), 0);
+        taxLiabilityMonth = tRecs.reduce((s, r) => s + (parseFloat(r?.taxAmount || r?.amount) || 0), 0);
       }
     } catch {}
 
-    const totalFuelSales = liveFuelSales > 0 ? liveFuelSales : (data?.totalFuelSales || 0);
-    const lubeSalesToday = liveLubeSales > 0 ? liveLubeSales : (data?.lubeSalesToday || data?.lubeSales || 0);
-    const totalCustomerDebits = liveDebits > 0 ? liveDebits : (data?.totalCustomerDebits || 0);
-    const totalExpenses = liveExpenses > 0 ? liveExpenses : (data?.totalExpenses || 0);
+    const totalFuelSales = Number(liveFuelSales > 0 ? liveFuelSales : (parseFloat(data?.totalFuelSales) || 0)) || 0;
+    const lubeSalesToday = Number(liveLubeSales > 0 ? liveLubeSales : (parseFloat(data?.lubeSalesToday ?? data?.lubeSales) || 0)) || 0;
+    const totalCustomerDebits = Number(liveDebits > 0 ? liveDebits : (parseFloat(data?.totalCustomerDebits) || 0)) || 0;
+    const totalExpenses = Number(liveExpenses > 0 ? liveExpenses : (parseFloat(data?.totalExpenses) || 0)) || 0;
 
     setSummary({
       ...data,
       totalFuelSales: Number(totalFuelSales.toFixed(2)),
-      closingStockLiters: Number(closingStockLiters.toFixed(2)),
+      closingStockLiters: Number((Number(closingStockLiters) || 0).toFixed(2)),
       lubeSalesToday: Number(lubeSalesToday.toFixed(2)),
       sellPatrakTotal: Number((totalFuelSales + lubeSalesToday).toFixed(2)),
       totalCustomerDebits: Number(totalCustomerDebits.toFixed(2)),
       totalExpenses: Number(totalExpenses.toFixed(2)),
       todayInvoicesCount,
-      taxLiabilityMonth: Number(taxLiabilityMonth.toFixed(2)),
+      taxLiabilityMonth: Number((Number(taxLiabilityMonth) || 0).toFixed(2)),
       presentStaffCount
     });
   };

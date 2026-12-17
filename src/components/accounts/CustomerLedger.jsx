@@ -99,10 +99,7 @@ export default function CustomerLedger() {
   const activeSystemDate = selectedDate || todayStr;
 
   const [filterMode, setFilterMode] = useState('MONTHLY'); // 'MONTHLY' or 'CUSTOM_RANGE'
-  const [selectedYearMonth, setSelectedYearMonth] = useState(() => {
-    const d = new Date(activeSystemDate);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
+  const [selectedYearMonth, setSelectedYearMonth] = useState(() => (activeSystemDate || todayStr).slice(0, 7));
 
   const [fromDate, setFromDate] = useState(() => activeSystemDate);
   const [toDate, setToDate] = useState(() => activeSystemDate);
@@ -117,8 +114,7 @@ export default function CustomerLedger() {
   // Keep filters in sync whenever selectedDate updates (including historical dates)
   useEffect(() => {
     const curDate = selectedDate || todayStr;
-    const d = new Date(curDate);
-    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const ym = curDate.slice(0, 7);
     setSelectedYearMonth(ym);
     setFromDate(curDate);
     setToDate(curDate);
@@ -187,20 +183,30 @@ export default function CustomerLedger() {
   }, []);
 
   const loadCustomers = async () => {
-    let list = await db.customers.toArray();
-    if (!list || list.length === 0) {
-      list = getMasterParties();
-    }
-    setCustomers(prev => (JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
-    if (list.length > 0 && !selectedCustomerId) {
-      setSelectedCustomerId(list[0].id);
+    try {
+      let list = await db.customers.toArray();
+      if (!list || list.length === 0) {
+        list = getMasterParties();
+      }
+      const safeList = Array.isArray(list) ? list : [];
+      setCustomers(prev => (JSON.stringify(prev) === JSON.stringify(safeList) ? prev : safeList));
+      if (safeList.length > 0 && !selectedCustomerId) {
+        setSelectedCustomerId(safeList[0].id);
+      }
+    } catch {
+      const fallback = getMasterParties();
+      setCustomers(Array.isArray(fallback) ? fallback : []);
     }
   };
 
   const loadLedgerEntries = async () => {
-    await cleanupDuplicateLedgerEntries();
-    const records = await db.ledgerEntries.toArray();
-    setEntries(records);
+    try {
+      await cleanupDuplicateLedgerEntries();
+      const records = await db.ledgerEntries.toArray();
+      setEntries(Array.isArray(records) ? records : []);
+    } catch {
+      setEntries([]);
+    }
   };
 
   const activeCustomer = customers.find(c => c.id === selectedCustomerId);

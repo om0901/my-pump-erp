@@ -36,10 +36,17 @@ export function AuthProvider({ children }) {
   // Initial session restoration and real-time auth state listener
   useEffect(() => {
     let mounted = true;
+    let authTimeoutId = null;
 
     const initAuth = async () => {
       try {
-        const { data: { session: initialSession }, error } = await supabase.auth.getSession();
+        const timeoutPromise = new Promise((_, reject) => {
+          authTimeoutId = setTimeout(() => reject(new Error('Auth session check timed out')), 8000);
+        });
+        const { data: { session: initialSession }, error } = await Promise.race([
+          supabase.auth.getSession(),
+          timeoutPromise
+        ]);
         if (error) {
           console.warn('[AuthContext] Error restoring session:', error.message);
         }
@@ -92,6 +99,7 @@ export function AuthProvider({ children }) {
 
     return () => {
       mounted = false;
+      if (authTimeoutId) clearTimeout(authTimeoutId);
       subscription?.unsubscribe();
     };
   }, []);

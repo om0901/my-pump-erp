@@ -275,8 +275,9 @@ export default function StockManagement() {
 
   const loadLedgerForTank = async (tankId, targetDate = selectedDate) => {
     if (!tankId) return;
-    let ledgerRecords = await db.tankLedger.where('tankId').equals(tankId).toArray();
-    ledgerRecords = ledgerRecords.sort((a, b) => new Date(a.date) - new Date(b.date) || a.id - b.id);
+    try {
+      let ledgerRecords = await db.tankLedger.where('tankId').equals(tankId).toArray();
+      ledgerRecords = (ledgerRecords || []).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (Number(a.id) || 0) - (Number(b.id) || 0));
 
     const targetTank = tanks.find(t => t.id === tankId);
     const tankName = (targetTank?.tankName || '').toUpperCase();
@@ -377,10 +378,13 @@ export default function StockManagement() {
       }
     }
 
-    setTankLedgers(prev => ({
-      ...prev,
-      [tankId]: ledgerRecords
-    }));
+      setTankLedgers(prev => ({
+        ...prev,
+        [tankId]: ledgerRecords
+      }));
+    } catch (err) {
+      console.error('[StockManagement] loadLedgerForTank error:', err);
+    }
   };
 
   const ensureDateRowAndLoad = loadLedgerForTank;

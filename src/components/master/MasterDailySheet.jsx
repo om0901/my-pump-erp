@@ -444,16 +444,17 @@ export default function MasterDailySheet() {
   };
 
   // --- Core Formulas Math ---
-  const totalFuelSalesAmount = nozzles.reduce((acc, n) => acc + (n.totalAmount || 0), 0);
-  const totalFuelSalesLitres = nozzles.reduce((acc, n) => acc + (n.salesLitres || 0), 0);
+  const safeNozzles = Array.isArray(nozzles) ? nozzles : [];
+  const totalFuelSalesAmount = safeNozzles.reduce((acc, n) => acc + (parseFloat(n?.totalAmount) || 0), 0);
+  const totalFuelSalesLitres = safeNozzles.reduce((acc, n) => acc + (parseFloat(n?.salesLitres) || 0), 0);
 
   // --- Product-wise Volume & Revenue Aggregations ---
   const nozzleTotals = React.useMemo(() => {
-    return nozzles.reduce(
+    return safeNozzles.reduce(
       (acc, n) => {
-        const norm = getNormalizedProductName(n.productName);
-        const litres = parseFloat(n.salesLitres) || 0;
-        const amt = parseFloat(n.totalAmount) || 0;
+        const norm = getNormalizedProductName(n?.productName);
+        const litres = parseFloat(n?.salesLitres) || 0;
+        const amt = parseFloat(n?.totalAmount) || 0;
 
         if (norm === 'High Speed Diesel') {
           acc.dieselLitres += litres;
@@ -499,7 +500,8 @@ export default function MasterDailySheet() {
     }));
   }, [selectedDate, nozzleTotals.petrolLitres, nozzleTotals.dieselLitres, nozzleTotals.speedLitres]);
 
-  const cngLubricantItem = lubricants.find(l => (l.productName || '').toLowerCase().includes('cng'));
+  const safeLubricants = Array.isArray(lubricants) ? lubricants : [];
+  const cngLubricantItem = safeLubricants.find(l => (l?.productName || '').toLowerCase().includes('cng'));
   const cngFromLubricantKg = cngLubricantItem ? (parseFloat(cngLubricantItem.soldQty ?? cngLubricantItem.soldCount) || 0) : 0;
   const cngFromLubricantAmt = cngLubricantItem ? calculateLubricantRowTotal(cngLubricantItem) : 0;
 
@@ -519,30 +521,39 @@ export default function MasterDailySheet() {
     } catch (e) {}
   }, [totalCngKgCombined, nozzleTotals.cngKg, selectedDate, updateCngDispensedLive]);
 
-  const sumOfTotalVolume = lubricants.reduce((acc, l) => {
-    const rawVol = l.litreVolume !== undefined && l.litreVolume !== null && l.litreVolume !== '' ? l.litreVolume : l.volume;
-    const rawQty = l.soldQty !== undefined && l.soldQty !== null && l.soldQty !== '' ? l.soldQty : l.soldCount;
+  const sumOfTotalVolume = safeLubricants.reduce((acc, l) => {
+    const rawVol = l?.litreVolume !== undefined && l?.litreVolume !== null && l?.litreVolume !== '' ? l.litreVolume : l?.volume;
+    const rawQty = l?.soldQty !== undefined && l?.soldQty !== null && l?.soldQty !== '' ? l.soldQty : l?.soldCount;
     const vol = parseFloat(rawVol) || 0;
     const qty = parseFloat(rawQty) || 0;
     return acc + (vol > 0 && qty > 0 ? (vol * qty) : 0);
   }, 0);
 
-  const sumOfSoldQty = lubricants.reduce((acc, l) => {
-    const rawQty = l.soldQty !== undefined && l.soldQty !== null && l.soldQty !== '' ? l.soldQty : l.soldCount;
+  const sumOfSoldQty = safeLubricants.reduce((acc, l) => {
+    const rawQty = l?.soldQty !== undefined && l?.soldQty !== null && l?.soldQty !== '' ? l.soldQty : l?.soldCount;
     return acc + (parseFloat(rawQty) || 0);
   }, 0);
 
-  const grandTotalSellAmount = lubricants.reduce((acc, l) => acc + calculateLubricantRowTotal(l), 0);
+  const grandTotalSellAmount = safeLubricants.reduce((acc, l) => acc + calculateLubricantRowTotal(l), 0);
 
   const totalOilCngAmount = grandTotalSellAmount;
   const totalFuelAndOilRevenue = totalFuelSalesAmount + totalOilCngAmount;
 
-  const totalDigitalPay = digitalPayEntries.reduce((acc, d) => acc + (parseFloat(d.amount) || 0), 0);
-  const totalSmartMoney = smartMoneyEntries.reduce((acc, s) => acc + (parseFloat(s.amount) || 0), 0);
+  const safeDigitalPay = Array.isArray(digitalPayEntries) ? digitalPayEntries : [];
+  const safeSmartMoney = Array.isArray(smartMoneyEntries) ? smartMoneyEntries : [];
+  const safeOtherIncome = Array.isArray(otherIncomeEntries) ? otherIncomeEntries : [];
+  const safeJama = Array.isArray(jamaEntries) ? jamaEntries : [];
+  const safeDebits = Array.isArray(debitEntries) ? debitEntries : [];
+  const safeExpenses = Array.isArray(expenseEntries) ? expenseEntries : [];
+  const safeBanks = Array.isArray(bankEntries) ? bankEntries : [];
+  const safeDenoms = denominations && typeof denominations === 'object' ? denominations : {};
+
+  const totalDigitalPay = safeDigitalPay.reduce((acc, d) => acc + (parseFloat(d?.amount) || 0), 0);
+  const totalSmartMoney = safeSmartMoney.reduce((acc, s) => acc + (parseFloat(s?.amount) || 0), 0);
   const totalSmartBalance = totalDigitalPay + totalSmartMoney;
 
-  const totalOtherIncome = otherIncomeEntries.reduce((acc, i) => acc + (parseFloat(i.amount) || 0), 0);
-  const totalJamaRecovered = jamaEntries.reduce((acc, j) => acc + (parseFloat(j.amount) || 0), 0);
+  const totalOtherIncome = safeOtherIncome.reduce((acc, i) => acc + (parseFloat(i?.amount) || 0), 0);
+  const totalJamaRecovered = safeJama.reduce((acc, j) => acc + (parseFloat(j?.amount) || 0), 0);
 
   // Financial Engine Logic (Final Shree Silak)
   const totalInflowGrossCashIn = 
@@ -552,9 +563,9 @@ export default function MasterDailySheet() {
     totalJamaRecovered +
     totalOtherIncome;
 
-  const totalCustomerDebits = debitEntries.reduce((acc, d) => acc + (parseFloat(d.amount) || 0), 0);
-  const totalExpensesKharch = expenseEntries.reduce((acc, e) => acc + (parseFloat(e.amount) || 0), 0);
-  const totalBankDeposits = bankEntries.reduce((acc, b) => acc + (parseFloat(b.amount) || 0), 0);
+  const totalCustomerDebits = safeDebits.reduce((acc, d) => acc + (parseFloat(d?.amount) || 0), 0);
+  const totalExpensesKharch = safeExpenses.reduce((acc, e) => acc + (parseFloat(e?.amount) || 0), 0);
+  const totalBankDeposits = safeBanks.reduce((acc, b) => acc + (parseFloat(b?.amount) || 0), 0);
 
   const totalOutflowDeductions = 
     totalCustomerDebits +
@@ -568,14 +579,14 @@ export default function MasterDailySheet() {
   const netCashInHand = closingShreeSilak + totalBankDeposits;
 
   const actualPhysicalCash = (
-    (denominations.n2000 * 2000) +
-    (denominations.n500 * 500) +
-    (denominations.n200 * 200) +
-    (denominations.n100 * 100) +
-    (denominations.n50 * 50) +
-    (denominations.n20 * 20) +
-    (denominations.n10 * 10) +
-    (denominations.coins * 1)
+    ((Number(safeDenoms.n2000) || 0) * 2000) +
+    ((Number(safeDenoms.n500) || 0) * 500) +
+    ((Number(safeDenoms.n200) || 0) * 200) +
+    ((Number(safeDenoms.n100) || 0) * 100) +
+    ((Number(safeDenoms.n50) || 0) * 50) +
+    ((Number(safeDenoms.n20) || 0) * 20) +
+    ((Number(safeDenoms.n10) || 0) * 10) +
+    ((Number(safeDenoms.coins) || 0) * 1)
   );
 
   const cashVariance = actualPhysicalCash - closingShreeSilak;
