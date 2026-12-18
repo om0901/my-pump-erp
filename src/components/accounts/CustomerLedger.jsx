@@ -54,14 +54,14 @@ export const deduplicateJamaList = (list) => {
 export const getAutoOpeningBalance = (transactions, partyId, targetYear, targetMonthIndex, baseOpeningBalance = 0) => {
   if (!partyId) return baseOpeningBalance;
   
-  // 1. Filter all prior transactions for this party strictly before the 1st day of target month
-  const targetStartDate = new Date(targetYear, targetMonthIndex, 1);
+  // 1. Filter all prior transactions for this party strictly before the 1st day of target month (timezone-safe ISO comparison)
+  const targetStartIso = `${targetYear}-${String(targetMonthIndex + 1).padStart(2, '0')}-01`;
   
   const priorTransactions = (transactions || []).filter(t => {
     const pId = t.customerId || t.partyId;
     if (pId !== partyId) return false;
-    const tDate = new Date(t.date);
-    return tDate < targetStartDate;
+    const tIso = String(t.date || '').trim().slice(0, 10);
+    return tIso && tIso < targetStartIso;
   });
 
   // 2. Sum prior Udhar (Debit) and prior Jama (Credit)
@@ -241,21 +241,22 @@ export default function CustomerLedger() {
     // Auto Opening Balance for target month
     autoOpeningBalance = getAutoOpeningBalance(effectiveEntries, selectedCustomerId, targetYear, targetMonthIndex, initialBaseOpening);
 
-    // Strict month entries strictly for selectedCustomerId
+    const targetYm = `${targetYear}-${String(targetMonthIndex + 1).padStart(2, '0')}`;
+
+    // Strict month entries strictly for selectedCustomerId (timezone-safe ISO match)
     activePeriodEntries = effectiveEntries.filter(e => {
       const matchParty = String(e.customerId || e.partyId) === String(selectedCustomerId) ||
         (activeCustomer && e.customerName && activeCustomer.name && e.customerName.trim().toLowerCase() === activeCustomer.name.trim().toLowerCase());
       if (!matchParty) return false;
       if (!e.date) return false;
-      const eDate = new Date(e.date);
-      return eDate.getFullYear() === targetYear && eDate.getMonth() === targetMonthIndex;
+      return String(e.date).trim().slice(0, 7) === targetYm;
     });
   } else {
     // CUSTOM DATE RANGE MODE
-    const fDate = fromDate || selectedDate;
-    const tDate = toDate || selectedDate;
+    const fDate = String(fromDate || selectedDate || '').trim().slice(0, 10);
+    const tDate = String(toDate || selectedDate || '').trim().slice(0, 10);
 
-    periodLabel = `Statement (${fDate ? new Date(fDate).toLocaleDateString('en-GB') : ''} to ${tDate ? new Date(tDate).toLocaleDateString('en-GB') : ''})`;
+    periodLabel = `Statement (${fDate ? new Date(`${fDate}T00:00:00`).toLocaleDateString('en-GB') : ''} to ${tDate ? new Date(`${tDate}T00:00:00`).toLocaleDateString('en-GB') : ''})`;
 
     // Calculate Opening Balance strictly before fromDate for selectedCustomerId
     const priorEntries = effectiveEntries.filter(e => {
@@ -263,7 +264,8 @@ export default function CustomerLedger() {
         (activeCustomer && e.customerName && activeCustomer.name && e.customerName.trim().toLowerCase() === activeCustomer.name.trim().toLowerCase());
       if (!matchParty) return false;
       if (!e.date) return false;
-      return new Date(e.date) < new Date(fDate);
+      const eIso = String(e.date).trim().slice(0, 10);
+      return eIso && fDate && eIso < fDate;
     });
 
     const priorUdhar = priorEntries.filter(e => e.type === 'DEBIT' || e.type === 'UDHAR').reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
@@ -277,23 +279,21 @@ export default function CustomerLedger() {
         (activeCustomer && e.customerName && activeCustomer.name && e.customerName.trim().toLowerCase() === activeCustomer.name.trim().toLowerCase());
       if (!matchParty) return false;
       if (!e.date) return false;
-      const eDate = new Date(e.date);
-      const startD = new Date(fDate);
-      startD.setHours(0, 0, 0, 0);
-      const endD = new Date(tDate);
-      endD.setHours(23, 59, 59, 999);
-      return eDate >= startD && eDate <= endD;
+      const eIso = String(e.date).trim().slice(0, 10);
+      if (fDate && eIso < fDate) return false;
+      if (tDate && eIso > tDate) return false;
+      return true;
     });
   }
 
   const rawJamaEntries = activePeriodEntries
     .filter(e => e.type === 'CREDIT' || e.type === 'JAMA')
-    .sort((a, b) => new Date(a.date) - new Date(b.date) || String(a.id).localeCompare(String(b.id)));
+    .sort((a, b) => String(a.date || '').slice(0, 10).localeCompare(String(b.date || '').slice(0, 10)) || String(a.id).localeCompare(String(b.id)));
 
   const jamaEntriesList = deduplicateJamaList(rawJamaEntries);
   const udharEntriesList = activePeriodEntries
     .filter(e => e.type === 'DEBIT' || e.type === 'UDHAR')
-    .sort((a, b) => new Date(a.date) - new Date(b.date) || String(a.id).localeCompare(String(b.id)));
+    .sort((a, b) => String(a.date || '').slice(0, 10).localeCompare(String(b.date || '').slice(0, 10)) || String(a.id).localeCompare(String(b.id)));
 
   const totalJama = jamaEntriesList.reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
   const grossFuelTotal = udharEntriesList.reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
@@ -334,21 +334,21 @@ export default function CustomerLedger() {
     const baseOp = parseFloat(cust.openingBalance) || 0;
     const autoOp = getAutoOpeningBalance(effectiveEntries, cust.id, targetYear, targetMonthIndex, baseOp);
 
+    const targetYm = `${targetYear}-${String(targetMonthIndex + 1).padStart(2, '0')}`;
     const custEntries = effectiveEntries.filter(e => {
       const matchParty = String(e.customerId || e.partyId) === String(cust.id) ||
         (cust.name && e.customerName && e.customerName.trim().toLowerCase() === cust.name.trim().toLowerCase());
       if (!matchParty) return false;
       if (!e.date) return false;
+      const eIso = String(e.date).trim().slice(0, 10);
       if (filterMode === 'MONTHLY') {
-        const eDate = new Date(e.date);
-        return eDate.getFullYear() === targetYear && eDate.getMonth() === targetMonthIndex;
+        return eIso.slice(0, 7) === targetYm;
       } else {
-        const eDate = new Date(e.date);
-        const fDate = fromDate || selectedDate;
-        const tDate = toDate || selectedDate;
-        const startD = new Date(fDate); startD.setHours(0,0,0,0);
-        const endD = new Date(tDate); endD.setHours(23,59,59,999);
-        return eDate >= startD && eDate <= endD;
+        const fDate = String(fromDate || selectedDate || '').trim().slice(0, 10);
+        const tDate = String(toDate || selectedDate || '').trim().slice(0, 10);
+        if (fDate && eIso < fDate) return false;
+        if (tDate && eIso > tDate) return false;
+        return true;
       }
     });
 
@@ -532,7 +532,8 @@ export default function CustomerLedger() {
 
       const remainingEntries = await db.ledgerEntries.where('customerId').equals(entry.customerId).toArray();
       const updatedBalance = remainingEntries.reduce((acc, curr) => {
-        return curr.type === 'DEBIT' ? acc + (curr.amount || 0) : acc - (curr.amount || 0);
+        const amtNum = parseFloat(curr?.amount) || 0;
+        return curr?.type === 'DEBIT' ? acc + amtNum : acc - amtNum;
       }, 0);
 
       await db.customers.update(entry.customerId, { currentBalance: updatedBalance });
@@ -597,7 +598,7 @@ export default function CustomerLedger() {
           uItem ? (uItem.vehicleNo || '') : '',
           uItem ? (uItem.slipNo || uItem.billNo || '') : '',
           uItem ? (uItem.litres ? parseFloat(uItem.litres).toFixed(2) : '') : '',
-          uItem ? (uItem.rate ? parseFloat(uItem.rate).toFixed(2) : (uItem.amount && uItem.litres ? (uItem.amount / uItem.litres).toFixed(2) : '')) : '',
+          uItem ? (uItem.rate ? parseFloat(uItem.rate).toFixed(2) : ((parseFloat(uItem.amount) || 0) > 0 && (parseFloat(uItem.litres) || 0) > 0 ? ((parseFloat(uItem.amount) || 0) / (parseFloat(uItem.litres) || 1)).toFixed(2) : '')) : '',
           uItem ? (uItem.amount ? parseFloat(uItem.amount).toFixed(2) : '') : ''
         ]);
       }
@@ -1096,7 +1097,7 @@ export default function CustomerLedger() {
 
                             {/* Rate */}
                             <td className="p-1.5 border-r border-slate-200 text-right font-mono tabular-nums text-slate-700 font-medium w-20 select-text">
-                              {uItem ? (uItem.rate ? parseFloat(uItem.rate).toFixed(2) : (uItem.amount && uItem.litres ? (uItem.amount / uItem.litres).toFixed(2) : '')) : ''}
+                              {uItem ? (uItem.rate ? parseFloat(uItem.rate).toFixed(2) : ((parseFloat(uItem.amount) || 0) > 0 && (parseFloat(uItem.litres) || 0) > 0 ? ((parseFloat(uItem.amount) || 0) / (parseFloat(uItem.litres) || 1)).toFixed(2) : '')) : ''}
                             </td>
 
                             {/* Amount */}

@@ -1158,6 +1158,7 @@ export function AppProvider({ children }) {
         }
       }
       const finalParties = Array.from(mergedMap.values());
+      setCustomerList(finalParties);
     } catch (err) {
       setCustomerList(getMasterParties());
     }
@@ -1989,6 +1990,8 @@ export function AppProvider({ children }) {
     setLastSavedSnapshot(snap);
     moduleDirtyRef.current = false;
     setHasUnsavedChanges(false);
+    isHydratingRef.current = false;
+    scheduleHydrationSettle(100);
     isDirtyCheckReadyRef.current = true;
     isHydratingRef.current = false;
     return snap;
@@ -2077,94 +2080,98 @@ export function AppProvider({ children }) {
   const persistWorkspaceSnapshotToStorage = useCallback(async () => {
     const s = workingStateRef.current;
     try {
-      await db.transaction('rw', [
-        db.nozzleReadings,
-        db.expenses,
-        db.bankDeposits,
-        db.jamaEntries,
-        db.cashDenominations,
-        db.tankDips,
-        db.lubricants,
-        db.otherIncome,
-        db.settings
-      ].filter(Boolean), async () => {
-        const oldN = await db.nozzleReadings.where('date').equals(s.selectedDate).toArray();
-        for (const o of oldN) await db.nozzleReadings.delete(o.id);
-        for (const n of (s.nozzles || [])) {
-          const { id, _localId, ...clean } = n;
-          await db.nozzleReadings.add({ ...clean, date: s.selectedDate, shiftId: s.activeShift });
-        }
+      try {
+        await db.transaction('rw', [
+          db.nozzleReadings,
+          db.expenses,
+          db.bankDeposits,
+          db.jamaEntries,
+          db.cashDenominations,
+          db.tankDips,
+          db.lubricants,
+          db.otherIncome,
+          db.settings
+        ].filter(Boolean), async () => {
+          const oldN = await db.nozzleReadings.where('date').equals(s.selectedDate).toArray();
+          for (const o of oldN) await db.nozzleReadings.delete(o.id);
+          for (const n of (s.nozzles || [])) {
+            const { id, _localId, ...clean } = n;
+            await db.nozzleReadings.add({ ...clean, date: s.selectedDate, shiftId: s.activeShift });
+          }
 
-        if (s.dips) {
-          const oldD = await db.tankDips.where('date').equals(s.selectedDate).toArray();
-          for (const od of oldD) await db.tankDips.delete(od.id);
-          await db.tankDips.add({ date: s.selectedDate, shiftId: s.activeShift, ...s.dips });
-        }
+          if (s.dips) {
+            const oldD = await db.tankDips.where('date').equals(s.selectedDate).toArray();
+            for (const od of oldD) await db.tankDips.delete(od.id);
+            await db.tankDips.add({ date: s.selectedDate, shiftId: s.activeShift, ...s.dips });
+          }
 
-        const oldE = await db.expenses.where('date').equals(s.selectedDate).toArray();
-        for (const oe of oldE) await db.expenses.delete(oe.id);
-        for (const e of (s.expenseEntries || [])) {
-          if (parseFloat(e.amount) > 0) {
-            await db.expenses.add({
-              date: s.selectedDate,
-              shiftId: s.activeShift,
-              category: e.category,
-              description: e.description || e.category,
-              amount: parseFloat(e.amount) || 0,
-              paymentMode: 'Cash Drawer',
-              recordedBy: 'Shift Manager'
-            });
+          const oldE = await db.expenses.where('date').equals(s.selectedDate).toArray();
+          for (const oe of oldE) await db.expenses.delete(oe.id);
+          for (const e of (s.expenseEntries || [])) {
+            if (parseFloat(e.amount) > 0) {
+              await db.expenses.add({
+                date: s.selectedDate,
+                shiftId: s.activeShift,
+                category: e.category,
+                description: e.description || e.category,
+                amount: parseFloat(e.amount) || 0,
+                paymentMode: 'Cash Drawer',
+                recordedBy: 'Shift Manager'
+              });
+            }
+          }
+
+          const oldInc = await db.otherIncome.where('date').equals(s.selectedDate).toArray();
+          for (const oi of oldInc) await db.otherIncome.delete(oi.id);
+          for (const inc of (s.otherIncomeEntries || [])) {
+            if (parseFloat(inc.amount) > 0) {
+              await db.otherIncome.add({
+                date: s.selectedDate,
+                shiftId: s.activeShift,
+                category: inc.category || inc.partyName || '',
+                description: inc.description || 'Other Income',
+                amount: parseFloat(inc.amount) || 0
+              });
+            }
+          }
+
+          const oldB = await db.bankDeposits.where('date').equals(s.selectedDate).toArray();
+          for (const ob of oldB) await db.bankDeposits.delete(ob.id);
+          for (const b of (s.bankEntries || [])) {
+            if (parseFloat(b.amount) > 0) {
+              await db.bankDeposits.add({
+                date: s.selectedDate,
+                bankName: b.bankName,
+                accountNumber: b.accountNumber || '13495',
+                slipNo: b.slipNo || 'DEP-AUTO',
+                amount: parseFloat(b.amount) || 0,
+                depositedBy: b.depositedBy || 'Shift Manager'
+              });
+            }
+          }
+
+          await syncSectionBToLubricants(s.selectedDate, s.lubricants || []);
+        });
+
+        if (s.rates && typeof s.rates === 'object') {
+          if (currentUser?.id) {
+            setScopedLocalData(currentUser.id, 'pump_last_fuel_rates', s.rates);
+          }
+          await db.settings.put({ key: 'pump_last_fuel_rates', data: s.rates, updatedAt: new Date().toISOString() });
+        }
+        if (Array.isArray(s.nozzles) && s.nozzles.length > 0) {
+          if (currentUser?.id) {
+            setScopedLocalData(currentUser.id, 'pump_nozzle_master_config', s.nozzles);
+          }
+          await db.settings.put({ key: 'pump_nozzle_master_config', data: s.nozzles, updatedAt: new Date().toISOString() });
+        }
+        if (s.dips && typeof s.dips === 'object') {
+          if (currentUser?.id) {
+            setScopedLocalData(currentUser.id, 'pump_last_dip_levels', s.dips);
           }
         }
-
-        const oldInc = await db.otherIncome.where('date').equals(s.selectedDate).toArray();
-        for (const oi of oldInc) await db.otherIncome.delete(oi.id);
-        for (const inc of (s.otherIncomeEntries || [])) {
-          if (parseFloat(inc.amount) > 0) {
-            await db.otherIncome.add({
-              date: s.selectedDate,
-              shiftId: s.activeShift,
-              category: inc.category || inc.partyName || '',
-              description: inc.description || 'Other Income',
-              amount: parseFloat(inc.amount) || 0
-            });
-          }
-        }
-
-        const oldB = await db.bankDeposits.where('date').equals(s.selectedDate).toArray();
-        for (const ob of oldB) await db.bankDeposits.delete(ob.id);
-        for (const b of (s.bankEntries || [])) {
-          if (parseFloat(b.amount) > 0) {
-            await db.bankDeposits.add({
-              date: s.selectedDate,
-              bankName: b.bankName,
-              accountNumber: b.accountNumber || '13495',
-              slipNo: b.slipNo || 'DEP-AUTO',
-              amount: parseFloat(b.amount) || 0,
-              depositedBy: b.depositedBy || 'Shift Manager'
-            });
-          }
-        }
-
-        await syncSectionBToLubricants(s.selectedDate, s.lubricants || []);
-      });
-
-      if (s.rates && typeof s.rates === 'object') {
-        if (currentUser?.id) {
-          setScopedLocalData(currentUser.id, 'pump_last_fuel_rates', s.rates);
-        }
-        await db.settings.put({ key: 'pump_last_fuel_rates', data: s.rates, updatedAt: new Date().toISOString() });
-      }
-      if (Array.isArray(s.nozzles) && s.nozzles.length > 0) {
-        if (currentUser?.id) {
-          setScopedLocalData(currentUser.id, 'pump_nozzle_master_config', s.nozzles);
-        }
-        await db.settings.put({ key: 'pump_nozzle_master_config', data: s.nozzles, updatedAt: new Date().toISOString() });
-      }
-      if (s.dips && typeof s.dips === 'object') {
-        if (currentUser?.id) {
-          setScopedLocalData(currentUser.id, 'pump_last_dip_levels', s.dips);
-        }
+      } catch (idbErr) {
+        console.warn('[AppContext] IndexedDB mirror skipped during save:', idbErr);
       }
 
       const fuelSalesSum = (s.nozzles || []).reduce((acc, n) => acc + (parseFloat(n.totalAmount) || 0), 0);
@@ -2181,29 +2188,33 @@ export function AppProvider({ children }) {
       const expSum = (s.expenseEntries || []).reduce((acc, e) => acc + (parseFloat(e.amount) || 0), 0);
       const bankSum = (s.bankEntries || []).reduce((acc, b) => acc + (parseFloat(b.amount) || 0), 0);
       const openSilakNum = parseFloat(s.openingShreeSilak) || 0;
-      const computedClosingSilak = (openSilakNum + fuelSalesSum + lubeSalesSum + jamaSum + otherIncSum) - (debitSum + digiSum + expSum + bankSum);
+      const computedClosingSilak = Number(((openSilakNum + fuelSalesSum + lubeSalesSum + jamaSum + otherIncSum) - (debitSum + digiSum + expSum + bankSum)).toFixed(2));
 
-      await saveShiftSnapshotToArchive({
-        date: s.selectedDate,
-        shiftType: s.activeShift,
-        status: isLocked ? 'LOCKED' : 'DRAFT',
-        dips: s.dips,
-        rates: s.rates,
-        nozzles: s.nozzles,
-        lubricants: s.lubricants,
-        expenseEntries: s.expenseEntries,
-        otherIncomeEntries: s.otherIncomeEntries,
-        debitEntries: s.debitEntries,
-        jamaEntries: s.jamaEntries,
-        bankEntries: s.bankEntries,
-        smartBalanceEntries: s.smartBalanceEntries,
-        digitalPayEntries: s.digitalPayEntries,
-        smartMoneyEntries: s.smartMoneyEntries,
-        denominations: s.denominations,
-        openingShreeSilak: openSilakNum,
-        closingShreeSilak: computedClosingSilak,
-        savedAt: new Date().toISOString()
-      });
+      try {
+        await saveShiftSnapshotToArchive({
+          date: s.selectedDate,
+          shiftType: s.activeShift,
+          status: isLocked ? 'LOCKED' : 'DRAFT',
+          dips: s.dips,
+          rates: s.rates,
+          nozzles: s.nozzles,
+          lubricants: s.lubricants,
+          expenseEntries: s.expenseEntries,
+          otherIncomeEntries: s.otherIncomeEntries,
+          debitEntries: s.debitEntries,
+          jamaEntries: s.jamaEntries,
+          bankEntries: s.bankEntries,
+          smartBalanceEntries: s.smartBalanceEntries,
+          digitalPayEntries: s.digitalPayEntries,
+          smartMoneyEntries: s.smartMoneyEntries,
+          denominations: s.denominations,
+          openingShreeSilak: openSilakNum,
+          closingShreeSilak: computedClosingSilak,
+          savedAt: new Date().toISOString()
+        });
+      } catch (archErr) {
+        console.warn('[AppContext] Local archive snapshot skipped:', archErr);
+      }
 
       const updatedRecordsMap = await saveDateRecordForDate(
         s.selectedDate,
@@ -2231,20 +2242,24 @@ export function AppProvider({ children }) {
         { syncCloud: false }
       );
 
-      await syncDailyEntryToModules(s.selectedDate, s.activeShift, {
-        lubricants: s.lubricants,
-        nozzles: s.nozzles,
-        debitEntries: s.debitEntries,
-        jamaEntries: s.jamaEntries,
-        otherIncomeEntries: s.otherIncomeEntries,
-        expenseEntries: s.expenseEntries,
-        smartBalanceEntries: s.smartBalanceEntries,
-        digitalPayEntries: s.digitalPayEntries,
-        smartMoneyEntries: s.smartMoneyEntries,
-        bankEntries: s.bankEntries,
-        customerList,
-        rates: s.rates
-      });
+      try {
+        await syncDailyEntryToModules(s.selectedDate, s.activeShift, {
+          lubricants: s.lubricants,
+          nozzles: s.nozzles,
+          debitEntries: s.debitEntries,
+          jamaEntries: s.jamaEntries,
+          otherIncomeEntries: s.otherIncomeEntries,
+          expenseEntries: s.expenseEntries,
+          smartBalanceEntries: s.smartBalanceEntries,
+          digitalPayEntries: s.digitalPayEntries,
+          smartMoneyEntries: s.smartMoneyEntries,
+          bankEntries: s.bankEntries,
+          customerList,
+          rates: s.rates
+        });
+      } catch (syncModErr) {
+        console.warn('[AppContext] Module sync mirror skipped:', syncModErr);
+      }
 
       if (currentUser?.id) {
         const cloudRes = await upsertUserStationData(currentUser.id, {
@@ -2343,6 +2358,8 @@ export function AppProvider({ children }) {
 
     moduleDirtyRef.current = false;
     setHasUnsavedChanges(false);
+    isHydratingRef.current = false;
+    scheduleHydrationSettle(100);
     setTimeout(() => {
       isHydratingRef.current = false;
     }, 100);
@@ -2422,10 +2439,11 @@ export function AppProvider({ children }) {
 
   // --- PURE IN-MEMORY SHIFT ADVANCEMENT SIMULATION ---
   const simulateSaveToNextShift = useCallback(() => {
-    const currentDate = selectedDate;
-    const d = new Date(currentDate);
+    const currentDate = selectedDate || getTodayDateStr();
+    const [cy, cm, cd] = currentDate.slice(0, 10).split('-').map(Number);
+    const d = new Date(cy || new Date().getFullYear(), (cm || 1) - 1, cd || 1);
     d.setDate(d.getDate() + 1);
-    const nextDate = d.toISOString().split('T')[0];
+    const nextDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
     // 1. Shift Handover in StockManagement:
     // Freeze current day's row with closing stock; create next day's row where:
@@ -2851,7 +2869,6 @@ export function useApp() {
       loadDateSnapshot: async () => {},
       hasUnsavedChanges: false,
       isCloudHydrated: false,
-      cloudHydrated: false,
       setHasUnsavedChanges: () => {},
       lastSavedSnapshot: null,
       markDirty: () => {},

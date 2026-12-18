@@ -444,9 +444,10 @@ export default function MasterDailySheet() {
   };
 
   // --- Core Formulas Math ---
+  const round2 = (v) => Number((Number(v) || 0).toFixed(2));
   const safeNozzles = Array.isArray(nozzles) ? nozzles : [];
-  const totalFuelSalesAmount = safeNozzles.reduce((acc, n) => acc + (parseFloat(n?.totalAmount) || 0), 0);
-  const totalFuelSalesLitres = safeNozzles.reduce((acc, n) => acc + (parseFloat(n?.salesLitres) || 0), 0);
+  const totalFuelSalesAmount = round2(safeNozzles.reduce((acc, n) => acc + (parseFloat(n?.totalAmount) || 0), 0));
+  const totalFuelSalesLitres = round2(safeNozzles.reduce((acc, n) => acc + (parseFloat(n?.salesLitres) || 0), 0));
 
   // --- Product-wise Volume & Revenue Aggregations ---
   const nozzleTotals = React.useMemo(() => {
@@ -521,23 +522,23 @@ export default function MasterDailySheet() {
     } catch (e) {}
   }, [totalCngKgCombined, nozzleTotals.cngKg, selectedDate, updateCngDispensedLive]);
 
-  const sumOfTotalVolume = safeLubricants.reduce((acc, l) => {
+  const sumOfTotalVolume = round2(safeLubricants.reduce((acc, l) => {
     const rawVol = l?.litreVolume !== undefined && l?.litreVolume !== null && l?.litreVolume !== '' ? l.litreVolume : l?.volume;
     const rawQty = l?.soldQty !== undefined && l?.soldQty !== null && l?.soldQty !== '' ? l.soldQty : l?.soldCount;
     const vol = parseFloat(rawVol) || 0;
     const qty = parseFloat(rawQty) || 0;
     return acc + (vol > 0 && qty > 0 ? (vol * qty) : 0);
-  }, 0);
+  }, 0));
 
-  const sumOfSoldQty = safeLubricants.reduce((acc, l) => {
+  const sumOfSoldQty = round2(safeLubricants.reduce((acc, l) => {
     const rawQty = l?.soldQty !== undefined && l?.soldQty !== null && l?.soldQty !== '' ? l.soldQty : l?.soldCount;
     return acc + (parseFloat(rawQty) || 0);
-  }, 0);
+  }, 0));
 
-  const grandTotalSellAmount = safeLubricants.reduce((acc, l) => acc + calculateLubricantRowTotal(l), 0);
+  const grandTotalSellAmount = round2(safeLubricants.reduce((acc, l) => acc + calculateLubricantRowTotal(l), 0));
 
   const totalOilCngAmount = grandTotalSellAmount;
-  const totalFuelAndOilRevenue = totalFuelSalesAmount + totalOilCngAmount;
+  const totalFuelAndOilRevenue = round2(totalFuelSalesAmount + totalOilCngAmount);
 
   const safeDigitalPay = Array.isArray(digitalPayEntries) ? digitalPayEntries : [];
   const safeSmartMoney = Array.isArray(smartMoneyEntries) ? smartMoneyEntries : [];
@@ -548,37 +549,39 @@ export default function MasterDailySheet() {
   const safeBanks = Array.isArray(bankEntries) ? bankEntries : [];
   const safeDenoms = denominations && typeof denominations === 'object' ? denominations : {};
 
-  const totalDigitalPay = safeDigitalPay.reduce((acc, d) => acc + (parseFloat(d?.amount) || 0), 0);
-  const totalSmartMoney = safeSmartMoney.reduce((acc, s) => acc + (parseFloat(s?.amount) || 0), 0);
-  const totalSmartBalance = totalDigitalPay + totalSmartMoney;
+  const totalDigitalPay = round2(safeDigitalPay.reduce((acc, d) => acc + (parseFloat(d?.amount) || 0), 0));
+  const totalSmartMoney = round2(safeSmartMoney.reduce((acc, s) => acc + (parseFloat(s?.amount) || 0), 0));
+  const totalSmartBalance = round2(totalDigitalPay + totalSmartMoney);
 
-  const totalOtherIncome = safeOtherIncome.reduce((acc, i) => acc + (parseFloat(i?.amount) || 0), 0);
-  const totalJamaRecovered = safeJama.reduce((acc, j) => acc + (parseFloat(j?.amount) || 0), 0);
+  const totalOtherIncome = round2(safeOtherIncome.reduce((acc, i) => acc + (parseFloat(i?.amount) || 0), 0));
+  const totalJamaRecovered = round2(safeJama.reduce((acc, j) => acc + (parseFloat(j?.amount) || 0), 0));
 
   // Financial Engine Logic (Final Shree Silak)
-  const totalInflowGrossCashIn = 
+  const totalInflowGrossCashIn = round2(
     (parseFloat(openingShreeSilak) || 0) +
     totalFuelSalesAmount +
     totalOilCngAmount +
     totalJamaRecovered +
-    totalOtherIncome;
+    totalOtherIncome
+  );
 
-  const totalCustomerDebits = safeDebits.reduce((acc, d) => acc + (parseFloat(d?.amount) || 0), 0);
-  const totalExpensesKharch = safeExpenses.reduce((acc, e) => acc + (parseFloat(e?.amount) || 0), 0);
-  const totalBankDeposits = safeBanks.reduce((acc, b) => acc + (parseFloat(b?.amount) || 0), 0);
+  const totalCustomerDebits = round2(safeDebits.reduce((acc, d) => acc + (parseFloat(d?.amount) || 0), 0));
+  const totalExpensesKharch = round2(safeExpenses.reduce((acc, e) => acc + (parseFloat(e?.amount) || 0), 0));
+  const totalBankDeposits = round2(safeBanks.reduce((acc, b) => acc + (parseFloat(b?.amount) || 0), 0));
 
-  const totalOutflowDeductions = 
+  const totalOutflowDeductions = round2(
     totalCustomerDebits +
     totalSmartBalance +
     totalExpensesKharch +
-    totalBankDeposits;
+    totalBankDeposits
+  );
 
-  const closingShreeSilak = totalInflowGrossCashIn - totalOutflowDeductions;
+  const closingShreeSilak = round2(totalInflowGrossCashIn - totalOutflowDeductions);
   const closingDrawerCashShreeSilak = closingShreeSilak;
   const grossCashInflow = totalInflowGrossCashIn;
-  const netCashInHand = closingShreeSilak + totalBankDeposits;
+  const netCashInHand = round2(closingShreeSilak + totalBankDeposits);
 
-  const actualPhysicalCash = (
+  const actualPhysicalCash = round2(
     ((Number(safeDenoms.n2000) || 0) * 2000) +
     ((Number(safeDenoms.n500) || 0) * 500) +
     ((Number(safeDenoms.n200) || 0) * 200) +
@@ -589,7 +592,7 @@ export default function MasterDailySheet() {
     ((Number(safeDenoms.coins) || 0) * 1)
   );
 
-  const cashVariance = actualPhysicalCash - closingShreeSilak;
+  const cashVariance = round2(actualPhysicalCash - closingShreeSilak);
 
   // --- Rate Lookup Helper ---
   const getProductRate = (pName) => {
@@ -901,21 +904,21 @@ export default function MasterDailySheet() {
     if (!Array.isArray(nozzles) || nozzles.length === 0) return;
     let changed = false;
     const sanitized = nozzles.map(n => {
-      const op = parseFloat(n.openingReading) || 0;
-      const cl = parseFloat(n.closingReading) || 0;
-      const ts = parseFloat(n.testingLitres) || 0;
-      const rt = parseFloat(n.rate) || 0;
+      const op = parseFloat(n?.openingReading) || 0;
+      const cl = parseFloat(n?.closingReading) || 0;
+      const ts = parseFloat(n?.testingLitres) || 0;
+      const rt = parseFloat(n?.rate) || 0;
 
-      let fixedTesting = n.testingLitres;
+      let fixedTesting = n?.testingLitres ?? 0;
       if (ts === 20 && cl === 0) {
         fixedTesting = 0;
       }
 
       const { net, totalAmount } = calculateNozzleSales(op, cl, fixedTesting, rt);
-      const curSales = parseFloat(n.salesLitres) || 0;
-      const curTotal = parseFloat(n.totalAmount) || 0;
+      const curSales = parseFloat(n?.salesLitres) || 0;
+      const curTotal = parseFloat(n?.totalAmount) || 0;
 
-      if (curSales !== net || curTotal !== totalAmount || fixedTesting !== n.testingLitres) {
+      if (curSales !== net || curTotal !== totalAmount || fixedTesting !== n?.testingLitres) {
         changed = true;
         return {
           ...n,
@@ -2132,30 +2135,30 @@ export default function MasterDailySheet() {
         closingShreeSilak,
         savedAt: new Date().toISOString()
       };
-      await saveShiftSnapshotToArchive(shiftSnapshot);
-
-      const activeTables = [
-        db.tankDips,
-        db.dailyRates,
-        db.nozzleReadings,
-        db.tanks,
-        db.tankLedger,
-        db.lubricants,
-        db.debitEntries,
-        db.jamaEntries,
-        db.otherIncome,
-        db.expenses,
-        db.bankDeposits,
-        db.cashDenominations,
-        db.upiLogs,
-        db.ledgerEntries,
-        db.customers,
-        db.masterShifts
-      ].filter(Boolean);
-
       let syncedUshinaForCloud = Array.isArray(ushinaDirectory) ? ushinaDirectory : [];
+      try {
+        await saveShiftSnapshotToArchive(shiftSnapshot);
 
-      await db.transaction('rw', activeTables, async () => {
+        const activeTables = [
+          db.tankDips,
+          db.dailyRates,
+          db.nozzleReadings,
+          db.tanks,
+          db.tankLedger,
+          db.lubricants,
+          db.debitEntries,
+          db.jamaEntries,
+          db.otherIncome,
+          db.expenses,
+          db.bankDeposits,
+          db.cashDenominations,
+          db.upiLogs,
+          db.ledgerEntries,
+          db.customers,
+          db.masterShifts
+        ].filter(Boolean);
+
+        await db.transaction('rw', activeTables, async () => {
         // 1. Underground Tank Dips
         const existingDip = await db.tankDips.where('date').equals(selectedDate).first();
         if (existingDip) {
@@ -2406,28 +2409,31 @@ export default function MasterDailySheet() {
         });
       });
 
-      // Execute Master Cross-Module Synchronization Pipeline
-      await syncDailyEntryToModules(selectedDate, activeShift, {
-        lubricants,
-        nozzles,
-        nozzleTotals,
-        debitEntries,
-        jamaEntries,
-        otherIncomeEntries,
-        expenseEntries,
-        smartBalanceEntries,
-        digitalPayEntries,
-        smartMoneyEntries,
-        bankEntries,
-        customerList,
-        rates
-      });
+        // Execute Master Cross-Module Synchronization Pipeline
+        await syncDailyEntryToModules(selectedDate, activeShift, {
+          lubricants,
+          nozzles,
+          nozzleTotals,
+          debitEntries,
+          jamaEntries,
+          otherIncomeEntries,
+          expenseEntries,
+          smartBalanceEntries,
+          digitalPayEntries,
+          smartMoneyEntries,
+          bankEntries,
+          customerList,
+          rates
+        });
 
-      await syncNozzlesToStockPatrak(selectedDate, {
-        petrolLitres: nozzleTotals.petrolLitres,
-        dieselLitres: nozzleTotals.dieselLitres,
-        speedLitres: nozzleTotals.speedLitres
-      }, true);
+        await syncNozzlesToStockPatrak(selectedDate, {
+          petrolLitres: nozzleTotals.petrolLitres,
+          dieselLitres: nozzleTotals.dieselLitres,
+          speedLitres: nozzleTotals.speedLitres
+        }, true);
+      } catch (idbSaveErr) {
+        console.warn('[MasterDailySheet] IndexedDB cache save skipped:', idbSaveErr);
+      }
 
       // Non-Destructive Safeguard: Auto-create missing products in catalog/matrix with Opening Stock = 0
       if (Array.isArray(lubricants)) {

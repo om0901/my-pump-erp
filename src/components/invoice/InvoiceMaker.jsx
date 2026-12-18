@@ -28,9 +28,9 @@ export default function InvoiceMaker() {
     }
   }, [selectedDate, rates]);
 
-  const subtotal = invoice.litres * invoice.rate;
-  const taxAmount = invoice.isGst ? subtotal * 0.18 : 0;
-  const grandTotal = subtotal + taxAmount;
+  const subtotal = Number(((parseFloat(invoice.litres) || 0) * (parseFloat(invoice.rate) || 0)).toFixed(2));
+  const taxAmount = invoice.isGst ? Number((subtotal * 0.18).toFixed(2)) : 0;
+  const grandTotal = Number((subtotal + taxAmount).toFixed(2));
 
   const handlePrint = () => {
     window.print();

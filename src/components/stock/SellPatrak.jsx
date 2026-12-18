@@ -410,9 +410,10 @@ export default function SellPatrak() {
       const last = list[list.length - 1];
       if (last.rate) defaultRate = parseFloat(last.rate) || defaultRate;
       if (last.date) {
-        const d = new Date(last.date);
+        const [ly, lm, ld] = String(last.date).slice(0, 10).split('-').map(Number);
+        const d = new Date(ly || new Date().getFullYear(), (lm || 1) - 1, ld || 1);
         d.setDate(d.getDate() + 1);
-        nextDate = d.toISOString().split('T')[0];
+        nextDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       }
     }
 
