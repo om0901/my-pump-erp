@@ -23,7 +23,7 @@ import {
   FileSpreadsheet,
   FolderPlus
 } from 'lucide-react';
-import { getTodayDateStr } from '../../utils/dateUtils';
+import { getTodayDateStr, formatDateDDMMYYYY } from '../../utils/dateUtils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import NumericInput from '../common/NumericInput';
@@ -1228,7 +1228,7 @@ export default function BankHisab() {
                       <tr key={item.id || i} className="hover:bg-slate-50 transition-colors">
                         <td className="p-3 text-center font-mono font-bold text-slate-600">{i + 1}</td>
                         <td className="p-3 font-mono text-slate-800">
-                          {item.date || selectedDate}
+                          {formatDateDDMMYYYY(item.date || selectedDate)}
                           {item.isLive && <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">LIVE</span>}
                         </td>
                         <td className="p-3 text-right font-mono font-black text-indigo-700 text-sm">
@@ -1304,7 +1304,7 @@ export default function BankHisab() {
                       <tr key={item.id || i} className="hover:bg-slate-50 transition-colors">
                         <td className="p-3 text-center font-mono font-bold text-slate-600">{i + 1}</td>
                         <td className="p-3 font-mono text-slate-800">
-                          {item.date || selectedDate}
+                          {formatDateDDMMYYYY(item.date || selectedDate)}
                           {item.isLive && <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">LIVE</span>}
                         </td>
                         <td className="p-3 text-right font-mono font-black text-purple-800 text-sm">
@@ -1379,7 +1379,7 @@ export default function BankHisab() {
                       <tr key={item.id || i} className="hover:bg-slate-50 transition-colors">
                         <td className="p-3 text-center font-mono font-bold text-slate-600">{i + 1}</td>
                         <td className="p-3 font-mono text-slate-800">
-                          {item.date || selectedDate}
+                          {formatDateDDMMYYYY(item.date || selectedDate)}
                           {item.isLive && <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">LIVE</span>}
                         </td>
                         <td className="p-3 font-extrabold text-amber-950">{item.program}</td>

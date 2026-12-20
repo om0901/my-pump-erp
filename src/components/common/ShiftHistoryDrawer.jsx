@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getDailyShiftsArchive } from '../../db/storageService';
+import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { X, Calendar, Clock, FolderArchive, ArrowRight, Search, Fuel, IndianRupee } from 'lucide-react';
 
 export default function ShiftHistoryDrawer({ isOpen, onClose }) {
@@ -78,7 +79,7 @@ export default function ShiftHistoryDrawer({ isOpen, onClose }) {
     if (item.shiftType) {
       setActiveShift(item.shiftType);
     }
-    showToast(`Loaded shift archive for ${item.date} (${item.shiftType || 'Day Shift'})`, 'success');
+    showToast(`Loaded shift archive for ${formatDateDDMMYYYY(item.date)} (${item.shiftType || 'Day Shift'})`, 'success');
     onClose();
   };
 

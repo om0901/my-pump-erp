@@ -1184,10 +1184,12 @@ export function AppProvider({ children }) {
     document.documentElement.setAttribute('data-theme', 'light');
   }, []);
 
-  const showToast = (message, type = 'info') => {
+  const toastTimerRef = useRef(null);
+  const showToast = useCallback((message, type = 'info') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToastMessage({ message, type });
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 3500);
+  }, []);
 
   const toggleTheme = () => {};
 
@@ -1990,8 +1992,6 @@ export function AppProvider({ children }) {
     setLastSavedSnapshot(snap);
     moduleDirtyRef.current = false;
     setHasUnsavedChanges(false);
-    isHydratingRef.current = false;
-    scheduleHydrationSettle(100);
     isDirtyCheckReadyRef.current = true;
     isHydratingRef.current = false;
     return snap;

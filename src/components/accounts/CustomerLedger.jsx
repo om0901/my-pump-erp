@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { db } from '../../db/database';
 import { getMasterParties, saveMasterParties } from '../../utils/partyMaster';
 import { cleanupDuplicateLedgerEntries } from '../../db/storageService';
+import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { Users, Plus, Search, Printer, Trash2, ArrowUpRight, ArrowDownRight, Building2, Calculator, ArrowRightCircle, RotateCw, Calendar, Filter } from 'lucide-react';
 import NumericInput from '../common/NumericInput';
 import jsPDF from 'jspdf';
@@ -524,7 +525,7 @@ export default function CustomerLedger() {
       showToast('This is a live entry from the active Rojmel sheet. Edit or remove it in Rojmel.', 'info');
       return;
     }
-    const confirmDelete = window.confirm(`Delete entry of ₹${entry.amount} dated ${entry.date}?`);
+    const confirmDelete = window.confirm(`Delete entry of ₹${entry.amount} dated ${formatDateDDMMYYYY(entry.date)}?`);
     if (!confirmDelete) return;
 
     try {
@@ -591,10 +592,10 @@ export default function CustomerLedger() {
           : '';
 
         tableRows.push([
-          jItem ? jItem.date : '',
+          jItem ? formatDateDDMMYYYY(jItem.date) : '',
           jItem ? (jItem.amount ? parseFloat(jItem.amount).toFixed(2) : '') : '',
           descText,
-          uItem ? uItem.date : '',
+          uItem ? formatDateDDMMYYYY(uItem.date) : '',
           uItem ? (uItem.vehicleNo || '') : '',
           uItem ? (uItem.slipNo || uItem.billNo || '') : '',
           uItem ? (uItem.litres ? parseFloat(uItem.litres).toFixed(2) : '') : '',
@@ -1059,7 +1060,7 @@ export default function CustomerLedger() {
                           <tr key={jItem?.id || uItem?.id || `row-${index}`} className="bg-white hover:bg-sky-50/40 transition-colors">
                             {/* Jama Date */}
                             <td className="p-1.5 border-r border-slate-200 text-slate-900 font-medium text-center w-28 select-text font-sans text-xs">
-                              {jItem ? jItem.date : ''}
+                              {jItem ? formatDateDDMMYYYY(jItem.date) : ''}
                             </td>
 
                             {/* Jama Amount */}
@@ -1077,7 +1078,7 @@ export default function CustomerLedger() {
 
                             {/* Udhar Date */}
                             <td className="p-1.5 border-r border-slate-200 text-slate-900 font-medium text-center w-28 select-text font-sans text-xs">
-                              {uItem ? uItem.date : ''}
+                              {uItem ? formatDateDDMMYYYY(uItem.date) : ''}
                             </td>
 
                             {/* Gadi No */}

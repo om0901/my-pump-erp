@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
+import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import { FileText, Printer, CheckCircle2, Flame, User, Truck, Phone, IndianRupee } from 'lucide-react';
 
 export default function InvoiceMaker() {
@@ -245,7 +246,7 @@ export default function InvoiceMaker() {
             <div className="py-2.5 border-b border-dashed border-slate-400 text-[11px] font-mono space-y-1">
               <div className="flex justify-between">
                 <span>Invoice #: {invoice.invoiceNo}</span>
-                <span>Date: {invoice.date}</span>
+                <span>Date: {formatDateDDMMYYYY(invoice.date)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Customer: {invoice.customerName}</span>

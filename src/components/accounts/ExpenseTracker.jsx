@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp, DEFAULT_USHINA_DIRECTORY } from '../../context/AppContext';
 import { db } from '../../db/database';
+import { formatDateDDMMYYYY } from '../../utils/dateUtils';
 import {
   Receipt,
   Plus,
@@ -1261,7 +1262,7 @@ export default function ExpenseTracker() {
                             <tr key={j.id || idx} className="hover:bg-emerald-50/50">
                               <td className="p-2 text-center font-mono font-bold text-emerald-800 border-r border-emerald-100">{idx + 1}</td>
                               <td className="p-2 font-mono font-bold text-slate-700 border-r border-emerald-100">
-                                {j.date}
+                                {formatDateDDMMYYYY(j.date)}
                                 {j.isLive && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">LIVE</span>}
                               </td>
                               <td className="p-2 text-right font-mono font-extrabold text-emerald-950 border-r border-emerald-100">₹ {parseFloat(j.amount || 0).toLocaleString('en-IN')}</td>
@@ -1319,7 +1320,7 @@ export default function ExpenseTracker() {
                             <tr key={u.id || idx} className="hover:bg-rose-50/50">
                               <td className="p-2 text-center font-mono font-bold text-rose-800 border-r border-rose-100">{idx + 1}</td>
                               <td className="p-2 font-mono font-bold text-slate-700 border-r border-rose-100">
-                                {u.date}
+                                {formatDateDDMMYYYY(u.date)}
                                 {u.isLive && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">LIVE</span>}
                               </td>
                               <td className="p-2 text-right font-mono font-extrabold text-rose-950 border-r border-rose-100">₹ {parseFloat(u.amount || 0).toLocaleString('en-IN')}</td>
@@ -1549,7 +1550,7 @@ export default function ExpenseTracker() {
                               {idx + 1}
                             </td>
                             <td className="p-2.5 font-mono font-bold text-slate-700 border-r border-rose-200">
-                              {e.date}
+                              {formatDateDDMMYYYY(e.date)}
                               {e.isLive && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">LIVE</span>}
                             </td>
                             <td className="p-2.5 text-right font-mono font-extrabold text-rose-950 border-r border-rose-200 bg-rose-50/30">
@@ -1685,7 +1686,7 @@ export default function ExpenseTracker() {
 
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                ACTIVE SHIFT ({selectedDate || 'Today'})
+                ACTIVE SHIFT ({selectedDate ? formatDateDDMMYYYY(selectedDate) : 'Today'})
               </span>
               <div className="text-xl font-mono font-black text-slate-800 mt-1">
                 ₹ {otherExpensesStats.currentShiftTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
@@ -1745,7 +1746,7 @@ export default function ExpenseTracker() {
                         {idx + 1}
                       </td>
                       <td className="p-2.5 font-mono font-bold text-slate-700 border-r border-slate-100 whitespace-nowrap">
-                        {e.date}
+                        {formatDateDDMMYYYY(e.date)}
                         {e.isLive && (
                           <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 border border-purple-200">
                             LIVE
