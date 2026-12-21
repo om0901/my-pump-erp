@@ -73,6 +73,11 @@ export default function MasterDailySheet() {
     recordsByDate = {},
     saveDateRecordForDate,
     addPdfArchiveEntry,
+    pdfArchive = [],
+    pdfArchiveRef,
+    mpdConfigs = [],
+    setMpdConfigs,
+    markDirty,
     showToast,
     setActiveTab,
     isLocked,
@@ -1351,7 +1356,7 @@ export default function MasterDailySheet() {
   const handleSaveShift = handleSaveToNextShift;
 
   // --- MPD Dispenser Grouped Architecture (Fully Dynamic Multi-MPD & Multi-Nozzle) ---
-  const [mpdList, setMpdList] = useState(['MPD-1', 'MPD-2', 'MPD-3', 'MPD-4']);
+  const mpdList = Array.isArray(mpdConfigs) ? mpdConfigs : [];
 
   const getMpdIdForNozzle = (n, index) => {
     if (n?.mpdId && typeof n.mpdId === 'string' && n.mpdId.startsWith('MPD-')) {
@@ -1431,7 +1436,12 @@ export default function MasterDailySheet() {
       const nextMpdList = Array.from(new Set([...mpdList, newMpdId])).sort((a, b) => {
         return (parseInt(a.replace('MPD-', ''), 10) || 0) - (parseInt(b.replace('MPD-', ''), 10) || 0);
       });
-      setMpdList(nextMpdList);
+      if (typeof setMpdConfigs === 'function') {
+        setMpdConfigs(nextMpdList);
+      }
+      if (typeof markDirty === 'function') {
+        markDirty();
+      }
 
       const newNozzles = [
         { _localId: Date.now() + Math.random(), date: selectedDate, mpdId: newMpdId, nozzleId: `N${startIdx}`, productName: 'Motor Spirit (Petrol)', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: msRate, totalAmount: 0, shiftId: activeShift },
@@ -1457,8 +1467,13 @@ export default function MasterDailySheet() {
         : true;
       if (confirmed) {
         setNozzles(prev => (Array.isArray(prev) ? prev.filter((n, idx) => getMpdIdForNozzle(n, idx) !== targetMpdId) : []));
-        const filteredMpds = mpdList.filter(id => id !== targetMpdId);
-        setMpdList(filteredMpds);
+        const filteredMpds = activeMpdIds.filter(id => id !== targetMpdId);
+        if (typeof setMpdConfigs === 'function') {
+          setMpdConfigs(filteredMpds);
+        }
+        if (typeof markDirty === 'function') {
+          markDirty();
+        }
         showToast(`Removed ${targetMpdId} from station configuration.`, 'info');
       }
     } catch (err) {
@@ -2539,6 +2554,15 @@ export default function MasterDailySheet() {
         );
       }
 
+      // Keep Historical Data PDF archive synchronized on every Save (Ctrl+S & Save Data)
+      if (addPdfArchiveEntry) {
+        await addPdfArchiveEntry(buildCurrentShiftPdfSnapshot(), { syncCloud: false });
+      }
+      const latestPdfArchiveForCloud = Array.isArray(pdfArchiveRef?.current)
+        ? pdfArchiveRef.current
+        : (Array.isArray(pdfArchive) ? pdfArchive : []);
+      const activeMpdConfigsForCloud = Array.isArray(activeMpdIds) ? activeMpdIds : mpdList;
+
       // Direct Supabase Cloud Save (Exclusive Cloud Truth — zero localStorage persistence)
       let cloudError = null;
       if (!currentUser?.id) {
@@ -2564,11 +2588,13 @@ export default function MasterDailySheet() {
           const res = await upsertUserStationData(currentUser.id, {
             stationProfile,
             nozzles,
+            mpdConfigs: activeMpdConfigsForCloud,
             rates,
             dips,
             tankConfigs,
             lubricantProducts,
             dailyRecords: updatedDateRecordsMap,
+            pdfArchive: latestPdfArchiveForCloud,
             dailyShifts: [
               {
                 date: selectedDate,
@@ -2589,6 +2615,8 @@ export default function MasterDailySheet() {
               ushinaDirectory: syncedUshinaForCloud,
               pumpExpenses: pumpExpenseCategories,
               tankConfigs,
+              mpdConfig: activeMpdConfigsForCloud,
+              pdfArchive: latestPdfArchiveForCloud,
               parties: Array.isArray(customerList) ? customerList : []
             },
             bankEntries

@@ -531,7 +531,19 @@ export function unpackStationRow(rawRow) {
       advancesByMonth: {}
     },
     daily_records: p.daily_records ?? p.dailyRecords ?? otherAccounts.dailyRecords ?? rawRow.daily_records ?? {},
-    pdf_archive: p.pdf_archive ?? p.pdfArchive ?? otherAccounts.pdfArchive ?? rawRow.pdf_archive ?? [],
+    pdf_archive:
+      (Array.isArray(p.pdf_archive) && p.pdf_archive.length > 0 ? p.pdf_archive : null) ??
+      (Array.isArray(p.pdfArchive) && p.pdfArchive.length > 0 ? p.pdfArchive : null) ??
+      (Array.isArray(otherAccounts.pdfArchive) && otherAccounts.pdfArchive.length > 0 ? otherAccounts.pdfArchive : null) ??
+      (Array.isArray(rawRow.pdf_archive) && rawRow.pdf_archive.length > 0 ? rawRow.pdf_archive : null) ??
+      (Array.isArray(p.pdf_archive) ? p.pdf_archive : null) ??
+      [],
+    mpd_config:
+      (Array.isArray(p.mpd_config) ? p.mpd_config : null) ??
+      (Array.isArray(p.mpdConfigs) ? p.mpdConfigs : null) ??
+      (Array.isArray(p.station_data?.mpd_config) ? p.station_data.mpd_config : null) ??
+      (Array.isArray(otherAccounts.mpdConfig) ? otherAccounts.mpdConfig : null) ??
+      (Array.isArray(rawRow.mpd_config) ? rawRow.mpd_config : null),
     tank_configs:
       (Array.isArray(p.tank_configs) ? p.tank_configs : null) ??
       (Array.isArray(p.tankConfigs) ? p.tankConfigs : null) ??
@@ -652,6 +664,9 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       if (cloudTankConfigs) {
         setScopedLocalData(userId, 'tank_configs', cloudTankConfigs);
       }
+      if (Array.isArray(row.mpd_config)) {
+        setScopedLocalData(userId, 'mpd_config', row.mpd_config);
+      }
 
       return { data: row, isNew: false, fromCache: false, error: null };
     }
@@ -695,6 +710,7 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       daily_records: {},
       pdf_archive: [],
       tank_configs: defaultOverrides.tankConfigs ?? null,
+      mpd_config: defaultOverrides.mpdConfigs ?? null,
       lubricants_data: [],
       other_accounts: {
         ushinaDirectory: defaultOverrides.ushinaDirectory || [],
@@ -772,6 +788,7 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
     const existingRecordsByDate = getScopedLocalData(userId, 'records_by_date', null);
     const existingPdfArchive = getScopedLocalData(userId, 'pdf_archive', null);
     const existingTankConfigs = getScopedLocalData(userId, 'tank_configs', null);
+    const existingMpdConfigs = getScopedLocalData(userId, 'mpd_config', null);
     const incomingOther = snapshot.otherAccounts || snapshot.other_accounts || {};
     const mergedOtherAccounts = {
       ...(typeof existingCached.other_accounts === 'object' && existingCached.other_accounts !== null ? existingCached.other_accounts : {}),
@@ -802,11 +819,13 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       mergedOtherAccounts.dailyRecords = existingRecordsByDate;
     }
 
-    const incomingPdfArchive = snapshot.pdfArchive;
+    const incomingPdfArchive = snapshot.pdfArchive ?? snapshot.pdf_archive;
     if (Array.isArray(incomingPdfArchive)) {
       mergedOtherAccounts.pdfArchive = incomingPdfArchive;
     } else if (!Array.isArray(mergedOtherAccounts.pdfArchive) && Array.isArray(existingPdfArchive)) {
       mergedOtherAccounts.pdfArchive = existingPdfArchive;
+    } else if (!Array.isArray(mergedOtherAccounts.pdfArchive) && Array.isArray(existingCached.pdf_archive)) {
+      mergedOtherAccounts.pdfArchive = existingCached.pdf_archive;
     }
 
     const incomingTankConfigs = snapshot.tankConfigs || snapshot.tank_configs;
@@ -814,6 +833,15 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       mergedOtherAccounts.tankConfigs = incomingTankConfigs;
     } else if (!Array.isArray(mergedOtherAccounts.tankConfigs) && Array.isArray(existingTankConfigs)) {
       mergedOtherAccounts.tankConfigs = existingTankConfigs;
+    }
+
+    const incomingMpdConfig = snapshot.mpdConfigs ?? snapshot.mpd_config;
+    if (Array.isArray(incomingMpdConfig)) {
+      mergedOtherAccounts.mpdConfig = incomingMpdConfig;
+    } else if (!Array.isArray(mergedOtherAccounts.mpdConfig) && Array.isArray(existingMpdConfigs)) {
+      mergedOtherAccounts.mpdConfig = existingMpdConfigs;
+    } else if (!Array.isArray(mergedOtherAccounts.mpdConfig) && Array.isArray(existingCached.mpd_config)) {
+      mergedOtherAccounts.mpdConfig = existingCached.mpd_config;
     }
 
     const incomingStaff = snapshot.staffAttendance || snapshot.staff_attendance || {};
@@ -860,6 +888,13 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs)
         ? mergedOtherAccounts.tankConfigs
         : (Array.isArray(existingCached.tank_configs) ? existingCached.tank_configs : null),
+      mpd_config: Array.isArray(mergedOtherAccounts.mpdConfig)
+        ? mergedOtherAccounts.mpdConfig
+        : (Array.isArray(existingCached.mpd_config) ? existingCached.mpd_config : null),
+      station_data: {
+        ...(typeof existingCached.station_data === 'object' && existingCached.station_data !== null ? existingCached.station_data : {}),
+        ...(Array.isArray(mergedOtherAccounts.mpdConfig) ? { mpd_config: mergedOtherAccounts.mpdConfig } : {})
+      },
       lubricants_data: Array.isArray(mergedOtherAccounts.lubricantsStock?.products)
         ? mergedOtherAccounts.lubricantsStock.products
         : [],
@@ -919,6 +954,9 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
     }
     if (Array.isArray(mergedOtherAccounts.tankConfigs)) {
       setScopedLocalData(userId, 'tank_configs', mergedOtherAccounts.tankConfigs);
+    }
+    if (Array.isArray(mergedOtherAccounts.mpdConfig)) {
+      setScopedLocalData(userId, 'mpd_config', mergedOtherAccounts.mpdConfig);
     }
 
     setScopedLocalData(userId, 'data', hydratedMirror);

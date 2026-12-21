@@ -51,6 +51,38 @@ export const DEFAULT_USHINA_DIRECTORY = [];
 
 export const DEFAULT_PUMP_EXPENSE_CATEGORIES = [];
 
+export const DEFAULT_MPD_CONFIGS = ['MPD-1', 'MPD-2', 'MPD-3', 'MPD-4'];
+
+export function normalizeMpdConfigs(list) {
+  if (!Array.isArray(list)) return [];
+  const nums = new Set();
+  list.forEach((item) => {
+    if (typeof item === 'string') {
+      const m = item.match(/(\d+)/);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n >= 1) nums.add(n);
+      }
+    } else if (typeof item === 'number' && item >= 1) {
+      nums.add(Math.floor(item));
+    }
+  });
+  return Array.from(nums).sort((a, b) => a - b).map(n => `MPD-${n}`);
+}
+
+function resolveNozzleMpdId(n, idx = 0) {
+  if (n?.mpdId && typeof n.mpdId === 'string' && n.mpdId.startsWith('MPD-')) {
+    const num = parseInt(n.mpdId.replace('MPD-', ''), 10);
+    if (num >= 1) return `MPD-${num}`;
+  }
+  const match = String(n?.nozzleId || '').match(/N(\d+)/i);
+  if (match) {
+    const nozzleNum = parseInt(match[1], 10);
+    return `MPD-${Math.max(1, Math.ceil(nozzleNum / 4))}`;
+  }
+  return `MPD-${Math.max(1, Math.floor(idx / 4) + 1)}`;
+}
+
 export function AppProvider({ children }) {
   // AuthContext is available here because AppProvider is nested inside AuthProvider
   const { currentUser, setCurrentUser, logout } = useAuth();
@@ -555,6 +587,21 @@ export function AppProvider({ children }) {
   const tankConfigsRef = useRef(tankConfigs);
   tankConfigsRef.current = tankConfigs;
 
+  const [mpdConfigs, setMpdConfigsState] = useState(DEFAULT_MPD_CONFIGS);
+  const mpdConfigsRef = useRef(mpdConfigs);
+  mpdConfigsRef.current = mpdConfigs;
+  const mpdConfigExplicitRef = useRef(false);
+
+  const setMpdConfigs = useCallback((nextListOrUpdater) => {
+    mpdConfigExplicitRef.current = true;
+    setMpdConfigsState(prev => {
+      const raw = typeof nextListOrUpdater === 'function' ? nextListOrUpdater(prev) : nextListOrUpdater;
+      const cleaned = normalizeMpdConfigs(raw);
+      mpdConfigsRef.current = cleaned;
+      return cleaned;
+    });
+  }, []);
+
   // Initialize IndexedDB table state only when unauthenticated
   useEffect(() => {
     const loadDbSettings = async () => {
@@ -689,6 +736,9 @@ export function AppProvider({ children }) {
     setPdfArchive([]);
     tankConfigsRef.current = DEFAULT_TANK_CONFIGS;
     setTankConfigs(DEFAULT_TANK_CONFIGS);
+    mpdConfigExplicitRef.current = false;
+    mpdConfigsRef.current = DEFAULT_MPD_CONFIGS;
+    setMpdConfigsState(DEFAULT_MPD_CONFIGS);
     setLubricants([]);
     setJamaEntries([]);
     setOtherIncomeEntries([]);
@@ -782,6 +832,30 @@ export function AppProvider({ children }) {
       setNozzles([]);
     }
 
+    const cloudMpdConfig =
+      (Array.isArray(stationRow.mpd_config) ? stationRow.mpd_config : null) ??
+      (Array.isArray(stationRow.station_data?.mpd_config) ? stationRow.station_data.mpd_config : null) ??
+      (Array.isArray(stationRow.other_accounts?.mpdConfig) ? stationRow.other_accounts.mpdConfig : null);
+    if (Array.isArray(cloudMpdConfig)) {
+      const normMpds = normalizeMpdConfigs(cloudMpdConfig);
+      mpdConfigExplicitRef.current = true;
+      mpdConfigsRef.current = normMpds;
+      setMpdConfigsState(normMpds);
+      setScopedLocalData(uid, 'mpd_config', normMpds);
+    } else if (!isNew && Array.isArray(stationRow.nozzle_config) && stationRow.nozzle_config.length > 0) {
+      const derivedMpds = normalizeMpdConfigs(
+        stationRow.nozzle_config.map((n, idx) => resolveNozzleMpdId(n, idx))
+      );
+      mpdConfigExplicitRef.current = true;
+      mpdConfigsRef.current = derivedMpds;
+      setMpdConfigsState(derivedMpds);
+      setScopedLocalData(uid, 'mpd_config', derivedMpds);
+    } else if (isNew) {
+      mpdConfigExplicitRef.current = false;
+      mpdConfigsRef.current = DEFAULT_MPD_CONFIGS;
+      setMpdConfigsState(DEFAULT_MPD_CONFIGS);
+    }
+
     const defaultDips = { msDipCm: 0, msDipLiters: 0, hsdDipCm: 0, hsdDipLiters: 0, speedDipCm: 0, speedDipLiters: 0 };
     if (stationRow.dip_levels && typeof stationRow.dip_levels === 'object') {
       const mergedDips = { ...defaultDips, ...stationRow.dip_levels };
@@ -846,9 +920,10 @@ export function AppProvider({ children }) {
     }
 
     const cloudPdfArchive =
-      (Array.isArray(stationRow.pdf_archive) ? stationRow.pdf_archive : null) ||
-      (Array.isArray(stationRow.other_accounts?.pdfArchive) ? stationRow.other_accounts.pdfArchive : null);
-    if (cloudPdfArchive) {
+      (Array.isArray(stationRow.pdf_archive) && stationRow.pdf_archive.length > 0 ? stationRow.pdf_archive : null) ||
+      (Array.isArray(stationRow.other_accounts?.pdfArchive) && stationRow.other_accounts.pdfArchive.length > 0 ? stationRow.other_accounts.pdfArchive : null) ||
+      (Array.isArray(stationRow.pdf_archive) ? stationRow.pdf_archive : null);
+    if (Array.isArray(cloudPdfArchive)) {
       const sortedPdf = [...cloudPdfArchive].sort((a, b) => new Date(b?.generatedAt || 0) - new Date(a?.generatedAt || 0));
       pdfArchiveRef.current = sortedPdf;
       setPdfArchive(sortedPdf);
@@ -1312,7 +1387,7 @@ export function AppProvider({ children }) {
   }, [currentUser?.id, isLocked]);
 
   // --- HELPER: PERMANENT SHIFT PDF ARCHIVE VAULT ---
-  const addPdfArchiveEntry = useCallback(async (snapshotData, { forceNew = false } = {}) => {
+  const addPdfArchiveEntry = useCallback(async (snapshotData, { forceNew = false, syncCloud = true } = {}) => {
     if (!snapshotData) return null;
     const shiftDate = snapshotData.date || snapshotData.shiftDate || workingStateRef.current.selectedDate || getTodayDateStr();
     const rawShift = snapshotData.shiftType || workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
@@ -1361,8 +1436,8 @@ export function AppProvider({ children }) {
 
     const currentList = Array.isArray(pdfArchiveRef.current) ? [...pdfArchiveRef.current] : [];
     const existingIdx = forceNew
-      ? currentList.findIndex(item => item.id === generatedId)
-      : currentList.findIndex(item => item.id === generatedId || (item.shiftDate === shiftDate && item.shiftType === shiftType));
+      ? currentList.findIndex(item => item?.id === generatedId)
+      : currentList.findIndex(item => item?.id === generatedId || item?.shiftDate === shiftDate);
 
     let nextArchive;
     if (existingIdx >= 0) {
@@ -1371,23 +1446,28 @@ export function AppProvider({ children }) {
     } else {
       nextArchive = [archiveEntry, ...currentList];
     }
-    nextArchive.sort((a, b) => new Date(b.generatedAt || 0) - new Date(a.generatedAt || 0));
+    nextArchive.sort((a, b) => new Date(b?.generatedAt || 0) - new Date(a?.generatedAt || 0));
 
     pdfArchiveRef.current = nextArchive;
     setPdfArchive(nextArchive);
 
     if (currentUser?.id) {
       setScopedLocalData(currentUser.id, 'pdf_archive', nextArchive);
-      if (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id)) {
-        upsertUserStationData(currentUser.id, {
+      if (syncCloud && (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id))) {
+        const res = await upsertUserStationData(currentUser.id, {
           pdfArchive: nextArchive,
           dailyRecords: recordsByDateRef.current
-        }).catch(() => {});
+        });
+        if (!res?.success || res?.error) {
+          showToast('Cloud Save Failed: ' + (res?.error || 'Could not sync Historical PDF archive'), 'error');
+        } else if (res?.updatedAt) {
+          lastSyncedUpdatedAtRef.current = res.updatedAt;
+        }
       }
     }
 
     return archiveEntry;
-  }, [currentUser?.id]);
+  }, [currentUser?.id, showToast]);
 
   // --- DATE-BASED CLOUD-FIRST HISTORICAL RETRIEVAL & CARRY-FORWARD ENGINE ---
   const loadDateSnapshot = useCallback(async (targetDate, targetShift, { skipCloudFetch = false } = {}) => {
@@ -1652,7 +1732,15 @@ export function AppProvider({ children }) {
 
       const prevSnapshot = cloudPrevShift || await getLatestPreviousShiftSnapshot(targetDate, targetShift);
 
-      // Check user-scoped cloud master configured nozzles
+      // Check user-scoped cloud master configured nozzles & explicit MPD filter
+      const hasExplicitMpdConfig = mpdConfigExplicitRef.current && Array.isArray(mpdConfigsRef.current);
+      const allowedMpdSet = hasExplicitMpdConfig ? new Set(mpdConfigsRef.current) : null;
+      const filterToAllowedMpds = (list) => {
+        if (!Array.isArray(list)) return [];
+        if (!allowedMpdSet) return list;
+        return list.filter((n, idx) => allowedMpdSet.has(resolveNozzleMpdId(n, idx)));
+      };
+
       let masterConfigNozzles = Array.isArray(workingStateRef.current?.nozzles) && workingStateRef.current.nozzles.length > 0
         ? workingStateRef.current.nozzles
         : [];
@@ -1660,13 +1748,19 @@ export function AppProvider({ children }) {
         const scopedCfg = getScopedLocalData(currentUser.id, 'pump_nozzle_master_config', null);
         if (Array.isArray(scopedCfg) && scopedCfg.length > 0) masterConfigNozzles = scopedCfg;
       }
+      masterConfigNozzles = filterToAllowedMpds(masterConfigNozzles);
 
-      // Carry forward nozzle opening readings
-      const allDbNozzles = await db.nozzleReadings.toArray();
+      // Carry forward nozzle opening readings (never re-inject deleted MPDs)
       const prevNozzleList = prevSnapshot?.sectionA_Nozzles || prevSnapshot?.nozzles || prevSnapshot?.nozzle_readings;
-      const prevNozzles = (Array.isArray(prevNozzleList) && prevNozzleList.length > 0)
-        ? prevNozzleList
-        : (masterConfigNozzles.length > 0 ? masterConfigNozzles : (allDbNozzles.length > 0 ? allDbNozzles.slice(-masterConfigNozzles.length || -4) : []));
+      const filteredPrevNozzles = filterToAllowedMpds(prevNozzleList);
+      let prevNozzles = filteredPrevNozzles.length > 0 ? filteredPrevNozzles : masterConfigNozzles;
+
+      if (prevNozzles.length === 0 && !hasExplicitMpdConfig) {
+        const allDbNozzles = await db.nozzleReadings.toArray();
+        if (allDbNozzles.length > 0) {
+          prevNozzles = allDbNozzles.slice(-4);
+        }
+      }
 
       if (prevNozzles.length > 0) {
         const carriedNozzles = prevNozzles.map(n => {
@@ -1682,16 +1776,9 @@ export function AppProvider({ children }) {
           };
         });
         setNozzles(carriedNozzles);
-      } else if (masterConfigNozzles.length > 0) {
-        setNozzles(masterConfigNozzles.map(n => ({
-          ...n,
-          date: targetDate,
-          openingReading: parseFloat(n.openingReading) || 0,
-          closingReading: 0,
-          testingLitres: 0,
-          salesLitres: 0,
-          totalAmount: 0
-        })));
+      } else if (hasExplicitMpdConfig) {
+        // Explicit MPD config exists (e.g., user deleted MPDs or cleared all nozzles): never re-inject hardcoded default4
+        setNozzles([]);
       } else {
         const msRate = rates['Motor Spirit (Petrol)'] || 0;
         const hsdRate = rates['High Speed Diesel'] || 0;
@@ -1951,7 +2038,8 @@ export function AppProvider({ children }) {
     pumpExpenseCategories,
     bankAccountsMaster,
     fuelStockState,
-    stockLedgerHistory
+    stockLedgerHistory,
+    mpdConfigs
   };
 
   const buildWorkspaceSnapshot = useCallback((overrides = {}) => {
@@ -1978,7 +2066,8 @@ export function AppProvider({ children }) {
       pumpExpenseCategories: cloneSafe(s.pumpExpenseCategories),
       bankAccountsMaster: cloneSafe(s.bankAccountsMaster),
       fuelStockState: cloneSafe(s.fuelStockState),
-      stockLedgerHistory: cloneSafe(s.stockLedgerHistory)
+      stockLedgerHistory: cloneSafe(s.stockLedgerHistory),
+      mpdConfigs: cloneSafe(s.mpdConfigs)
     };
   }, []);
 
@@ -2044,7 +2133,8 @@ export function AppProvider({ children }) {
       'smartBalanceEntries',
       'digitalPayEntries',
       'smartMoneyEntries',
-      'denominations'
+      'denominations',
+      'mpdConfigs'
     ];
 
     let changed = false;
@@ -2074,7 +2164,8 @@ export function AppProvider({ children }) {
     smartBalanceEntries,
     digitalPayEntries,
     smartMoneyEntries,
-    denominations
+    denominations,
+    mpdConfigs
   ]);
 
   const persistWorkspaceSnapshotToStorage = useCallback(async () => {
@@ -2268,6 +2359,7 @@ export function AppProvider({ children }) {
           rates: s.rates,
           dips: s.dips,
           tankConfigs: tankConfigsRef.current,
+          mpdConfigs: mpdConfigsRef.current,
           lubricantProducts: lubricantProductsRef.current,
           dailyRecords: updatedRecordsMap,
           pdfArchive: pdfArchiveRef.current,
@@ -2346,6 +2438,10 @@ export function AppProvider({ children }) {
       if (snap.bankAccountsMaster) setBankAccountsMaster(cloneSafe(snap.bankAccountsMaster));
       if (snap.fuelStockState) setFuelStockState(cloneSafe(snap.fuelStockState));
       if (snap.stockLedgerHistory) setStockLedgerHistory(cloneSafe(snap.stockLedgerHistory));
+      if (Array.isArray(snap.mpdConfigs)) {
+        mpdConfigsRef.current = snap.mpdConfigs;
+        setMpdConfigsState(snap.mpdConfigs);
+      }
     }
 
     if (typeof moduleHandlersRef.current?.onDiscard === 'function') {
@@ -2613,6 +2709,7 @@ export function AppProvider({ children }) {
         recordsByDate,
         saveDateRecordForDate,
         pdfArchive,
+        pdfArchiveRef,
         addPdfArchiveEntry,
         loadArchiveReportIntoRojmel,
         dbReady,
@@ -2690,6 +2787,8 @@ export function AppProvider({ children }) {
         denominations, setDenominations,
         customerList, setCustomerList,
         loadDateSnapshot,
+        mpdConfigs,
+        setMpdConfigs,
         tankConfigs,
         updateTankConfigs: async (nextList) => {
           const cleaned = normalizeTankConfigs(nextList);
@@ -2882,7 +2981,9 @@ export function useApp() {
       discardAndProceed: async () => {},
       cancelPendingTransition: () => {},
       tankConfigs: DEFAULT_TANK_CONFIGS,
-      updateTankConfigs: async () => DEFAULT_TANK_CONFIGS
+      updateTankConfigs: async () => DEFAULT_TANK_CONFIGS,
+      mpdConfigs: DEFAULT_MPD_CONFIGS,
+      setMpdConfigs: () => {}
     };
   }
   return context;
