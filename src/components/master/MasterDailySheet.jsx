@@ -109,6 +109,7 @@ export default function MasterDailySheet() {
     updateSellPatrakFeed,
     lubricantProducts = [],
     updateCngDispensedLive = () => {},
+    staffRoster = [],
     ushinaDirectory = [],
     ushinaDirectoryList = ushinaDirectory,
     updateUshinaDirectory = () => {},
@@ -126,6 +127,62 @@ export default function MasterDailySheet() {
   const activeTankList = React.useMemo(() => {
     return Array.isArray(tankConfigs) && tankConfigs.length > 0 ? tankConfigs : [];
   }, [tankConfigs]);
+
+  // Single Source of Truth for Staff Hisab (staffRoster + backward-compatible legacy entries)
+  const staffHisabAccountsList = React.useMemo(() => {
+    const baseUshina = (Array.isArray(ushinaDirectoryList) && ushinaDirectoryList.length > 0)
+      ? ushinaDirectoryList
+      : (Array.isArray(ushinaDirectory) ? ushinaDirectory : []);
+    const rosterList = Array.isArray(staffRoster) ? staffRoster : [];
+    const seenNames = new Set();
+    const result = [];
+
+    rosterList.forEach((emp, idx) => {
+      const cleanName = String(emp?.name || '').trim();
+      const normName = cleanName.toLowerCase();
+      if (!normName || seenNames.has(normName)) return;
+      seenNames.add(normName);
+      const empId = emp?.id || `emp-${idx + 1}`;
+      const matchedAcc = baseUshina.find(u =>
+        (u?.staffId && String(u.staffId) === String(empId)) ||
+        (u?.id && String(u.id) === String(empId)) ||
+        String(u?.name || '').trim().toLowerCase() === normName
+      );
+      result.push({
+        id: matchedAcc?.id || empId,
+        staffId: empId,
+        name: cleanName,
+        category: emp?.role || matchedAcc?.category || 'Staff',
+        phone: emp?.mobile || emp?.phone || matchedAcc?.phone || '',
+        openingBalance: emp?.openingBalance !== undefined && emp?.openingBalance !== null
+          ? (Number(emp.openingBalance) || 0)
+          : (Number(matchedAcc?.openingBalance) || 0),
+        jamaEntries: Array.isArray(matchedAcc?.jamaEntries) ? matchedAcc.jamaEntries : [],
+        udharEntries: Array.isArray(matchedAcc?.udharEntries) ? matchedAcc.udharEntries : []
+      });
+    });
+
+    // Preserve any legacy account missing from staff_roster cleanly
+    baseUshina.forEach((acc, idx) => {
+      const cleanName = String(acc?.name || '').trim();
+      const normName = cleanName.toLowerCase();
+      if (!normName || seenNames.has(normName)) return;
+      seenNames.add(normName);
+      result.push({
+        id: acc?.id || `ush-legacy-${idx + 1}`,
+        staffId: acc?.staffId || null,
+        name: cleanName,
+        category: acc?.category || 'Staff Hisab',
+        phone: acc?.phone || '',
+        openingBalance: Number(acc?.openingBalance) || 0,
+        jamaEntries: Array.isArray(acc?.jamaEntries) ? acc.jamaEntries : [],
+        udharEntries: Array.isArray(acc?.udharEntries) ? acc.udharEntries : [],
+        isLegacyAccount: true
+      });
+    });
+
+    return result;
+  }, [staffRoster, ushinaDirectoryList, ushinaDirectory]);
 
   const getLegacyDipKeysForTank = (tank, idx) => {
     const norm = normalizeTankFuelProduct(tank?.fuelProduct);
@@ -2285,11 +2342,11 @@ export default function MasterDailySheet() {
           }
         }
 
-        // 5c. Sync Ushina Accounts: Section D (Other Income -> Ushina JAMA) & Section G (Ushina Khata -> Ushina UDHAR)
+        // 5c. Sync Staff Hisab Accounts: Other Income -> Staff JAMA & Daily Expenses (Staff Hisab) -> Staff UDHAR / UPAD
         try {
-          let currentUshina = Array.isArray(ushinaDirectory) && ushinaDirectory.length > 0
-            ? ushinaDirectory
-            : [];
+          let currentUshina = Array.isArray(staffHisabAccountsList) && staffHisabAccountsList.length > 0
+            ? staffHisabAccountsList
+            : (Array.isArray(ushinaDirectory) ? ushinaDirectory : []);
           if (currentUshina.length === 0) {
             const dbUsh = (await db.settings.get('other_accounts_ushina')) || (await db.settings.get('vividh_khata_accounts'));
             if (dbUsh && Array.isArray(dbUsh.data)) currentUshina = dbUsh.data;
@@ -2298,12 +2355,14 @@ export default function MasterDailySheet() {
           if (Array.isArray(currentUshina) && currentUshina.length > 0) {
             const updatedUshina = currentUshina.map((acc, aIdx) => {
               const accName = (acc.name || '').trim().toLowerCase();
+              const accStaffId = (acc.staffId || acc.id || '').trim().toLowerCase();
+              const currentAccId = (acc.id || '').trim().toLowerCase();
 
               // Remove previous saved entries from this shift to ensure idempotency
               const cleanJama = (acc.jamaEntries || []).filter(j => !(j.fromDailyShift && j.date === selectedDate && j.shiftId === activeShift));
               const cleanUdhar = (acc.udharEntries || []).filter(u => !(u.fromDailyShift && u.date === selectedDate && u.shiftId === activeShift));
 
-              // Find Other Income matching Ushina accounts (standalone "Other Income" NEVER routes to Ushina Khata)
+              // Find Other Income matching Staff Hisab accounts (standalone "Other Income" NEVER routes to Staff Hisab)
               const newJamaFromSecD = (otherIncomeEntries || [])
                 .filter(inc => {
                   const amt = parseFloat(inc.amount) || 0;
@@ -2313,41 +2372,45 @@ export default function MasterDailySheet() {
                   const desc = (inc.description || '').trim().toLowerCase();
                   const pName = (inc.partyName || '').trim().toLowerCase();
                   const accId = (inc.accountId || '').trim().toLowerCase();
-                  const currentAccId = (acc.id || '').trim().toLowerCase();
+                  const incStaffId = (inc.staffId || '').trim().toLowerCase();
 
                   return (
+                    (incStaffId && accStaffId && incStaffId === accStaffId) ||
                     cat === accName ||
                     pName === accName ||
                     (accId && accId === currentAccId) ||
                     desc === accName ||
-                    (cat === 'ushina khata' && desc === accName) ||
-                    (cat === 'ushina' && desc === accName)
+                    ((cat === 'staff hisab' || cat === 'ushina khata' || cat === 'ushina') && desc === accName)
                   );
                 })
                 .map((inc, iIdx) => ({
                   id: `jama-shift-${selectedDate}-${activeShift}-${inc.id || iIdx}`,
                   date: selectedDate,
                   shiftId: activeShift,
+                  staffId: acc.staffId || acc.id || null,
                   amount: parseFloat(inc.amount) || 0,
-                  remarks: inc.description ? `${inc.description} (Rojmel Other Income)` : `Rojmel Other Income (${selectedDate})`,
+                  remarks: inc.description ? `${inc.description} (Rojmel Other Income)` : `Rojmel Other Income (${formatDateDDMMYYYY(selectedDate)})`,
                   fromDailyShift: true
                 }));
 
-              // Find Section G matching entries (UDHAR)
+              // Find Daily Expenses -> Staff Hisab entries (UDHAR / UPAD)
               const newUdharFromSecG = (expenseEntries || [])
                 .filter(exp => {
                   const amt = parseFloat(exp.amount) || 0;
                   if (amt <= 0) return false;
                   const cat = (exp.category || '').trim().toLowerCase();
+                  if (cat !== 'staff hisab' && cat !== 'ushina khata' && cat !== 'ushina') return false;
                   const desc = (exp.description || '').trim().toLowerCase();
-                  return (cat === 'ushina khata' || cat === 'ushina') && (desc === accName || (!desc && aIdx === 0));
+                  const expStaffId = (exp.staffId || '').trim().toLowerCase();
+                  return (expStaffId && accStaffId && expStaffId === accStaffId) || desc === accName || (!desc && aIdx === 0);
                 })
                 .map((exp, eIdx) => ({
                   id: `udhar-shift-${selectedDate}-${activeShift}-${exp.id || eIdx}`,
                   date: selectedDate,
                   shiftId: activeShift,
+                  staffId: acc.staffId || acc.id || null,
                   amount: parseFloat(exp.amount) || 0,
-                  description: exp.description ? `Rojmel Shift Expense (${selectedDate}) - ${exp.description}` : `Rojmel Shift Expense (${selectedDate})`,
+                  description: exp.description ? `Rojmel Upad (${formatDateDDMMYYYY(selectedDate)}) - ${exp.description}` : `Rojmel Upad (${formatDateDDMMYYYY(selectedDate)})`,
                   fromDailyShift: true
                 }));
 
@@ -2363,7 +2426,7 @@ export default function MasterDailySheet() {
               setScopedLocalData(currentUser.id, 'pump_ushina_directory', updatedUshina);
             }
             if (typeof updateUshinaDirectory === 'function') {
-              updateUshinaDirectory(updatedUshina);
+              updateUshinaDirectory(updatedUshina, { syncCloud: false });
             }
             await db.settings.put({
               key: 'other_accounts_ushina',
@@ -2378,7 +2441,7 @@ export default function MasterDailySheet() {
             window.dispatchEvent(new Event('pump_oa_sync'));
           }
         } catch (err) {
-          console.error('Error syncing Ushina Jama/Udhar from Rojmel:', err);
+          console.error('Error syncing Staff Hisab Jama/Udhar from Rojmel:', err);
         }
 
         // 6. SECTION F: BANK DEPOSIT
@@ -3513,11 +3576,11 @@ export default function MasterDailySheet() {
 
             <div className="space-y-1.5">
               {otherIncomeEntries.map((i, idx) => {
-                const partyList = (Array.isArray(ushinaDirectoryList) && ushinaDirectoryList.length > 0) ? ushinaDirectoryList : ushinaDirectory;
+                const partyList = staffHisabAccountsList;
                 const currentCategory = i.category || i.partyName || 'Other Income';
                 const activeParty = currentCategory === 'Other Income'
                   ? null
-                  : (partyList.find(p => p.id === i.accountId || p.name === currentCategory) || null);
+                  : (partyList.find(p => (i.staffId && p.staffId === i.staffId) || p.id === i.accountId || p.name === currentCategory) || null);
 
                 return (
                   <div key={i.id || `inc-${idx}`} className="p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
@@ -3533,6 +3596,7 @@ export default function MasterDailySheet() {
                             ...updated[idx],
                             category: val,
                             partyName: val,
+                            staffId: isStandalone ? null : (selectedAcc?.staffId || selectedAcc?.id || updated[idx]?.staffId || null),
                             accountId: isStandalone ? null : (selectedAcc?.id || updated[idx]?.accountId || null),
                             isStandaloneOtherIncome: isStandalone
                           };
@@ -3584,7 +3648,8 @@ export default function MasterDailySheet() {
                             ...updated[idx],
                             category: updated[idx]?.category || currentCategory,
                             partyName: updated[idx]?.partyName || currentCategory,
-                            accountId: updated[idx]?.accountId || activeParty?.id || null,
+                            staffId: currentCategory === 'Other Income' ? null : (updated[idx]?.staffId || activeParty?.staffId || activeParty?.id || null),
+                            accountId: currentCategory === 'Other Income' ? null : (updated[idx]?.accountId || activeParty?.id || null),
                             amount: numVal
                           };
                           setOtherIncomeEntries(updated);
@@ -4022,34 +4087,36 @@ export default function MasterDailySheet() {
 
             <div className="space-y-1.5">
               {expenseEntries.map((e, idx) => {
-                const partyList = (Array.isArray(ushinaDirectoryList) && ushinaDirectoryList.length > 0) ? ushinaDirectoryList : ushinaDirectory;
-                const isUshina = e.category === 'Ushina Khata';
+                const partyList = staffHisabAccountsList;
+                const isStaffHisab = e.category === 'Staff Hisab' || e.category === 'Ushina Khata' || e.category === 'Ushina';
                 const isOtherExp = e.category === 'Other Expenses' || e.category === 'Other Expense';
-                const currentDesc = e.description || (isUshina ? (partyList[0]?.name || '') : (isOtherExp ? '' : (pumpExpenseCategories[0]?.name || '')));
+                const currentDesc = e.description || (isStaffHisab ? (partyList[0]?.name || '') : (isOtherExp ? '' : (pumpExpenseCategories[0]?.name || '')));
 
                 return (
                   <div key={e.id || `exp-${idx}`} className="p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
-                    {/* Column 1: EXPENSES CATEGORY (3 Options: Daily Pump Expenses, Ushina Khata, Other Expenses) */}
+                    {/* Column 1: EXPENSES CATEGORY (3 Options: Daily Pump Expenses, Staff Hisab, Other Expenses) */}
                     <div className="col-span-4">
                       <select
-                        value={isOtherExp ? 'Other Expenses' : (isUshina ? 'Ushina Khata' : 'Daily Pump Expenses')}
+                        value={isOtherExp ? 'Other Expenses' : (isStaffHisab ? 'Staff Hisab' : 'Daily Pump Expenses')}
                         onChange={(val) => {
                           const newCat = val.target.value;
                           const updated = [...expenseEntries];
-                          const defaultDesc = newCat === 'Ushina Khata'
-                            ? (partyList[0]?.name || '')
+                          const firstStaff = partyList[0];
+                          const defaultDesc = newCat === 'Staff Hisab'
+                            ? (firstStaff?.name || '')
                             : (newCat === 'Other Expenses' ? '' : (pumpExpenseCategories[0]?.name || ''));
                           updated[idx] = {
                             ...updated[idx],
                             category: newCat,
-                            description: defaultDesc
+                            description: defaultDesc,
+                            staffId: newCat === 'Staff Hisab' ? (firstStaff?.staffId || firstStaff?.id || null) : null
                           };
                           setExpenseEntries(updated);
                         }}
                         className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 text-xs outline-none cursor-pointer font-semibold"
                       >
                         <option value="Daily Pump Expenses" className="bg-white text-slate-900">Daily Pump Expenses</option>
-                        <option value="Ushina Khata" className="bg-white text-slate-900">Ushina Khata</option>
+                        <option value="Staff Hisab" className="bg-white text-slate-900">Staff Hisab</option>
                         <option value="Other Expenses" className="bg-white text-slate-900">Other Expenses</option>
                       </select>
                     </div>
@@ -4075,17 +4142,25 @@ export default function MasterDailySheet() {
                         <select
                           value={currentDesc}
                           onChange={(val) => {
+                            const selectedDesc = val.target.value;
+                            const selectedStaff = isStaffHisab ? partyList.find(p => p.name === selectedDesc) : null;
                             const updated = [...expenseEntries];
                             updated[idx] = {
                               ...updated[idx],
-                              description: val.target.value
+                              description: selectedDesc,
+                              staffId: isStaffHisab ? (selectedStaff?.staffId || selectedStaff?.id || null) : null
                             };
                             setExpenseEntries(updated);
                           }}
                           className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 text-xs outline-none cursor-pointer font-semibold"
                         >
-                          {isUshina ? (
+                          {isStaffHisab ? (
                             <>
+                              {partyList.length === 0 && (
+                                <option value="" disabled className="bg-white text-slate-400">
+                                  No staff added yet (Add in Staff Attendance)
+                                </option>
+                              )}
                               {partyList.map(party => (
                                 <option key={party.id || party.name} value={party.name} className="bg-white text-slate-900">
                                   {party.name}

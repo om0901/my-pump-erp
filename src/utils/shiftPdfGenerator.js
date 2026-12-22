@@ -438,8 +438,11 @@ export function generateShiftSummaryPdf(data, { showToast, stationProfile, tankC
     const activeExpenses = (data.expenseEntries || []).filter(e => (parseFloat(e.amount) || 0) > 0);
     if (activeExpenses.length > 0) {
       activeExpenses.forEach(e => {
+        const rawCat = String(e.category || '').trim();
+        const catLower = rawCat.toLowerCase();
+        const displayCategory = (catLower === 'ushina khata' || catLower === 'ushina') ? 'Staff Hisab' : (rawCat || 'Expense');
         deductionsRows.push([
-          e.category || 'Expense',
+          displayCategory,
           e.description || 'Station Expense',
           'Cash Drawer Paid',
           `- ${formatRs(e.amount || 0)}`

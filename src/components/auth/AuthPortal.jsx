@@ -313,7 +313,7 @@ export default function AuthPortal({ initialMode = 'signin' }) {
               <Receipt className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-bold text-white">Complete Station Ledger</p>
-                <p className="text-[11px] text-[#BAE6FD]">Rojmel, Stock Patrak, Ushina Khata, and Bank Hisab.</p>
+                <p className="text-[11px] text-[#BAE6FD]">Rojmel, Stock Patrak, Staff Hisab, and Bank Hisab.</p>
               </div>
             </div>
           </div>

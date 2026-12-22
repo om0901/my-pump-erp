@@ -475,34 +475,174 @@ export function AppProvider({ children }) {
     } catch (e) {}
   }, [selectedDate]);
 
-  // --- SHARED OTHER ACCOUNTS MASTERS (USHINA KHATA & DAILY PUMP EXPENSES - CLOUD ONLY) ---
-  const [ushinaDirectory, setUshinaDirectory] = useState(DEFAULT_USHINA_DIRECTORY);
+  // --- SHARED OTHER ACCOUNTS MASTERS (STAFF HISAB & DAILY PUMP EXPENSES - CLOUD ONLY) ---
+  const [staffRoster, setStaffRosterState] = useState([]);
+  const staffRosterRef = useRef([]);
+  const [ushinaDirectory, setUshinaDirectoryState] = useState(DEFAULT_USHINA_DIRECTORY);
+  const ushinaDirectoryRef = useRef(DEFAULT_USHINA_DIRECTORY);
+
+  const setUshinaDirectory = useCallback((valOrUpdater) => {
+    setUshinaDirectoryState(prev => {
+      const next = typeof valOrUpdater === 'function' ? valOrUpdater(prev) : valOrUpdater;
+      const safeNext = Array.isArray(next) ? next : [];
+      ushinaDirectoryRef.current = safeNext;
+      return safeNext;
+    });
+  }, []);
+
+  const setStaffRoster = useCallback((valOrUpdater) => {
+    setStaffRosterState(prev => {
+      const next = typeof valOrUpdater === 'function' ? valOrUpdater(prev) : valOrUpdater;
+      const safeNext = Array.isArray(next) ? next : [];
+      staffRosterRef.current = safeNext;
+      return safeNext;
+    });
+  }, []);
 
   const [pumpExpenseCategories, setPumpExpenseCategories] = useState(DEFAULT_PUMP_EXPENSE_CATEGORIES);
 
-  const updateUshinaDirectory = useCallback((newList) => {
+  const normalizeStaffEntry = useCallback((emp, idx = 0) => ({
+    id: emp?.id || `emp-${idx + 1}-${Date.now()}`,
+    name: String(emp?.name || '').trim(),
+    role: String(emp?.role || '').trim(),
+    shift: emp?.shift || 'Day Shift',
+    mobile: String(emp?.mobile || emp?.phone || '').trim(),
+    aadhaarNumber: String(emp?.aadhaarNumber || '').trim(),
+    address: String(emp?.address || '').trim(),
+    openingBalance: Number(emp?.openingBalance) || 0,
+    salaryType: emp?.salaryType || 'daily',
+    dailyRate: Number(emp?.dailyRate) || 0,
+    monthlySalary: Number(emp?.monthlySalary) || 0
+  }), []);
+
+  const syncDirectoryWithRoster = useCallback((rosterList = [], existingDir = []) => {
+    const safeRoster = Array.isArray(rosterList) ? rosterList : [];
+    const safeDir = Array.isArray(existingDir) ? existingDir : [];
+    const matchedDirIndices = new Set();
+
+    const mergedRosterAccounts = safeRoster
+      .filter(emp => (emp?.name || '').trim().length > 0)
+      .map((emp, idx) => {
+        const empId = String(emp.id || `emp-${idx + 1}`);
+        const empNormName = String(emp.name || '').trim().toLowerCase();
+        const matchIdx = safeDir.findIndex((u, uIdx) => {
+          if (matchedDirIndices.has(uIdx)) return false;
+          const uStaffId = u?.staffId ? String(u.staffId) : '';
+          const uId = u?.id ? String(u.id) : '';
+          const uName = String(u?.name || '').trim().toLowerCase();
+          return (uStaffId && uStaffId === empId) || uId === empId || (uName && uName === empNormName);
+        });
+        const matched = matchIdx >= 0 ? safeDir[matchIdx] : null;
+        if (matchIdx >= 0) matchedDirIndices.add(matchIdx);
+
+        const resolvedOpening =
+          emp?.openingBalance !== undefined && emp?.openingBalance !== null
+            ? Number(emp.openingBalance) || 0
+            : (Number(matched?.openingBalance) || 0);
+
+        return {
+          id: matched?.id || empId,
+          staffId: empId,
+          name: String(emp.name || '').trim(),
+          category: String(emp.role || matched?.category || 'Staff').trim(),
+          phone: String(emp.mobile || emp.phone || matched?.phone || '').trim(),
+          openingBalance: resolvedOpening,
+          jamaEntries: Array.isArray(matched?.jamaEntries) ? matched.jamaEntries : [],
+          udharEntries: Array.isArray(matched?.udharEntries) ? matched.udharEntries : []
+        };
+      });
+
+    // Backward compatibility: keep any unmatched legacy Ushina accounts intact without data loss
+    const preservedLegacy = safeDir
+      .filter((_, uIdx) => !matchedDirIndices.has(uIdx))
+      .map((u, idx) => ({
+        id: u?.id || `ush-legacy-${idx + 1}`,
+        staffId: u?.staffId || null,
+        name: String(u?.name || '').trim(),
+        category: u?.category || 'Staff Hisab',
+        phone: u?.phone || '',
+        openingBalance: Number(u?.openingBalance) || 0,
+        jamaEntries: Array.isArray(u?.jamaEntries) ? u.jamaEntries : [],
+        udharEntries: Array.isArray(u?.udharEntries) ? u.udharEntries : [],
+        isLegacyAccount: true
+      }))
+      .filter(u => u.name.length > 0);
+
+    return [...mergedRosterAccounts, ...preservedLegacy];
+  }, []);
+
+  const updateStaffRoster = useCallback(async (newRoster, { syncCloud = true } = {}) => {
+    const normalized = Array.isArray(newRoster)
+      ? newRoster.map((emp, idx) => normalizeStaffEntry(emp, idx)).filter(emp => emp.name.length > 0)
+      : [];
+
+    setStaffRoster(normalized);
+    const syncedDirectory = syncDirectoryWithRoster(normalized, ushinaDirectoryRef.current);
+    setUshinaDirectory(syncedDirectory);
+
+    if (currentUser?.id) {
+      setScopedLocalData(currentUser.id, 'staff_roster', normalized);
+      const prevAtt = getScopedLocalData(currentUser.id, 'staff_attendance', null) || {};
+      setScopedLocalData(currentUser.id, 'staff_attendance', {
+        ...prevAtt,
+        roster: normalized
+      });
+      setScopedLocalData(currentUser.id, 'pump_ushina_directory', syncedDirectory);
+
+      if (syncCloud && (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id))) {
+        const res = await upsertUserStationData(currentUser.id, {
+          staffAttendance: {
+            ...prevAtt,
+            roster: normalized
+          },
+          otherAccounts: { ushinaDirectory: syncedDirectory }
+        }).catch((err) => ({ success: false, error: err?.message || 'Cloud sync failed' }));
+
+        if (res?.updatedAt) {
+          lastSyncedUpdatedAtRef.current = res.updatedAt;
+        }
+        if (!res?.success && res?.error) {
+          showToast('Cloud Save Failed: ' + res.error, 'error');
+        }
+      }
+    }
+
+    try {
+      window.dispatchEvent(new Event('staff_roster_updated'));
+      window.dispatchEvent(new Event('ushina_directory_updated'));
+    } catch (e) {}
+
+    return normalized;
+  }, [currentUser?.id, normalizeStaffEntry, setStaffRoster, setUshinaDirectory, syncDirectoryWithRoster]);
+
+  const updateUshinaDirectory = useCallback((newList, { syncCloud = true } = {}) => {
     const list = Array.isArray(newList) ? newList.map((u, i) => ({
-      id: u?.id || `ush-${i + 1}`,
+      id: u?.id || u?.staffId || `ush-${i + 1}`,
+      staffId: u?.staffId || null,
       name: u?.name || '',
       category: u?.category || 'Staff & Partner Upad',
       phone: u?.phone || '',
       openingBalance: parseFloat(u?.openingBalance) || 0,
       jamaEntries: Array.isArray(u?.jamaEntries) ? u.jamaEntries : [],
-      udharEntries: Array.isArray(u?.udharEntries) ? u.udharEntries : []
+      udharEntries: Array.isArray(u?.udharEntries) ? u.udharEntries : [],
+      ...(u?.isLegacyAccount ? { isLegacyAccount: true } : {})
     })) : [];
     setUshinaDirectory(list);
     if (currentUser?.id) {
       setScopedLocalData(currentUser.id, 'pump_ushina_directory', list);
-      if (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id)) {
+      if (syncCloud && (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id))) {
         upsertUserStationData(currentUser.id, {
           otherAccounts: { ushinaDirectory: list }
+        }).then((res) => {
+          if (res?.updatedAt) lastSyncedUpdatedAtRef.current = res.updatedAt;
         }).catch(() => {});
       }
     }
     try {
       window.dispatchEvent(new Event('ushina_directory_updated'));
     } catch (e) {}
-  }, [currentUser?.id]);
+    return list;
+  }, [currentUser?.id, setUshinaDirectory]);
 
   const updatePumpExpenseCategories = useCallback((newList) => {
     const list = Array.isArray(newList) ? newList.map((e, i) => ({
@@ -707,6 +847,7 @@ export function AppProvider({ children }) {
     setDips({ msDipCm: 0, msDipLiters: 0, hsdDipCm: 0, hsdDipLiters: 0, speedDipCm: 0, speedDipLiters: 0 });
     lubricantProductsRef.current = [];
     setLubricantProducts([]);
+    setStaffRoster([]);
     setUshinaDirectory([]);
     setPumpExpenseCategories([]);
     setBankAccountsMaster([]);
@@ -865,6 +1006,9 @@ export function AppProvider({ children }) {
       setDips(defaultDips);
     }
 
+    const cloudUshina = Array.isArray(stationRow.other_accounts?.ushinaDirectory)
+      ? stationRow.other_accounts.ushinaDirectory
+      : (isNew ? [] : ushinaDirectoryRef.current);
     if (Array.isArray(stationRow.other_accounts?.ushinaDirectory)) {
       setUshinaDirectory(stationRow.other_accounts.ushinaDirectory);
       setScopedLocalData(uid, 'pump_ushina_directory', stationRow.other_accounts.ushinaDirectory);
@@ -902,11 +1046,21 @@ export function AppProvider({ children }) {
         advancesByMonth: {},
         ...cloudStaff
       };
-      setScopedLocalData(uid, 'staff_attendance', mergedStaff);
-      if (Array.isArray(mergedStaff.roster)) {
-        setScopedLocalData(uid, 'staff_roster', mergedStaff.roster);
-      }
-      try { window.dispatchEvent(new Event('staff_attendance_updated')); } catch (e) {}
+      const cleanRoster = Array.isArray(mergedStaff.roster)
+        ? mergedStaff.roster.map((emp, idx) => normalizeStaffEntry(emp, idx)).filter(emp => emp.name.length > 0)
+        : [];
+      setStaffRoster(cleanRoster);
+      const syncedDir = syncDirectoryWithRoster(cleanRoster, Array.isArray(cloudUshina) ? cloudUshina : []);
+      setUshinaDirectory(syncedDir);
+      setScopedLocalData(uid, 'pump_ushina_directory', syncedDir);
+      setScopedLocalData(uid, 'staff_attendance', { ...mergedStaff, roster: cleanRoster });
+      setScopedLocalData(uid, 'staff_roster', cleanRoster);
+      try {
+        window.dispatchEvent(new Event('staff_attendance_updated'));
+        window.dispatchEvent(new Event('staff_roster_updated'));
+      } catch (e) {}
+    } else if (isNew) {
+      setStaffRoster([]);
     }
 
     const cloudDailyRecords =
@@ -2759,13 +2913,18 @@ export function AppProvider({ children }) {
         cngDispensedLive,
         setCngDispensedLive,
         updateCngDispensedLive,
-        // Shared Other Accounts Masters
+        // Shared Other Accounts & Staff Roster Masters
+        staffRoster,
+        setStaffRoster,
+        updateStaffRoster,
         ushinaDirectory,
         setUshinaDirectory,
         updateUshinaDirectory,
         ushinaDirectoryList: ushinaDirectory,
         setUshinaDirectoryList: setUshinaDirectory,
         updateUshinaDirectoryList: updateUshinaDirectory,
+        staffHisabDirectory: ushinaDirectory,
+        updateStaffHisabDirectory: updateUshinaDirectory,
         pumpExpenseCategories,
         setPumpExpenseCategories,
         updatePumpExpenseCategories,
@@ -2880,12 +3039,17 @@ export function useApp() {
       cngDispensedLive: 0,
       setCngDispensedLive: () => {},
       updateCngDispensedLive: () => {},
+      staffRoster: [],
+      setStaffRoster: () => {},
+      updateStaffRoster: async () => [],
       ushinaDirectory: DEFAULT_USHINA_DIRECTORY,
       ushinaDirectoryList: DEFAULT_USHINA_DIRECTORY,
       setUshinaDirectory: () => {},
       setUshinaDirectoryList: () => {},
       updateUshinaDirectory: () => {},
       updateUshinaDirectoryList: () => {},
+      staffHisabDirectory: DEFAULT_USHINA_DIRECTORY,
+      updateStaffHisabDirectory: () => {},
       pumpExpenseCategories: DEFAULT_PUMP_EXPENSE_CATEGORIES,
       setPumpExpenseCategories: () => {},
       updatePumpExpenseCategories: () => {},

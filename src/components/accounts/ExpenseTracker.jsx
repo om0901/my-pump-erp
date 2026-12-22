@@ -31,16 +31,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import NumericInput from '../common/NumericInput';
 
-const ACCOUNT_CATEGORIES = [
-  'Daily Operations',
-  'Maintenance & Repairs',
-  'Power & Fuel',
-  'Vendor / Supplier',
-  'Staff & Partner Upad',
-  'Miscellaneous'
-];
-
-// Default Ushina Khata (Dual Jama-Udhar) Accounts
+// Default Staff Hisab (Dual Jama-Udhar) Accounts
 const DEFAULT_USHINA_ACCOUNTS = [];
 
 // Default Daily Pump Expenses (Single-Sided Expense Log) Categories (100% Zero-State for new users)
@@ -49,13 +40,15 @@ const DEFAULT_EXPENSE_CATEGORIES = [];
 export const sanitizeUshinaList = (list) => {
   if (!Array.isArray(list)) return DEFAULT_USHINA_ACCOUNTS;
   return list.map((acc, idx) => ({
-    id: acc?.id || `ush-${idx}-${Date.now()}`,
-    name: acc?.name || 'Unnamed Account',
-    category: acc?.category || 'Daily Operations',
-    phone: acc?.phone || '',
+    id: acc?.id || acc?.staffId || `ush-${idx}-${Date.now()}`,
+    staffId: acc?.staffId || null,
+    name: acc?.name || 'Unnamed Staff',
+    category: acc?.category || acc?.role || 'Staff',
+    phone: acc?.phone || acc?.mobile || '',
     openingBalance: parseFloat(acc?.openingBalance) || 0,
     jamaEntries: Array.isArray(acc?.jamaEntries) ? acc.jamaEntries : [],
-    udharEntries: Array.isArray(acc?.udharEntries) ? acc.udharEntries : []
+    udharEntries: Array.isArray(acc?.udharEntries) ? acc.udharEntries : [],
+    ...(acc?.isLegacyAccount ? { isLegacyAccount: true } : {})
   }));
 };
 
@@ -74,6 +67,8 @@ export default function ExpenseTracker() {
     selectedDate,
     showToast,
     stationProfile,
+    staffRoster = [],
+    updateStaffRoster,
     ushinaDirectory = [],
     ushinaDirectoryList = ushinaDirectory,
     updateUshinaDirectory = () => { },
@@ -85,15 +80,16 @@ export default function ExpenseTracker() {
   } = useApp();
   const [loading, setLoading] = useState(true);
 
-  // Active Sub-Tab: 'ushina' (Ushina Khata Dual Ledger) vs 'expenses' (Daily Pump Expenses Single Ledger)
+  // Active Sub-Tab: 'ushina' (Staff Hisab Dual Ledger) vs 'expenses' (Daily Pump Expenses Single Ledger)
   const [activeSubTab, setActiveSubTab] = useState('ushina');
 
-  // --- TAB 1: USHINA KHATA STATE ---
+  // --- TAB 1: STAFF HISAB STATE ---
   const [ushinaAccounts, setUshinaAccounts] = useState(() => {
     const list = Array.isArray(ushinaDirectoryList) && ushinaDirectoryList.length > 0 ? ushinaDirectoryList : ushinaDirectory;
     return sanitizeUshinaList(list);
   });
   const [selectedUshinaId, setSelectedUshinaId] = useState(() => {
+    if (Array.isArray(staffRoster) && staffRoster.length > 0) return staffRoster[0]?.id || null;
     const list = Array.isArray(ushinaDirectoryList) && ushinaDirectoryList.length > 0 ? ushinaDirectoryList : ushinaDirectory;
     if (Array.isArray(list) && list.length > 0) return list[0]?.id || null;
     return null;
@@ -126,12 +122,14 @@ export default function ExpenseTracker() {
   const [showUdharModal, setShowUdharModal] = useState(false);
   const [showAddExpenseModal, setShowAddExpenseModal] = useState(false);
 
-  // Forms State
+  // Forms State (creates a unified staff_roster profile + Staff Hisab ledger)
   const [newAccount, setNewAccount] = useState({
     name: '',
-    category: 'Daily Operations',
+    role: '',
     phone: '',
-    openingBalance: 0
+    shift: 'Day Shift',
+    openingBalance: 0,
+    dailyRate: ''
   });
 
   const [newExpenseCat, setNewExpenseCat] = useState({
@@ -150,13 +148,18 @@ export default function ExpenseTracker() {
 
   useEffect(() => {
     const activeList = Array.isArray(ushinaDirectoryList) ? ushinaDirectoryList : ushinaDirectory;
-    if (Array.isArray(activeList) && activeList.length > 0) {
+    if (Array.isArray(activeList)) {
       setUshinaAccounts(prev => {
         const prevList = Array.isArray(prev) && prev.length > 0 ? prev : [];
 
         const merged = activeList.map(activeAcc => {
           const activeCleanName = (activeAcc.name || '').trim().toLowerCase();
-          const existingInPrev = prevList.find(p => p.id === activeAcc.id || (p.name && p.name.trim().toLowerCase() === activeCleanName));
+          const activeStaffId = activeAcc.staffId ? String(activeAcc.staffId) : '';
+          const existingInPrev = prevList.find(p =>
+            (activeStaffId && (String(p.staffId) === activeStaffId || String(p.id) === activeStaffId)) ||
+            p.id === activeAcc.id ||
+            (p.name && p.name.trim().toLowerCase() === activeCleanName)
+          );
 
           const prevJama = Array.isArray(existingInPrev?.jamaEntries) && existingInPrev.jamaEntries.length > 0 ? existingInPrev.jamaEntries : [];
           const activeJama = Array.isArray(activeAcc.jamaEntries) && activeAcc.jamaEntries.length > 0 ? activeAcc.jamaEntries : [];
@@ -175,10 +178,6 @@ export default function ExpenseTracker() {
         });
         return merged;
       });
-
-      if (!selectedUshinaId || !activeList.some(a => a.id === selectedUshinaId)) {
-        setSelectedUshinaId(activeList[0].id);
-      }
     }
   }, [ushinaDirectoryList, ushinaDirectory]);
 
@@ -257,31 +256,37 @@ export default function ExpenseTracker() {
               let newJama = [...(acc.jamaEntries || [])];
               let newUdhar = [...(acc.udharEntries || [])];
 
-              // Reconcile db.otherIncome into Jama
+              // Reconcile db.otherIncome into Jama (skip standalone Other Income)
               (allDbInc || []).forEach(inc => {
                 const amt = parseFloat(inc.amount) || 0;
                 if (amt <= 0) return;
                 let cat = (inc.category || '').trim().toLowerCase();
+                if (cat === 'other income' || inc.isStandaloneOtherIncome) return;
                 const desc = (inc.description || '').trim().toLowerCase();
                 const pName = (inc.partyName || '').trim().toLowerCase();
                 const incAccId = (inc.accountId || '').trim().toLowerCase();
+                const incStaffId = (inc.staffId || '').trim().toLowerCase();
+                const accStaffId = (acc.staffId || acc.id || '').trim().toLowerCase();
 
-                const isDirectMatch = cat === accName || pName === accName || (incAccId && incAccId === accId);
+                const isDirectMatch =
+                  cat === accName ||
+                  pName === accName ||
+                  (incAccId && incAccId === accId) ||
+                  (incStaffId && accStaffId && incStaffId === accStaffId);
                 const isDescMatch = desc === accName;
                 const isGenericCategoryMatch = (
-                  (cat === 'ushina khata' || cat === 'ushina' || cat === 'other income') &&
+                  (cat === 'staff hisab' || cat === 'ushina khata' || cat === 'ushina') &&
                   (desc === accName || (!desc && (aIdx === 0 || list.length === 1)))
                 );
-                const isSingleAccountFallback = list.length === 1;
 
-                if (isDirectMatch || isDescMatch || isGenericCategoryMatch || isSingleAccountFallback) {
+                if (isDirectMatch || isDescMatch || isGenericCategoryMatch) {
                   const entryKey = `jama-shift-${inc.date}-${inc.shiftId || 'Day'}-${inc.id}`;
                   if (!newJama.some(j => j.id === entryKey || (j.date === inc.date && parseFloat(j.amount) === amt && j.fromDailyShift))) {
                     newJama.push({
                       id: entryKey,
                       date: inc.date,
                       amount: amt,
-                      remarks: inc.description ? `${inc.description} (Daily Entry Other Income)` : `Daily Entry Other Income (${inc.date})`,
+                      remarks: inc.description ? `${inc.description} (Rojmel Jama)` : `Rojmel Other Income (${formatDateDDMMYYYY(inc.date)})`,
                       fromDailyShift: true
                     });
                     changed = true;
@@ -289,20 +294,23 @@ export default function ExpenseTracker() {
                 }
               });
 
-              // Reconcile db.expenses into Udhar
+              // Reconcile db.expenses into Udhar / Upad
               (allDbExp || []).forEach(exp => {
                 const amt = parseFloat(exp.amount) || 0;
                 if (amt <= 0) return;
                 const cat = (exp.category || '').trim().toLowerCase();
                 const desc = (exp.description || '').trim().toLowerCase();
-                if ((cat === 'ushina khata' || cat === 'ushina') && (desc === accName || (!desc && (aIdx === 0 || list.length === 1)))) {
+                const expStaffId = (exp.staffId || '').trim().toLowerCase();
+                const accStaffId = (acc.staffId || acc.id || '').trim().toLowerCase();
+                const isStaffCat = cat === 'staff hisab' || cat === 'ushina khata' || cat === 'ushina';
+                if (isStaffCat && ((expStaffId && accStaffId && expStaffId === accStaffId) || desc === accName || (!desc && (aIdx === 0 || list.length === 1)))) {
                   const entryKey = `udhar-shift-${exp.date}-${exp.shiftId || 'Day'}-${exp.id}`;
                   if (!newUdhar.some(u => u.id === entryKey || (u.date === exp.date && parseFloat(u.amount) === amt && u.fromDailyShift))) {
                     newUdhar.push({
                       id: entryKey,
                       date: exp.date,
                       amount: amt,
-                      description: exp.description ? `Daily Entry Shift Expense (${exp.date}) - ${exp.description}` : `Daily Entry Shift Expense (${exp.date})`,
+                      description: exp.description ? `Rojmel Shift Upad (${formatDateDDMMYYYY(exp.date)}) - ${exp.description}` : `Rojmel Shift Upad (${formatDateDDMMYYYY(exp.date)})`,
                       fromDailyShift: true
                     });
                     changed = true;
@@ -403,14 +411,64 @@ export default function ExpenseTracker() {
     }
   };
 
-  // --- IN-MEMORY REAL-TIME LIVE SYNC FROM DAILY ENTRY (SECTION G & SECTION D) ---
+  // --- UNIFIED STAFF ROSTER + STAFF HISAB MERGE + REAL-TIME SYNC FROM ROJMEL ---
+  const unifiedStaffAccounts = useMemo(() => {
+    const ledgerList = Array.isArray(ushinaAccounts) ? ushinaAccounts : [];
+    const rosterList = Array.isArray(staffRoster) ? staffRoster : [];
+    const matchedLedgerIndices = new Set();
+
+    const rosterDerived = rosterList
+      .filter(emp => (emp?.name || '').trim().length > 0)
+      .map((emp, idx) => {
+        const empId = String(emp.id || `emp-${idx + 1}`);
+        const empNormName = String(emp.name || '').trim().toLowerCase();
+        const matchIdx = ledgerList.findIndex((u, uIdx) => {
+          if (matchedLedgerIndices.has(uIdx)) return false;
+          const uStaffId = u?.staffId ? String(u.staffId) : '';
+          const uId = u?.id ? String(u.id) : '';
+          const uName = String(u?.name || '').trim().toLowerCase();
+          return (uStaffId && uStaffId === empId) || uId === empId || (uName && uName === empNormName);
+        });
+        const matched = matchIdx >= 0 ? ledgerList[matchIdx] : null;
+        if (matchIdx >= 0) matchedLedgerIndices.add(matchIdx);
+
+        return {
+          id: empId,
+          staffId: empId,
+          ledgerId: matched?.id || empId,
+          name: String(emp.name || '').trim(),
+          category: String(emp.role || matched?.category || 'Staff').trim(),
+          role: String(emp.role || matched?.category || 'Staff').trim(),
+          phone: String(emp.mobile || emp.phone || matched?.phone || '').trim(),
+          openingBalance: emp.openingBalance !== undefined && emp.openingBalance !== null
+            ? (Number(emp.openingBalance) || 0)
+            : (Number(matched?.openingBalance) || 0),
+          jamaEntries: Array.isArray(matched?.jamaEntries) ? matched.jamaEntries : [],
+          udharEntries: Array.isArray(matched?.udharEntries) ? matched.udharEntries : [],
+          isFromRoster: true
+        };
+      });
+
+    // Backward compatibility: retain any legacy Ushina records not yet in staff_roster
+    const unmatchedLegacy = ledgerList
+      .filter((_, uIdx) => !matchedLedgerIndices.has(uIdx))
+      .map(acc => ({
+        ...acc,
+        isLegacyAccount: true
+      }))
+      .filter(acc => (acc?.name || '').trim().length > 0);
+
+    return [...rosterDerived, ...unmatchedLegacy];
+  }, [staffRoster, ushinaAccounts]);
+
   const effectiveUshinaAccounts = useMemo(() => {
-    const baseList = Array.isArray(ushinaAccounts) ? ushinaAccounts : [];
+    const baseList = Array.isArray(unifiedStaffAccounts) ? unifiedStaffAccounts : [];
     if (baseList.length === 0) return [];
 
     return baseList.map((acc, accIdx) => {
       const accNameClean = (acc.name || '').trim().toLowerCase();
       const accIdClean = (acc.id || '').trim().toLowerCase();
+      const accStaffIdClean = (acc.staffId || acc.id || '').trim().toLowerCase();
 
       // Check if current shift was already committed to stored records
       const isShiftSavedUdhar = (acc.udharEntries || []).some(
@@ -420,24 +478,30 @@ export default function ExpenseTracker() {
         j => j.fromDailyShift && (j.date === selectedDate || String(j.id).includes(`-${selectedDate}-`))
       );
 
-      // 1. Live UDHAR from Section G (Expenses)
+      // 1. Live UDHAR / UPAD from Rojmel Daily Expenses
       const liveUdharEntries = isShiftSavedUdhar ? [] : (expenseEntries || [])
         .filter(exp => {
           const amt = parseFloat(exp.amount) || 0;
           if (amt <= 0) return false;
           const cat = (exp.category || '').trim().toLowerCase();
+          if (cat !== 'staff hisab' && cat !== 'ushina khata' && cat !== 'ushina') return false;
           const desc = (exp.description || '').trim().toLowerCase();
-          return (cat === 'ushina khata' || cat === 'ushina') && (desc === accNameClean || (!desc && (accIdx === 0 || baseList.length === 1)));
+          const expStaffId = (exp.staffId || '').trim().toLowerCase();
+          return (
+            (expStaffId && accStaffIdClean && expStaffId === accStaffIdClean) ||
+            desc === accNameClean ||
+            (!desc && (accIdx === 0 || baseList.length === 1))
+          );
         })
         .map((exp, idx) => ({
           id: `live-secg-ushina-${exp.id !== undefined ? exp.id : idx}`,
           date: exp.date || selectedDate,
           amount: parseFloat(exp.amount) || 0,
-          description: exp.description ? `Daily Entry Shift Expense (${selectedDate}) - ${exp.description}` : `Daily Entry Shift Expense (${selectedDate})`,
+          description: exp.description ? `Rojmel Upad (${formatDateDDMMYYYY(selectedDate)}) - ${exp.description}` : `Rojmel Upad (${formatDateDDMMYYYY(selectedDate)})`,
           isLive: true
         }));
 
-      // 2. Live JAMA from Rojmel Other Income (standalone "Other Income" NEVER routes to Ushina Khata)
+      // 2. Live JAMA from Rojmel Other Income (standalone "Other Income" NEVER routes to Staff Hisab)
       const liveJamaEntries = isShiftSavedJama ? [] : (otherIncomeEntries || [])
         .filter(inc => {
           const amt = parseFloat(inc.amount) || 0;
@@ -447,18 +511,18 @@ export default function ExpenseTracker() {
           const desc = (inc.description || '').trim().toLowerCase();
           const pName = (inc.partyName || '').trim().toLowerCase();
           const accId = (inc.accountId || '').trim().toLowerCase();
+          const incStaffId = (inc.staffId || '').trim().toLowerCase();
 
-          // Direct account match by ID, Name or PartyName
+          // Direct staff/account match by staffId, accountId, Name or PartyName
           const isDirectMatch = (
+            (incStaffId && accStaffIdClean && incStaffId === accStaffIdClean) ||
             cat === accNameClean ||
             pName === accNameClean ||
             (accId && accId === accIdClean)
           );
-          // Remarks or description contains account name
           const isDescMatch = desc === accNameClean;
-          // Generic category match
           const isCategoryMatch = (
-            (cat === 'ushina khata' || cat === 'ushina') &&
+            (cat === 'staff hisab' || cat === 'ushina khata' || cat === 'ushina') &&
             (desc === accNameClean || (!desc && (accIdx === 0 || baseList.length === 1)))
           );
 
@@ -468,7 +532,7 @@ export default function ExpenseTracker() {
           id: `live-secd-ushina-${inc.id !== undefined ? inc.id : idx}`,
           date: inc.date || selectedDate,
           amount: parseFloat(inc.amount) || 0,
-          remarks: inc.description ? `${inc.description} (Daily Entry Other Income)` : `Daily Entry Other Income (${selectedDate})`,
+          remarks: inc.description ? `${inc.description} (Rojmel Other Income)` : `Rojmel Other Income (${formatDateDDMMYYYY(selectedDate)})`,
           isLive: true
         }));
 
@@ -481,7 +545,7 @@ export default function ExpenseTracker() {
         udharEntries: [...liveUdharEntries, ...manualUdhar]
       };
     });
-  }, [ushinaAccounts, expenseEntries, otherIncomeEntries, selectedDate]);
+  }, [unifiedStaffAccounts, expenseEntries, otherIncomeEntries, selectedDate]);
 
   const effectiveExpenseCategories = useMemo(() => {
     const baseList = Array.isArray(expenseCategories) ? expenseCategories : [];
@@ -521,9 +585,23 @@ export default function ExpenseTracker() {
     );
   }, [effectiveUshinaAccounts, ushinaSearch]);
 
+  // Keep selected staff selection valid as staffRoster / unifiedAccounts change
+  useEffect(() => {
+    if (effectiveUshinaAccounts.length === 0) {
+      if (selectedUshinaId !== null) setSelectedUshinaId(null);
+      return;
+    }
+    const stillExists = selectedUshinaId && effectiveUshinaAccounts.some(a =>
+      a.id === selectedUshinaId || a.staffId === selectedUshinaId
+    );
+    if (!stillExists) {
+      setSelectedUshinaId(effectiveUshinaAccounts[0].id);
+    }
+  }, [effectiveUshinaAccounts, selectedUshinaId]);
+
   const selectedUshina = useMemo(() => {
     if (!effectiveUshinaAccounts || effectiveUshinaAccounts.length === 0 || !selectedUshinaId) return null;
-    return effectiveUshinaAccounts.find(a => a.id === selectedUshinaId) || null;
+    return effectiveUshinaAccounts.find(a => a.id === selectedUshinaId || a.staffId === selectedUshinaId) || null;
   }, [effectiveUshinaAccounts, selectedUshinaId]);
 
   const ushinaStats = useMemo(() => {
@@ -602,44 +680,144 @@ export default function ExpenseTracker() {
     };
   }, [effectiveOtherExpenses, selectedDate]);
 
-  // --- USHINA KHATA HANDLERS ---
+  // --- STAFF HISAB HANDLERS (UNIFIED WITH STAFF ATTENDANCE ROSTER) ---
+  const upsertLedgerRecord = (targetAcc, transformFn) => {
+    const targetId = String(targetAcc?.id || '');
+    const targetStaffId = String(targetAcc?.staffId || targetAcc?.id || '');
+    const targetNormName = String(targetAcc?.name || '').trim().toLowerCase();
+    const list = Array.isArray(ushinaAccounts) ? ushinaAccounts : [];
+    const matchIdx = list.findIndex(acc =>
+      (targetStaffId && (String(acc.staffId) === targetStaffId || String(acc.id) === targetStaffId)) ||
+      (targetId && String(acc.id) === targetId) ||
+      (targetNormName && String(acc.name || '').trim().toLowerCase() === targetNormName)
+    );
+
+    if (matchIdx >= 0) {
+      return list.map((acc, idx) => (idx === matchIdx ? transformFn({
+        ...acc,
+        staffId: acc.staffId || targetAcc.staffId || null,
+        name: targetAcc.name || acc.name,
+        category: targetAcc.category || acc.category,
+        phone: targetAcc.phone || acc.phone
+      }) : acc));
+    }
+
+    const createdAcc = transformFn({
+      id: targetAcc.id || `ush-${Date.now()}`,
+      staffId: targetAcc.staffId || (targetAcc.isFromRoster ? targetAcc.id : null),
+      name: targetAcc.name || 'Staff Member',
+      category: targetAcc.category || targetAcc.role || 'Staff',
+      phone: targetAcc.phone || '',
+      openingBalance: Number(targetAcc.openingBalance) || 0,
+      jamaEntries: [],
+      udharEntries: []
+    });
+    return [...list, createdAcc];
+  };
+
   const handleCreateUshinaAccount = async (e) => {
     e.preventDefault();
     if (!newAccount.name.trim()) return;
 
-    const accObj = {
-      id: `ush-${Date.now()}`,
-      name: newAccount.name.trim(),
-      category: newAccount.category || 'Daily Operations',
-      phone: newAccount.phone.trim(),
-      openingBalance: parseFloat(newAccount.openingBalance) || 0,
-      jamaEntries: [],
-      udharEntries: []
+    const cleanName = newAccount.name.trim();
+    const cleanRole = (newAccount.role || '').trim();
+    const cleanPhone = (newAccount.phone || '').trim();
+    const cleanOpening = parseFloat(newAccount.openingBalance) || 0;
+    const cleanRate = parseFloat(newAccount.dailyRate) || 0;
+    const existingMatch = (Array.isArray(staffRoster) ? staffRoster : []).find(
+      emp => (emp?.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+    );
+
+    if (existingMatch) {
+      setSelectedUshinaId(existingMatch.id);
+      setShowNewAccountModal(false);
+      setNewAccount({ name: '', role: '', phone: '', shift: 'Day Shift', openingBalance: 0, dailyRate: '' });
+      showToast(`${existingMatch.name} already exists in Staff Roster.`, 'info');
+      return;
+    }
+
+    const newStaffId = `emp-${Date.now()}`;
+    const staffObj = {
+      id: newStaffId,
+      name: cleanName,
+      role: cleanRole || 'Staff',
+      shift: newAccount.shift || 'Day Shift',
+      mobile: cleanPhone,
+      aadhaarNumber: '',
+      address: '',
+      openingBalance: cleanOpening,
+      salaryType: 'daily',
+      dailyRate: cleanRate,
+      monthlySalary: 0
     };
 
-    const updated = [...ushinaAccounts, accObj];
+    const nextRoster = [...(Array.isArray(staffRoster) ? staffRoster : []), staffObj];
+    if (typeof updateStaffRoster === 'function') {
+      await updateStaffRoster(nextRoster);
+    }
+
+    const updated = upsertLedgerRecord(
+      {
+        id: newStaffId,
+        staffId: newStaffId,
+        name: cleanName,
+        category: cleanRole || 'Staff',
+        phone: cleanPhone,
+        openingBalance: cleanOpening,
+        isFromRoster: true
+      },
+      (acc) => acc
+    );
     setUshinaAccounts(updated);
     if (typeof updateUshinaDirectoryList === 'function') updateUshinaDirectoryList(updated);
     else if (typeof updateUshinaDirectory === 'function') updateUshinaDirectory(updated);
-    setSelectedUshinaId(accObj.id);
+    setSelectedUshinaId(newStaffId);
     setShowNewAccountModal(false);
-    setNewAccount({ name: '', category: 'Daily Operations', phone: '', openingBalance: 0 });
+    setNewAccount({ name: '', role: '', phone: '', shift: 'Day Shift', openingBalance: 0, dailyRate: '' });
 
     await saveUshinaAccountsToDb(updated);
-    showToast(`Created Ushina Account: ${accObj.name}`, 'success');
+    showToast(`Added ${cleanName} to Staff Roster & Staff Hisab!`, 'success');
   };
 
-  const handleDeleteUshinaAccount = async (id, e) => {
+  const handleDeleteUshinaAccount = async (accOrId, e) => {
     if (e) e.stopPropagation();
-    const updated = ushinaAccounts.filter(a => a.id !== id);
-    setUshinaAccounts(updated);
-    if (typeof updateUshinaDirectoryList === 'function') updateUshinaDirectoryList(updated);
-    else if (typeof updateUshinaDirectory === 'function') updateUshinaDirectory(updated);
-    if (selectedUshinaId === id || updated.length === 0) {
-      setSelectedUshinaId(updated.length > 0 ? updated[0].id : null);
+    const targetAcc = typeof accOrId === 'object' && accOrId !== null
+      ? accOrId
+      : effectiveUshinaAccounts.find(a => a.id === accOrId || a.staffId === accOrId);
+    if (!targetAcc) return;
+
+    const confirmed = typeof window !== 'undefined' && window.confirm
+      ? window.confirm(`Remove "${targetAcc.name}" from Staff Roster & Staff Hisab?`)
+      : true;
+    if (!confirmed) return;
+
+    const targetId = String(targetAcc.id || '');
+    const targetStaffId = String(targetAcc.staffId || '');
+    const targetNormName = String(targetAcc.name || '').trim().toLowerCase();
+
+    const updatedLedger = (Array.isArray(ushinaAccounts) ? ushinaAccounts : []).filter(a => {
+      const aId = String(a.id || '');
+      const aStaffId = String(a.staffId || '');
+      const aName = String(a.name || '').trim().toLowerCase();
+      return !(
+        (targetId && aId === targetId) ||
+        (targetStaffId && (aStaffId === targetStaffId || aId === targetStaffId)) ||
+        (targetNormName && aName === targetNormName)
+      );
+    });
+
+    setUshinaAccounts(updatedLedger);
+
+    if (targetAcc.isFromRoster && Array.isArray(staffRoster) && typeof updateStaffRoster === 'function') {
+      const updatedRoster = staffRoster.filter(emp => String(emp.id) !== targetStaffId && String(emp.id) !== targetId);
+      await updateStaffRoster(updatedRoster);
+    } else {
+      if (typeof updateUshinaDirectoryList === 'function') updateUshinaDirectoryList(updatedLedger);
+      else if (typeof updateUshinaDirectory === 'function') updateUshinaDirectory(updatedLedger);
     }
-    await saveUshinaAccountsToDb(updated);
-    showToast('Deleted Ushina account', 'info');
+
+    await saveUshinaAccountsToDb(updatedLedger);
+    showToast(`Removed ${targetAcc.name} from Staff Hisab`, 'info');
   };
 
   const handleAddJamaEntry = async (e) => {
@@ -652,15 +830,14 @@ export default function ExpenseTracker() {
       id: `j-${Date.now()}`,
       date: entryDate || selectedDate,
       amount: amt,
-      remarks: entryRemarks.trim() || 'Payment Received'
+      remarks: entryRemarks.trim() || 'Payment Received',
+      staffId: selectedUshina.staffId || selectedUshina.id || null
     };
 
-    const updated = ushinaAccounts.map(acc => {
-      if (acc.id === selectedUshina.id) {
-        return { ...acc, jamaEntries: [...(acc.jamaEntries || []), jamaObj] };
-      }
-      return acc;
-    });
+    const updated = upsertLedgerRecord(selectedUshina, (acc) => ({
+      ...acc,
+      jamaEntries: [...(acc.jamaEntries || []), jamaObj]
+    }));
 
     setUshinaAccounts(updated);
     if (typeof updateUshinaDirectory === 'function') updateUshinaDirectory(updated);
@@ -682,15 +859,14 @@ export default function ExpenseTracker() {
       id: `u-${Date.now()}`,
       date: entryDate || selectedDate,
       amount: amt,
-      description: entryRemarks.trim() || 'Expense / Advance'
+      description: entryRemarks.trim() || 'Upad / Advance',
+      staffId: selectedUshina.staffId || selectedUshina.id || null
     };
 
-    const updated = ushinaAccounts.map(acc => {
-      if (acc.id === selectedUshina.id) {
-        return { ...acc, udharEntries: [...(acc.udharEntries || []), udharObj] };
-      }
-      return acc;
-    });
+    const updated = upsertLedgerRecord(selectedUshina, (acc) => ({
+      ...acc,
+      udharEntries: [...(acc.udharEntries || []), udharObj]
+    }));
 
     setUshinaAccounts(updated);
     if (typeof updateUshinaDirectory === 'function') updateUshinaDirectory(updated);
@@ -699,7 +875,7 @@ export default function ExpenseTracker() {
     setEntryRemarks('');
 
     await saveUshinaAccountsToDb(updated);
-    showToast(`Recorded Udhar of ₹${amt.toLocaleString('en-IN')}`, 'success');
+    showToast(`Recorded Upad / Udhar of ₹${amt.toLocaleString('en-IN')}`, 'success');
   };
 
   const handleDeleteJama = async (jamaId) => {
@@ -708,12 +884,10 @@ export default function ExpenseTracker() {
       showToast('This entry is live synced from Rojmel Other Income. Remove it from Rojmel.', 'info');
       return;
     }
-    const updated = ushinaAccounts.map(acc => {
-      if (acc.id === selectedUshina.id) {
-        return { ...acc, jamaEntries: (acc.jamaEntries || []).filter(j => j.id !== jamaId) };
-      }
-      return acc;
-    });
+    const updated = upsertLedgerRecord(selectedUshina, (acc) => ({
+      ...acc,
+      jamaEntries: (acc.jamaEntries || []).filter(j => j.id !== jamaId)
+    }));
     setUshinaAccounts(updated);
     if (typeof updateUshinaDirectory === 'function') updateUshinaDirectory(updated);
     await saveUshinaAccountsToDb(updated);
@@ -726,12 +900,10 @@ export default function ExpenseTracker() {
       showToast('This entry is live synced from Rojmel Expenses. Remove it from Rojmel.', 'info');
       return;
     }
-    const updated = ushinaAccounts.map(acc => {
-      if (acc.id === selectedUshina.id) {
-        return { ...acc, udharEntries: (acc.udharEntries || []).filter(u => u.id !== udharId) };
-      }
-      return acc;
-    });
+    const updated = upsertLedgerRecord(selectedUshina, (acc) => ({
+      ...acc,
+      udharEntries: (acc.udharEntries || []).filter(u => u.id !== udharId)
+    }));
     setUshinaAccounts(updated);
     if (typeof updateUshinaDirectory === 'function') updateUshinaDirectory(updated);
     await saveUshinaAccountsToDb(updated);
@@ -908,9 +1080,9 @@ export default function ExpenseTracker() {
       doc.text(stationProfile?.fuelStationName || 'SHITAL PETROL PUMP', pageWidth / 2, 12, { align: 'center' });
 
       doc.setFontSize(11);
-      doc.text(`USHINA KHATA STATEMENT — ${selectedUshina.name.toUpperCase()}`, pageWidth / 2, 18, { align: 'center' });
+      doc.text(`STAFF HISAB STATEMENT — ${selectedUshina.name.toUpperCase()}`, pageWidth / 2, 18, { align: 'center' });
 
-      const jamaBody = (selectedUshina.jamaEntries || []).map((j, i) => [i + 1, j.date, `Rs. ${parseFloat(j.amount || 0).toLocaleString('en-IN')}`, j.remarks || '-']);
+      const jamaBody = (selectedUshina.jamaEntries || []).map((j, i) => [i + 1, formatDateDDMMYYYY(j.date) || j.date, `Rs. ${parseFloat(j.amount || 0).toLocaleString('en-IN')}`, j.remarks || '-']);
       if (jamaBody.length === 0) jamaBody.push(['-', '-', 'Rs. 0', 'No Jama entries']);
       jamaBody.push(['TOTAL JAMA', '', `Rs. ${ushinaStats.totalJama.toLocaleString('en-IN')}`, '']);
 
@@ -919,10 +1091,10 @@ export default function ExpenseTracker() {
         udharBody.push(['Opening Bal', '-', `Rs. ${ushinaStats.openingBal.toLocaleString('en-IN')}`, 'Previous Udhar Carryforward']);
       }
       (selectedUshina.udharEntries || []).forEach((u, i) => {
-        udharBody.push([i + 1, u.date, `Rs. ${parseFloat(u.amount || 0).toLocaleString('en-IN')}`, u.description || '-']);
+        udharBody.push([i + 1, formatDateDDMMYYYY(u.date) || u.date, `Rs. ${parseFloat(u.amount || 0).toLocaleString('en-IN')}`, u.description || '-']);
       });
-      if (udharBody.length === 0) udharBody.push(['-', '-', 'Rs. 0', 'No Udhar entries']);
-      udharBody.push(['TOTAL UDHAR', '', `Rs. ${ushinaStats.totalUdhar.toLocaleString('en-IN')}`, '']);
+      if (udharBody.length === 0) udharBody.push(['-', '-', 'Rs. 0', 'No Upad / Udhar entries']);
+      udharBody.push(['TOTAL UDHAR / UPAD', '', `Rs. ${ushinaStats.totalUdhar.toLocaleString('en-IN')}`, '']);
 
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(4, 120, 87);
@@ -938,7 +1110,7 @@ export default function ExpenseTracker() {
 
       const nextY = doc.lastAutoTable.finalY + 8;
       doc.setTextColor(190, 18, 60);
-      doc.text('UDHAR (DEBIT / EXPENSES):', 14, nextY);
+      doc.text('UDHAR / UPAD (DEBIT / ADVANCE):', 14, nextY);
       autoTable(doc, {
         startY: nextY + 2,
         head: [['#', 'DATE', 'AMOUNT (Rs.)', 'DESCRIPTION']],
@@ -959,7 +1131,7 @@ export default function ExpenseTracker() {
         doc.text(`NET DEBIT BALANCE (BAKI UDHAR): Rs. ${Math.abs(ushinaStats.netBalance).toLocaleString('en-IN')}`, 14, finalY);
       }
 
-      doc.save(`USHINA_KHATA_${selectedUshina.name.replace(/\s+/g, '_')}.pdf`);
+      doc.save(`STAFF_HISAB_${selectedUshina.name.replace(/\s+/g, '_')}.pdf`);
       showToast(`Generated Statement PDF for ${selectedUshina.name}!`, 'success');
     } catch (err) {
       showToast('Error printing statement: ' + err.message, 'error');
@@ -1020,7 +1192,7 @@ export default function ExpenseTracker() {
               <span>Other Accounts (Vividh Khata Workspace)</span>
             </h1>
             <p className="text-[11px] text-[#BAE6FD] font-medium">
-              Dual Jama-Udhar Ushina Khata & Daily Pump Direct Expense Registers
+              Dual Jama-Udhar Staff Hisab & Daily Pump Direct Expense Registers
             </p>
           </div>
         </div>
@@ -1035,9 +1207,9 @@ export default function ExpenseTracker() {
             : 'text-slate-700 hover:text-slate-900 hover:bg-white'
             }`}
         >
-          <span>🤝 Ushina Khata (Dual Jama-Udhar)</span>
+          <span>🤝 Staff Hisab (Dual Jama-Udhar)</span>
           <span className="text-[10px] bg-white text-[#0369A1] font-mono font-bold px-1.5 py-0.5 rounded border border-sky-200">
-            {ushinaAccounts.length}
+            {Array.isArray(staffRoster) ? staffRoster.length : 0}
           </span>
         </button>
 
@@ -1069,23 +1241,23 @@ export default function ExpenseTracker() {
       </div>
 
       {/* ========================================================================= */}
-      {/* TAB 1: USHINA KHATA (DUAL JAMA-UDHAR WORKSPACE) */}
+      {/* TAB 1: STAFF HISAB (DUAL JAMA-UDHAR WORKSPACE) */}
       {/* ========================================================================= */}
       {activeSubTab === 'ushina' && (
         <div className="flex flex-col lg:flex-row gap-4 min-h-[calc(100vh-220px)]">
-          {/* 🗂️ LEFT PANEL: USHINA ACCOUNTS DIRECTORY (~32% Width) */}
+          {/* 🗂️ LEFT PANEL: STAFF DIRECTORY (~32% Width) */}
           <div className="lg:w-[32%] shrink-0 flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 space-y-3">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-xs text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
-                  <span>🤝 USHINA DIRECTORY</span>
+                  <span>🤝 STAFF DIRECTORY</span>
                 </span>
                 <button type="button"
                   onClick={() => setShowNewAccountModal(true)}
                   className="bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold text-[11px] px-2.5 py-1 rounded-xl transition-all flex items-center gap-1 cursor-pointer shadow-xs"
                 >
                   <Plus className="w-3 h-3" />
-                  <span>+ New Account</span>
+                  <span>+ Add Staff</span>
                 </button>
               </div>
 
@@ -1095,21 +1267,21 @@ export default function ExpenseTracker() {
                   type="text"
                   value={ushinaSearch}
                   onChange={(e) => setUshinaSearch(e.target.value)}
-                  placeholder="Search Ushina account name or phone..."
+                  placeholder="Search staff member name or phone..."
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 font-medium outline-none focus:border-blue-500 focus:bg-white transition-all"
                 />
               </div>
             </div>
 
-            {/* Ushina Accounts Roster List */}
+            {/* Staff Roster List */}
             <div className="flex-1 overflow-y-auto space-y-2 pr-1 max-h-[580px]">
-              {ushinaAccounts.length === 0 ? (
+              {effectiveUshinaAccounts.length === 0 ? (
                 <div className="p-8 text-center text-xs font-semibold text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
-                  No Ushina accounts found. Click <strong className="text-orange-600 font-bold cursor-pointer hover:underline" onClick={() => setShowNewAccountModal(true)}>'+ New Account'</strong> to add one.
+                  No staff members added yet. Click <strong className="text-[#0284C7] font-bold cursor-pointer hover:underline" onClick={() => setShowNewAccountModal(true)}>'+ Add Staff'</strong> to add one.
                 </div>
               ) : filteredUshinaAccounts.length === 0 ? (
                 <div className="p-6 text-center text-xs font-mono text-slate-400">
-                  No accounts match search "{ushinaSearch}".
+                  No staff members match search "{ushinaSearch}".
                 </div>
               ) : (
                 filteredUshinaAccounts.map((acc) => {
@@ -1132,9 +1304,14 @@ export default function ExpenseTracker() {
                           <h4 className="font-extrabold text-xs text-slate-900 truncate">
                             {acc.name}
                           </h4>
-                          <div className="flex items-center gap-1 text-[10px] text-slate-500 font-semibold">
+                          <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-semibold">
                             <Tag className="w-3 h-3 text-slate-400" />
-                            <span>{acc.category}</span>
+                            <span>{acc.role || acc.category || 'Staff'}</span>
+                            {acc.isLegacyAccount && (
+                              <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold">
+                                Legacy
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -1148,9 +1325,9 @@ export default function ExpenseTracker() {
                           </span>
                           <button
                             type="button"
-                            onClick={(e) => handleDeleteUshinaAccount(acc.id, e)}
+                            onClick={(e) => handleDeleteUshinaAccount(acc, e)}
                             className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                            title="Delete Account"
+                            title="Delete Staff Account"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1163,15 +1340,15 @@ export default function ExpenseTracker() {
             </div>
           </div>
 
-          {/* ⚖️ RIGHT PANEL: USHINA JAMA - UDHAR LEDGER WORKSPACE */}
-          {selectedUshina && ushinaAccounts.length > 0 ? (
+          {/* ⚖️ RIGHT PANEL: STAFF HISAB JAMA - UDHAR LEDGER WORKSPACE */}
+          {selectedUshina && effectiveUshinaAccounts.length > 0 ? (
             <div className="flex-1 flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4 min-w-0">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-black text-slate-900">{selectedUshina.name}</h2>
                     <span className="text-xs font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
-                      {selectedUshina.category}
+                      {selectedUshina.role || selectedUshina.category || 'Staff'}
                     </span>
                   </div>
                   <div className="text-xs text-slate-500 font-semibold flex items-center gap-2 mt-0.5">
@@ -1209,7 +1386,7 @@ export default function ExpenseTracker() {
 
                 <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 space-y-1">
                   <div className="text-[11px] font-extrabold text-rose-800 uppercase tracking-wider">
-                    🔴 TOTAL UDHAR (DEBIT)
+                    🔴 TOTAL UDHAAR / UPAD (DEBIT)
                   </div>
                   <div className="font-mono text-lg font-black text-rose-950">
                     ₹ {ushinaStats.totalUdhar.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
@@ -1278,11 +1455,11 @@ export default function ExpenseTracker() {
                   </div>
                 </div>
 
-                {/* Udhar Side */}
+                {/* Udhar / Upad Side */}
                 <div className="bg-rose-50/20 border border-rose-200/80 rounded-2xl p-3 space-y-2.5 flex flex-col">
                   <div className="flex items-center justify-between bg-rose-100/80 p-2.5 rounded-xl border border-rose-200">
                     <span className="font-extrabold text-xs text-rose-950 uppercase tracking-wide">
-                      🔴 UDHAR (DEBIT / EXPENSES)
+                      🔴 UDHAR / UPAD (DEBIT / ADVANCE)
                     </span>
                     <button type="button"
                       onClick={() => { setEntryDate(selectedDate || new Date().toISOString().split('T')[0]); setEntryAmount(''); setEntryRemarks(''); setShowUdharModal(true); }}
@@ -1314,7 +1491,7 @@ export default function ExpenseTracker() {
                           </tr>
                         )}
                         {(selectedUshina.udharEntries || []).length === 0 && ushinaStats.openingBal === 0 ? (
-                          <tr><td colSpan="5" className="p-6 text-center text-rose-400 font-mono text-xs">No Udhar entries recorded</td></tr>
+                          <tr><td colSpan="5" className="p-6 text-center text-rose-400 font-mono text-xs">No Upad / Udhar entries recorded</td></tr>
                         ) : (
                           (selectedUshina.udharEntries || []).map((u, idx) => (
                             <tr key={u.id || idx} className="hover:bg-rose-50/50">
@@ -1342,9 +1519,9 @@ export default function ExpenseTracker() {
               <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center mb-3 text-slate-400 border border-slate-200">
                 <Receipt className="w-8 h-8" />
               </div>
-              <h3 className="text-sm font-bold text-slate-700">No Account Selected</h3>
+              <h3 className="text-sm font-bold text-slate-700">No Staff Member Selected</h3>
               <p className="text-xs text-slate-500 mt-1 max-w-sm">
-                Select an Ushina account or click '+ New Account' to view dual Jama-Udhar ledger.
+                Select a staff member or click '+ Add Staff' to view dual Jama-Udhar ledger.
               </p>
               <button
                 type="button"
@@ -1352,7 +1529,7 @@ export default function ExpenseTracker() {
                 className="mt-4 bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold text-xs px-3.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>+ New Account</span>
+                <span>+ Add Staff</span>
               </button>
             </div>
           )}
@@ -1790,45 +1967,68 @@ export default function ExpenseTracker() {
         </div>
       )}
 
-      {/* MODAL 1: CREATE NEW USHINA ACCOUNT */}
+      {/* MODAL 1: ADD STAFF PROFILE (SYNCS DIRECTLY WITH STAFF ATTENDANCE & STAFF HISAB) */}
       {showNewAccountModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn select-text">
           <div className="bg-white border border-slate-200 rounded-3xl p-6 w-full max-w-md space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div className="flex items-center gap-2">
-                <FolderPlus className="w-5 h-5 text-orange-600" />
-                <h3 className="text-base font-extrabold text-slate-900">Create New Ushina Khata Account</h3>
+                <FolderPlus className="w-5 h-5 text-[#0284C7]" />
+                <h3 className="text-base font-extrabold text-slate-900">Add Staff to Staff Hisab & Attendance</h3>
               </div>
               <button type="button" onClick={() => setShowNewAccountModal(false)} className="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
             </div>
 
             <form onSubmit={(e) => { e.preventDefault(); handleCreateUshinaAccount(e); }} className="space-y-3.5 text-xs font-semibold">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Account Name / Title *</label>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Staff Member Name *</label>
                 <input
-                  type="text" required placeholder="e.g. Electrician Patel, Generator Fuel Khata"
+                  type="text" required placeholder="e.g. Akash Safaikamdar, Rajesh Bhai"
                   value={newAccount.name} onChange={(e) => setNewAccount({ ...newAccount, name: e.target.value })}
                   className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-blue-500"
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Account Category *</label>
-                <select
-                  value={newAccount.category} onChange={(e) => setNewAccount({ ...newAccount, category: e.target.value })}
-                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-bold focus:border-blue-500"
-                >
-                  {ACCOUNT_CATEGORIES.map(cat => <option key={cat} value={cat}>{cat}</option>)}
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Role / Designation</label>
+                  <input
+                    type="text" placeholder="e.g. Attendant, Cashier"
+                    value={newAccount.role} onChange={(e) => setNewAccount({ ...newAccount, role: e.target.value })}
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-bold focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Assigned Shift</label>
+                  <select
+                    value={newAccount.shift} onChange={(e) => setNewAccount({ ...newAccount, shift: e.target.value })}
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-bold focus:border-blue-500"
+                  >
+                    <option value="Day Shift">Day Shift</option>
+                    <option value="Night Shift">Night Shift</option>
+                    <option value="Both Shifts">Both Shifts</option>
+                  </select>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Phone / Mobile Number</label>
-                <input
-                  type="tel" maxLength={10} placeholder="e.g. 9876543210"
-                  value={newAccount.phone} onChange={(e) => setNewAccount({ ...newAccount, phone: e.target.value.replace(/\D/g, '') })}
-                  className="w-full bg-white text-slate-900 font-mono border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-blue-500"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Phone / Mobile Number</label>
+                  <input
+                    type="tel" maxLength={10} placeholder="e.g. 9876543210"
+                    value={newAccount.phone} onChange={(e) => setNewAccount({ ...newAccount, phone: e.target.value.replace(/\D/g, '') })}
+                    className="w-full bg-white text-slate-900 font-mono border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Daily Wage Rate (₹)</label>
+                  <input
+                    type="number" placeholder="0"
+                    value={newAccount.dailyRate} onChange={(e) => setNewAccount({ ...newAccount, dailyRate: e.target.value })}
+                    className="w-full bg-white text-slate-900 font-mono border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-bold text-right focus:border-blue-500"
+                  />
+                </div>
               </div>
 
               <div>
@@ -1842,7 +2042,7 @@ export default function ExpenseTracker() {
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
                 <button type="button" onClick={() => setShowNewAccountModal(false)} className="px-4 py-2 rounded-xl bg-slate-100 border border-slate-300 text-slate-700 font-bold hover:bg-slate-200">Cancel</button>
-                <button type="submit" className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold shadow-md cursor-pointer">Create Account</button>
+                <button type="submit" className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#0EA5E9] hover:from-[#0369A1] hover:to-[#0284C7] text-white font-bold shadow-md cursor-pointer">+ Add Staff</button>
               </div>
             </form>
           </div>

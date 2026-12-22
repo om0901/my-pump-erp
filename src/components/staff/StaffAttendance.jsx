@@ -68,7 +68,7 @@ const getDaysInMonth = (yearMonthStr) => {
 
 export default function StaffAttendance() {
   const { currentUser } = useAuth();
-  const { selectedDate, showToast, stationProfile } = useApp();
+  const { selectedDate, showToast, stationProfile, staffRoster = [], updateStaffRoster } = useApp();
   const [loading, setLoading] = useState(true);
 
   // Month-Year Filter
@@ -123,13 +123,24 @@ export default function StaffAttendance() {
     }
   }, [selectedDate]);
 
+  // Sync local roster whenever shared AppContext staffRoster updates (e.g. from Staff Hisab or Cloud Sync)
+  useEffect(() => {
+    if (Array.isArray(staffRoster)) {
+      setRoster(prev => (JSON.stringify(prev) === JSON.stringify(staffRoster) ? prev : staffRoster));
+    }
+  }, [staffRoster]);
+
   useEffect(() => {
     loadAttendanceSheet();
     const handleCloudStaffSync = () => {
       loadAttendanceSheet();
     };
     window.addEventListener('staff_attendance_updated', handleCloudStaffSync);
-    return () => window.removeEventListener('staff_attendance_updated', handleCloudStaffSync);
+    window.addEventListener('staff_roster_updated', handleCloudStaffSync);
+    return () => {
+      window.removeEventListener('staff_attendance_updated', handleCloudStaffSync);
+      window.removeEventListener('staff_roster_updated', handleCloudStaffSync);
+    };
   }, [selectedYearMonth, currentUser?.id]);
 
   // Master persistent save helper: Supabase Cloud & IndexedDB (zero localStorage)
@@ -215,6 +226,15 @@ export default function StaffAttendance() {
         console.warn('[StaffAttendance] IndexedDB cache skipped:', idbErr);
       }
 
+      // Keep AppContext staffRoster & Staff Hisab directory immediately synchronized
+      let syncedDirectoryForCloud = uid ? getScopedLocalData(uid, 'pump_ushina_directory', null) : null;
+      if (typeof updateStaffRoster === 'function' && Array.isArray(updatedRoster)) {
+        await updateStaffRoster(updatedRoster, { syncCloud: false });
+        if (uid) {
+          syncedDirectoryForCloud = getScopedLocalData(uid, 'pump_ushina_directory', syncedDirectoryForCloud);
+        }
+      }
+
       // Supabase Cloud Attendance & Roster Sync (strictly per user_id)
       if (uid) {
         const res = await upsertUserStationData(uid, {
@@ -224,7 +244,10 @@ export default function StaffAttendance() {
             attendanceByMonth: { [selectedYearMonth]: updatedMap },
             advancesByMonth: { [selectedYearMonth]: updatedAdvMap || {} },
             lastAttendanceSavedAt: new Date().toISOString()
-          }
+          },
+          ...(Array.isArray(syncedDirectoryForCloud)
+            ? { otherAccounts: { ushinaDirectory: syncedDirectoryForCloud } }
+            : {})
         });
         if (!res?.success) {
           showToast('Cloud Save Failed: ' + (res?.error || 'Check network connection'), 'error');
@@ -253,6 +276,8 @@ export default function StaffAttendance() {
       } catch {}
       if (Array.isArray(cloudRoster)) {
         setRoster(cloudRoster);
+      } else if (Array.isArray(staffRoster) && staffRoster.length > 0) {
+        setRoster(staffRoster);
       } else if (rosterRec && Array.isArray(rosterRec.data)) {
         setRoster(rosterRec.data);
         if (uid) setScopedLocalData(uid, 'staff_roster', rosterRec.data);
