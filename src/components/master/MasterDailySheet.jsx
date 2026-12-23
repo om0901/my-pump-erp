@@ -999,6 +999,7 @@ export default function MasterDailySheet() {
 
   // --- Handlers ---
   const handleNozzleChange = (index, field, value) => {
+    if (typeof markDirty === 'function') markDirty();
     const updated = [...nozzles];
     if (index < 0 || index >= updated.length) return;
     const item = { ...updated[index] };

@@ -30,6 +30,7 @@ function AppContent() {
     activeTab,
     dbReady,
     cloudHydrated,
+    cloudBootLoading,
     toastMessage,
     stationProfile,
     hasUnsavedChanges,
@@ -185,7 +186,7 @@ function AppContent() {
     return <AuthPortal initialMode={authModalMode || 'signin'} />;
   }
 
-  if (!dbReady) {
+  if (!dbReady || cloudBootLoading) {
     return (
       <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-900 text-white font-bold text-sm space-y-3">
         <div className="w-10 h-10 border-4 border-orange-500 border-t-transparent rounded-full animate-spin" />

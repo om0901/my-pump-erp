@@ -83,6 +83,12 @@ function resolveNozzleMpdId(n, idx = 0) {
   return `MPD-${Math.max(1, Math.floor(idx / 4) + 1)}`;
 }
 
+function getPreviousCalendarDateStr(dateStr) {
+  const parts = String(dateStr || getTodayDateStr()).slice(0, 10).split('-').map(Number);
+  const d = new Date(parts[0] || new Date().getFullYear(), (parts[1] || 1) - 1, (parts[2] || 1) - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function AppProvider({ children }) {
   // AuthContext is available here because AppProvider is nested inside AuthProvider
   const { currentUser, setCurrentUser, logout } = useAuth();
@@ -92,6 +98,7 @@ export function AppProvider({ children }) {
   const [activeShift, setActiveShiftState] = useState('Day Shift (Morning 6am - 6pm)');
   const [dbReady, setDbReady] = useState(false);
   const [cloudHydrated, setCloudHydrated] = useState(false);
+  const [cloudBootLoading, setCloudBootLoading] = useState(false);
   const cloudHydratedRef = useRef(false);
   cloudHydratedRef.current = cloudHydrated;
   const lastSyncedUpdatedAtRef = useRef(null);
@@ -105,6 +112,7 @@ export function AppProvider({ children }) {
 
   const hasUnsavedChangesRef = useRef(false);
   hasUnsavedChangesRef.current = hasUnsavedChanges;
+  const hasUserEditedRef = useRef(false);
   const lastSavedSnapshotRef = useRef(null);
   const isHydratingRef = useRef(true);
   const isDirtyCheckReadyRef = useRef(false);
@@ -892,6 +900,7 @@ export function AppProvider({ children }) {
     setDenominations({ n2000: 0, n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0, coins: 0 });
     setHasUnsavedChanges(false);
     hasUnsavedChangesRef.current = false;
+    hasUserEditedRef.current = false;
     moduleDirtyRef.current = false;
     currentLoadedShiftKeyRef.current = '';
     cloudHydratedRef.current = false;
@@ -926,8 +935,11 @@ export function AppProvider({ children }) {
   }, [dbReady]);
 
   // Enterprise Supabase Cloud-Only Data Hydration & Strict Isolation on Sign-In / Sign-Out / Account Switch
-  const hydrateFromCloudRow = useCallback((stationRow, uid, isNew = false) => {
+  const hydrateFromCloudRow = useCallback((stationRow, uid, isNew = false, { allowOverwrite = false } = {}) => {
     if (!stationRow || typeof stationRow !== 'object') return;
+    if (!allowOverwrite && (hasUserEditedRef.current || hasUnsavedChangesRef.current)) {
+      return;
+    }
 
     if (stationRow.updated_at) {
       lastSyncedUpdatedAtRef.current = stationRow.updated_at;
@@ -1121,6 +1133,7 @@ export function AppProvider({ children }) {
     if (!nextUid) {
       cloudHydratedRef.current = false;
       setCloudHydrated(false);
+      setCloudBootLoading(false);
       lastSyncedUpdatedAtRef.current = null;
       resetAllWorkspaceStatesClean(Boolean(prevUid), prevUid);
       return;
@@ -1130,6 +1143,7 @@ export function AppProvider({ children }) {
     isHydratingRef.current = true;
     cloudHydratedRef.current = false;
     setCloudHydrated(false);
+    setCloudBootLoading(true);
     lastSyncedUpdatedAtRef.current = null;
 
     const initAndHydrate = async () => {
@@ -1142,7 +1156,7 @@ export function AppProvider({ children }) {
       if (!isMounted) return;
 
       const meta = currentUser || {};
-      if (meta.fuelStationName || meta.ownerName || meta.mobile || meta.gstin) {
+      if ((meta.fuelStationName || meta.ownerName || meta.mobile || meta.gstin) && !hasUserEditedRef.current) {
         setStationProfile(prev => ({
           ...prev,
           fuelStationName: meta.fuelStationName || prev.fuelStationName,
@@ -1156,6 +1170,7 @@ export function AppProvider({ children }) {
 
       // Pure Online Supabase Cloud Fetch from pump_station_data under user_id
       let hydratedOk = false;
+      let loadedInitialDate = false;
       try {
         const { data: stationRow, isNew, error } = await fetchUserStationData(nextUid, {
           fuelStationName: currentUser.fuelStationName,
@@ -1169,15 +1184,18 @@ export function AppProvider({ children }) {
         if (error) {
           showToast('Cloud Connection Error: ' + error, 'error');
         } else if (stationRow && typeof stationRow === 'object') {
-          hydrateFromCloudRow(stationRow, nextUid, isNew);
+          if (!hasUserEditedRef.current && !hasUnsavedChangesRef.current) {
+            hydrateFromCloudRow(stationRow, nextUid, isNew);
+          }
           hydratedOk = true;
         }
 
-        if (dbReady && hydratedOk) {
+        if (dbReady && hydratedOk && !hasUserEditedRef.current && !hasUnsavedChangesRef.current) {
           const targetD = workingStateRef.current.selectedDate || getTodayDateStr();
           const targetS = workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
           currentLoadedShiftKeyRef.current = `${targetD}_${targetS}`;
           await loadDateSnapshot(targetD, targetS, { skipCloudFetch: true });
+          loadedInitialDate = true;
         }
       } catch (err) {
         console.warn('Could not hydrate cloud data:', err);
@@ -1186,14 +1204,22 @@ export function AppProvider({ children }) {
         if (isMounted) {
           cloudHydratedRef.current = hydratedOk;
           setCloudHydrated(hydratedOk);
+          if (!hydratedOk || loadedInitialDate) {
+            setCloudBootLoading(false);
+          }
           scheduleHydrationSettle(200);
         }
       }
     };
 
+    const bootSafetyTimer = setTimeout(() => {
+      if (isMounted) setCloudBootLoading(false);
+    }, 6000);
+
     initAndHydrate();
     return () => {
       isMounted = false;
+      clearTimeout(bootSafetyTimer);
     };
   }, [currentUser?.id]);
 
@@ -1623,9 +1649,12 @@ export function AppProvider({ children }) {
     return archiveEntry;
   }, [currentUser?.id, showToast]);
 
-  // --- DATE-BASED CLOUD-FIRST HISTORICAL RETRIEVAL & CARRY-FORWARD ENGINE ---
-  const loadDateSnapshot = useCallback(async (targetDate, targetShift, { skipCloudFetch = false } = {}) => {
+  // --- DATE-BASED CLOUD-FIRST HISTORICAL RETRIEVAL & STRICT D-1 CARRY-FORWARD ENGINE ---
+  const loadDateSnapshot = useCallback(async (targetDate, targetShift, { skipCloudFetch = false, force = false } = {}) => {
     if (!dbReady) return;
+    if (!force && (hasUserEditedRef.current || hasUnsavedChangesRef.current)) {
+      return;
+    }
     isHydratingRef.current = true;
 
     try {
@@ -1641,13 +1670,20 @@ export function AppProvider({ children }) {
           },
           { createIfMissing: false }
         );
+        if (!force && (hasUserEditedRef.current || hasUnsavedChangesRef.current)) {
+          return;
+        }
         if (error) {
           showToast('Cloud Sync Error: ' + error, 'error');
         } else if (stationRow) {
-          hydrateFromCloudRow(stationRow, currentUser.id, isNew);
+          hydrateFromCloudRow(stationRow, currentUser.id, isNew, { allowOverwrite: force });
           cloudHydratedRef.current = true;
           setCloudHydrated(true);
         }
+      }
+
+      if (!force && (hasUserEditedRef.current || hasUnsavedChangesRef.current)) {
+        return;
       }
 
       const shiftKey = getShiftRecordKey(targetShift);
@@ -1861,30 +1897,24 @@ export function AppProvider({ children }) {
         return;
       }
 
-      // 3. Fresh / New Date with no saved snapshot -> Carry Forward opening values from latest prior cloud shift (or local fallback)
-      let cloudPrevShift = null;
-      try {
-        const targetTag = normalizeShiftTag(targetShift);
-        const map = recordsByDateRef.current || {};
-        const prevCandidates = [];
-        Object.entries(map).forEach(([dKey, dayObj]) => {
-          if (!dayObj || typeof dayObj !== 'object') return;
-          ['dayShift', 'nightShift'].forEach((sKey) => {
-            const rec = dayObj[sKey];
-            if (!rec || typeof rec !== 'object') return;
-            const entryTag = sKey === 'nightShift' ? 'NIGHT' : 'DAY';
-            if (dKey < targetDate || (dKey === targetDate && targetTag === 'NIGHT' && entryTag === 'DAY')) {
-              prevCandidates.push({ sortKey: `${dKey}_${entryTag === 'DAY' ? '0' : '1'}`, rec });
-            }
-          });
-        });
-        if (prevCandidates.length > 0) {
-          prevCandidates.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-          cloudPrevShift = prevCandidates[prevCandidates.length - 1].rec;
-        }
-      } catch (e) {}
+      // 3. Fresh / New Date with no saved snapshot -> Strict D - 1 (prevDate) Closing -> Opening Carry-Forward
+      const prevDateStr = getPreviousCalendarDateStr(targetDate);
+      const prevDayObj = recordsByDateRef.current?.[prevDateStr];
+      let prevDaySnapshot = (prevDayObj && typeof prevDayObj === 'object')
+        ? (prevDayObj[shiftKey] || prevDayObj.nightShift || prevDayObj.dayShift || null)
+        : null;
 
-      const prevSnapshot = cloudPrevShift || await getLatestPreviousShiftSnapshot(targetDate, targetShift);
+      if (!prevDaySnapshot) {
+        const { snapshot: rawPrevSnap, isExact: prevExact } = await getShiftSnapshotForDate(prevDateStr, targetShift);
+        const archPrev = rawPrevSnap?.snapshot || rawPrevSnap;
+        if (prevExact && archPrev) {
+          prevDaySnapshot = archPrev;
+        }
+      }
+
+      if (!force && (hasUserEditedRef.current || hasUnsavedChangesRef.current)) {
+        return;
+      }
 
       // Check user-scoped cloud master configured nozzles & explicit MPD filter
       const hasExplicitMpdConfig = mpdConfigExplicitRef.current && Array.isArray(mpdConfigsRef.current);
@@ -1904,26 +1934,49 @@ export function AppProvider({ children }) {
       }
       masterConfigNozzles = filterToAllowedMpds(masterConfigNozzles);
 
-      // Carry forward nozzle opening readings (never re-inject deleted MPDs)
-      const prevNozzleList = prevSnapshot?.sectionA_Nozzles || prevSnapshot?.nozzles || prevSnapshot?.nozzle_readings;
-      const filteredPrevNozzles = filterToAllowedMpds(prevNozzleList);
-      let prevNozzles = filteredPrevNozzles.length > 0 ? filteredPrevNozzles : masterConfigNozzles;
-
-      if (prevNozzles.length === 0 && !hasExplicitMpdConfig) {
-        const allDbNozzles = await db.nozzleReadings.toArray();
-        if (allDbNozzles.length > 0) {
-          prevNozzles = allDbNozzles.slice(-4);
-        }
+      // Strict D - 1 lookup map matched by normalized Nozzle ID (N1, N2, etc.)
+      const prevNozzleList = prevDaySnapshot
+        ? (prevDaySnapshot.sectionA_Nozzles || prevDaySnapshot.nozzles || prevDaySnapshot.nozzle_readings || [])
+        : [];
+      const hasPrevDayRecord = Boolean(prevDaySnapshot);
+      const prevByNozzleId = new Map();
+      if (hasPrevDayRecord && Array.isArray(prevNozzleList)) {
+        prevNozzleList.forEach((pn, pIdx) => {
+          const cleanId = String(pn?.nozzleId || pn?.id || `N${pIdx + 1}`)
+            .replace(/\s*\((MS|HSD|XP|CNG|Petrol|Diesel|Speed)\)\s*/gi, '')
+            .trim()
+            .toUpperCase();
+          if (cleanId) prevByNozzleId.set(cleanId, pn);
+        });
       }
 
-      if (prevNozzles.length > 0) {
-        const carriedNozzles = prevNozzles.map(n => {
-          const closing = parseFloat(n.closingReading) || parseFloat(n.openingReading) || 0;
+      const filteredPrevNozzles = filterToAllowedMpds(prevNozzleList);
+      const baseNozzles = masterConfigNozzles.length > 0 ? masterConfigNozzles : filteredPrevNozzles;
+
+      if (baseNozzles.length > 0) {
+        const carriedNozzles = baseNozzles.map((n, idx) => {
+          const cleanNozzleId = String(n?.nozzleId || n?.id || `N${idx + 1}`)
+            .replace(/\s*\((MS|HSD|XP|CNG|Petrol|Diesel|Speed)\)\s*/gi, '')
+            .trim();
+          const matchedPrev = hasPrevDayRecord ? prevByNozzleId.get(cleanNozzleId.toUpperCase()) : null;
+
+          let nextOpening = '';
+          if (matchedPrev) {
+            const rawClosing = matchedPrev.closingReading ?? matchedPrev.closingMeter;
+            const hasNumericClosing =
+              rawClosing !== undefined &&
+              rawClosing !== null &&
+              rawClosing !== '' &&
+              !Number.isNaN(Number(rawClosing));
+            nextOpening = hasNumericClosing ? Number(rawClosing) : '';
+          }
+
           return {
             ...n,
+            nozzleId: cleanNozzleId || n.nozzleId,
             date: targetDate,
-            openingReading: closing,
-            closingReading: 0,
+            openingReading: nextOpening,
+            closingReading: '',
             testingLitres: 0,
             salesLitres: 0,
             totalAmount: 0
@@ -1937,16 +1990,16 @@ export function AppProvider({ children }) {
         const msRate = rates['Motor Spirit (Petrol)'] || 0;
         const hsdRate = rates['High Speed Diesel'] || 0;
         const default4 = [
-          { date: targetDate, mpdId: 'MPD-1', nozzleId: 'N1', productName: 'Motor Spirit (Petrol)', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: msRate, totalAmount: 0 },
-          { date: targetDate, mpdId: 'MPD-1', nozzleId: 'N2', productName: 'Motor Spirit (Petrol)', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: msRate, totalAmount: 0 },
-          { date: targetDate, mpdId: 'MPD-1', nozzleId: 'N3', productName: 'High Speed Diesel', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: hsdRate, totalAmount: 0 },
-          { date: targetDate, mpdId: 'MPD-1', nozzleId: 'N4', productName: 'High Speed Diesel', openingReading: 0, closingReading: 0, testingLitres: 0, salesLitres: 0, rate: hsdRate, totalAmount: 0 }
+          { date: targetDate, mpdId: 'MPD-1', nozzleId: 'N1', productName: 'Motor Spirit (Petrol)', openingReading: '', closingReading: '', testingLitres: 0, salesLitres: 0, rate: msRate, totalAmount: 0 },
+          { date: targetDate, mpdId: 'MPD-1', nozzleId: 'N2', productName: 'Motor Spirit (Petrol)', openingReading: '', closingReading: '', testingLitres: 0, salesLitres: 0, rate: msRate, totalAmount: 0 },
+          { date: targetDate, mpdId: 'MPD-1', nozzleId: 'N3', productName: 'High Speed Diesel', openingReading: '', closingReading: '', testingLitres: 0, salesLitres: 0, rate: hsdRate, totalAmount: 0 },
+          { date: targetDate, mpdId: 'MPD-1', nozzleId: 'N4', productName: 'High Speed Diesel', openingReading: '', closingReading: '', testingLitres: 0, salesLitres: 0, rate: hsdRate, totalAmount: 0 }
         ];
         setNozzles(default4);
       }
 
-      // Carry forward tank dips
-      const prevDips = prevSnapshot?.tankDips || prevSnapshot?.dips || prevSnapshot?.tanks;
+      // Carry forward tank dips only if strict D - 1 snapshot exists
+      const prevDips = prevDaySnapshot ? (prevDaySnapshot.tankDips || prevDaySnapshot.dips || prevDaySnapshot.tanks) : null;
       if (prevDips && typeof prevDips === 'object') {
         setDips(prevDips);
       }
@@ -1968,11 +2021,11 @@ export function AppProvider({ children }) {
             'Speed Petrol': parseRate(savedRates['Speed Petrol'] ?? savedRates['XP Premium Petrol']),
             'CNG': parseRate(savedRates['CNG'])
           });
-        } else if (prevSnapshot && prevSnapshot.fuelRates) {
-          setRates(prevSnapshot.fuelRates);
+        } else if (prevDaySnapshot && prevDaySnapshot.fuelRates) {
+          setRates(prevDaySnapshot.fuelRates);
         }
-      } else if (prevSnapshot && prevSnapshot.fuelRates) {
-        setRates(prevSnapshot.fuelRates);
+      } else if (prevDaySnapshot && prevDaySnapshot.fuelRates) {
+        setRates(prevDaySnapshot.fuelRates);
       }
 
       // Operational Tables reset to clean 100% Zero-State
@@ -2001,8 +2054,11 @@ export function AppProvider({ children }) {
     if (!dbReady || !currentUser?.id || !cloudHydrated) return;
     const shiftKey = `${selectedDate}_${activeShift}`;
     if (currentLoadedShiftKeyRef.current === shiftKey) return;
+    const isInitialDateHydration = currentLoadedShiftKeyRef.current === '';
     currentLoadedShiftKeyRef.current = shiftKey;
-    loadDateSnapshot(selectedDate, activeShift);
+    loadDateSnapshot(selectedDate, activeShift, { skipCloudFetch: isInitialDateHydration }).finally(() => {
+      setCloudBootLoading(false);
+    });
   }, [dbReady, currentUser?.id, cloudHydrated, selectedDate, activeShift, loadDateSnapshot]);
 
   // --- CROSS-DEVICE REAL-TIME & TAB-FOCUS SYNC (STRICT user.id SCOPING) ---
@@ -2015,7 +2071,7 @@ export function AppProvider({ children }) {
 
     const refreshFromCloudIfSafe = async (reason = 'focus') => {
       if (!isMounted || !uid) return;
-      if (hasUnsavedChangesRef.current || isHydratingRef.current) return;
+      if (hasUserEditedRef.current || hasUnsavedChangesRef.current || isHydratingRef.current) return;
       const now = Date.now();
       if (now - lastFocusSyncAt < 2000) return;
       lastFocusSyncAt = now;
@@ -2051,13 +2107,13 @@ export function AppProvider({ children }) {
           return;
         }
 
-        if (hasUnsavedChangesRef.current) return;
+        if (hasUserEditedRef.current || hasUnsavedChangesRef.current) return;
         isHydratingRef.current = true;
         hydrateFromCloudRow(stationRow, uid, isNew);
         cloudHydratedRef.current = true;
         setCloudHydrated(true);
 
-        if (dbReady) {
+        if (dbReady && !hasUserEditedRef.current && !hasUnsavedChangesRef.current) {
           const targetD = workingStateRef.current.selectedDate || getTodayDateStr();
           const targetS = workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
           currentLoadedShiftKeyRef.current = `${targetD}_${targetS}`;
@@ -2111,13 +2167,14 @@ export function AppProvider({ children }) {
             ) {
               return;
             }
-            if (hasUnsavedChangesRef.current || isHydratingRef.current) {
+            if (hasUserEditedRef.current || hasUnsavedChangesRef.current || isHydratingRef.current) {
               return;
             }
 
             try {
               const unpacked = unpackStationRow(pgPayload.new);
               if (!unpacked) return;
+              if (hasUserEditedRef.current || hasUnsavedChangesRef.current) return;
               setScopedLocalData(uid, 'data', unpacked);
               if (unpacked.staff_attendance) {
                 setScopedLocalData(uid, 'staff_attendance', unpacked.staff_attendance);
@@ -2131,7 +2188,7 @@ export function AppProvider({ children }) {
               cloudHydratedRef.current = true;
               setCloudHydrated(true);
 
-              if (dbReady) {
+              if (dbReady && !hasUserEditedRef.current && !hasUnsavedChangesRef.current) {
                 const targetD = workingStateRef.current.selectedDate || getTodayDateStr();
                 const targetS = workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
                 currentLoadedShiftKeyRef.current = `${targetD}_${targetS}`;
@@ -2225,14 +2282,20 @@ export function AppProvider({ children }) {
     };
   }, []);
 
-  const markWorkspaceClean = useCallback((overrides = {}) => {
+  const markWorkspaceClean = useCallback((overrides = {}, { preserveUserEdits = false } = {}) => {
     if (hydrateSettleTimerRef.current) {
       clearTimeout(hydrateSettleTimerRef.current);
       hydrateSettleTimerRef.current = null;
     }
+    if (preserveUserEdits && (hasUserEditedRef.current || hasUnsavedChangesRef.current)) {
+      isDirtyCheckReadyRef.current = true;
+      isHydratingRef.current = false;
+      return lastSavedSnapshotRef.current;
+    }
     const snap = buildWorkspaceSnapshot(overrides);
     lastSavedSnapshotRef.current = snap;
     setLastSavedSnapshot(snap);
+    hasUserEditedRef.current = false;
     moduleDirtyRef.current = false;
     setHasUnsavedChanges(false);
     isDirtyCheckReadyRef.current = true;
@@ -2243,7 +2306,7 @@ export function AppProvider({ children }) {
   function scheduleHydrationSettle(delayMs = 150) {
     if (hydrateSettleTimerRef.current) clearTimeout(hydrateSettleTimerRef.current);
     hydrateSettleTimerRef.current = setTimeout(() => {
-      markWorkspaceClean();
+      markWorkspaceClean({}, { preserveUserEdits: true });
     }, delayMs);
   }
 
@@ -2254,7 +2317,7 @@ export function AppProvider({ children }) {
   }, []);
 
   const markDirty = useCallback(() => {
-    if (isHydratingRef.current || !isDirtyCheckReadyRef.current) return;
+    hasUserEditedRef.current = true;
     moduleDirtyRef.current = true;
     setHasUnsavedChanges(true);
   }, []);
@@ -2300,6 +2363,7 @@ export function AppProvider({ children }) {
     }
 
     if (changed) {
+      hasUserEditedRef.current = true;
       setHasUnsavedChanges(true);
     } else if (!moduleDirtyRef.current) {
       setHasUnsavedChanges(false);
@@ -2606,6 +2670,7 @@ export function AppProvider({ children }) {
       }
     }
 
+    hasUserEditedRef.current = false;
     moduleDirtyRef.current = false;
     setHasUnsavedChanges(false);
     isHydratingRef.current = false;
@@ -2838,6 +2903,7 @@ export function AppProvider({ children }) {
         setActiveTab,
         // Excel-Style Unsaved Changes Guard
         hasUnsavedChanges,
+        hasUserEditedRef,
         setHasUnsavedChanges,
         lastSavedSnapshot,
         markDirty,
@@ -2869,6 +2935,7 @@ export function AppProvider({ children }) {
         dbReady,
         cloudHydrated,
         isCloudHydrated: cloudHydrated,
+        cloudBootLoading,
         showToast,
         toastMessage,
         isLocked,
@@ -3076,6 +3143,7 @@ export function useApp() {
       loadArchiveReportIntoRojmel: async () => {},
       dbReady: true,
       cloudHydrated: true,
+      cloudBootLoading: false,
       isLocked: false,
       setIsLocked: () => {},
       fuelStockState: {
@@ -3131,6 +3199,7 @@ export function useApp() {
       setCustomerList: () => {},
       loadDateSnapshot: async () => {},
       hasUnsavedChanges: false,
+      hasUserEditedRef: { current: false },
       isCloudHydrated: false,
       setHasUnsavedChanges: () => {},
       lastSavedSnapshot: null,
