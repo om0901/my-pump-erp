@@ -47,7 +47,8 @@ import {
   X,
   FolderArchive,
   FileText,
-  Settings
+  Settings,
+  RefreshCw
 } from 'lucide-react';
 import NumericInput from '../common/NumericInput';
 import CashDenominationModal from '../common/CashDenominationModal';
@@ -1541,6 +1542,93 @@ export default function MasterDailySheet() {
     } catch (err) {
       console.error('Handled action error in handleDeleteMpd:', err);
       showToast('Error removing MPD: ' + (err?.message || 'Unknown error'), 'error');
+    }
+  };
+
+  const handleReloadMpdFromPreviousDay = (targetMpdId, e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (e && e.stopPropagation) e.stopPropagation();
+    try {
+      const currentActiveDate = String(activeWorkingDate || selectedDate || '').slice(0, 10);
+      if (!currentActiveDate) return;
+
+      const [ay, am, ad] = currentActiveDate.split('-').map(Number);
+      const prevD = new Date(ay, (am || 1) - 1, (ad || 1) - 1);
+      const prevDateStr = `${prevD.getFullYear()}-${String(prevD.getMonth() + 1).padStart(2, '0')}-${String(prevD.getDate()).padStart(2, '0')}`;
+      const prevDisplayDate = formatDateDDMMYYYY(prevDateStr);
+
+      const prevDayObj = recordsByDate?.[prevDateStr];
+      const shiftKey = activeShift && String(activeShift).toLowerCase().includes('night') ? 'nightShift' : 'dayShift';
+      const prevDayRec = (prevDayObj && typeof prevDayObj === 'object')
+        ? (prevDayObj[shiftKey] || prevDayObj.nightShift || prevDayObj.dayShift || null)
+        : null;
+
+      const rawPrevAllNozzles = prevDayRec
+        ? (prevDayRec.sectionA_Nozzles || prevDayRec.nozzles || prevDayRec.nozzle_readings || [])
+        : [];
+      const prevMpdNozzles = Array.isArray(rawPrevAllNozzles)
+        ? rawPrevAllNozzles.filter((n, idx) => getMpdIdForNozzle(n, idx) === targetMpdId)
+        : [];
+
+      if (!prevDayRec || prevMpdNozzles.length === 0) {
+        showToast(`No saved data found for previous day (${prevDisplayDate})`, 'warning');
+        return;
+      }
+
+      const clonedPrevNozzles = JSON.parse(JSON.stringify(prevMpdNozzles));
+      const currentList = Array.isArray(nozzles) ? nozzles : [];
+      const currentMpdNozzles = currentList.filter((n, idx) => getMpdIdForNozzle(n, idx) === targetMpdId);
+
+      const reloadedNozzles = clonedPrevNozzles.map((pn, idx) => {
+        const cleanNozzleId = String(pn?.nozzleId || pn?.id || `N${idx + 1}`)
+          .replace(/\s*\((MS|HSD|XP|CNG|Petrol|Diesel|Speed)\)\s*/gi, '')
+          .trim();
+        const prodName = pn?.productName || 'Motor Spirit (Petrol)';
+        const activeProdRate = parseFloat(getProductRate(prodName)) || 0;
+        const existingMatch = currentMpdNozzles.find(
+          cn => String(cn?.nozzleId || '').replace(/\s*\((MS|HSD|XP|CNG|Petrol|Diesel|Speed)\)\s*/gi, '').trim().toUpperCase() === cleanNozzleId.toUpperCase()
+        ) || currentMpdNozzles[idx];
+        const existingRate = parseFloat(existingMatch?.rate) || 0;
+        const resolvedRate = activeProdRate > 0 ? activeProdRate : (existingRate > 0 ? existingRate : (parseFloat(pn?.rate) || 0));
+
+        return {
+          _localId: Date.now() + Math.random() + idx,
+          date: currentActiveDate,
+          mpdId: targetMpdId,
+          nozzleId: cleanNozzleId || `N${idx + 1}`,
+          productName: prodName,
+          openingReading: Number(pn?.closingReading ?? pn?.closingMeter) || 0,
+          closingReading: 0,
+          testingLitres: 0,
+          salesLitres: 0,
+          rate: resolvedRate,
+          totalAmount: 0,
+          shiftId: activeShift
+        };
+      });
+
+      setNozzles(prev => {
+        const cur = Array.isArray(prev) ? prev : [];
+        const firstIdx = cur.findIndex((n, i) => getMpdIdForNozzle(n, i) === targetMpdId);
+        const others = cur.filter((n, i) => getMpdIdForNozzle(n, i) !== targetMpdId);
+        if (firstIdx === -1) {
+          return [...others, ...reloadedNozzles];
+        }
+        const beforeCount = cur.slice(0, firstIdx).filter((n, i) => getMpdIdForNozzle(n, i) !== targetMpdId).length;
+        return [
+          ...others.slice(0, beforeCount),
+          ...reloadedNozzles,
+          ...others.slice(beforeCount)
+        ];
+      });
+
+      if (typeof markDirty === 'function') {
+        markDirty();
+      }
+      showToast(`MPD reloaded from ${prevDisplayDate}`, 'success');
+    } catch (err) {
+      console.error('Handled action error in handleReloadMpdFromPreviousDay:', err);
+      showToast('Error reloading MPD: ' + (err?.message || 'Unknown error'), 'error');
     }
   };
 
@@ -3167,6 +3255,15 @@ export default function MasterDailySheet() {
                     <span className="bg-[#0284C7] text-white border border-sky-400/40 text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-2xs">
                       {mpdNozzles.length} Nozzles
                     </span>
+                    <button
+                      type="button"
+                      onClick={(e) => handleReloadMpdFromPreviousDay(mpdId, e)}
+                      className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/30 text-[11px] font-semibold transition-all active:scale-95 cursor-pointer"
+                      title="Reload this MPD's nozzles & opening meters from previous day (D-1)"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Reload</span>
+                    </button>
                   </div>
 
                   <div className="flex items-center gap-1.5">
