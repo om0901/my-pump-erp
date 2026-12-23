@@ -89,6 +89,18 @@ function getPreviousCalendarDateStr(dateStr) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function deepClone(val) {
+  if (val === null || val === undefined || typeof val !== 'object') return val;
+  try {
+    if (typeof structuredClone === 'function') return structuredClone(val);
+  } catch {}
+  try {
+    return JSON.parse(JSON.stringify(val));
+  } catch {
+    return val;
+  }
+}
+
 export function AppProvider({ children }) {
   // AuthContext is available here because AppProvider is nested inside AuthProvider
   const { currentUser, setCurrentUser, logout } = useAuth();
@@ -113,6 +125,8 @@ export function AppProvider({ children }) {
   const hasUnsavedChangesRef = useRef(false);
   hasUnsavedChangesRef.current = hasUnsavedChanges;
   const hasUserEditedRef = useRef(false);
+  const activeLoadedDateRef = useRef(null);
+  const dateLoadSeqRef = useRef(0);
   const lastSavedSnapshotRef = useRef(null);
   const isHydratingRef = useRef(true);
   const isDirtyCheckReadyRef = useRef(false);
@@ -298,6 +312,10 @@ export function AppProvider({ children }) {
   const [customerLedgerState, setCustomerLedgerState] = useState([]);
 
   const syncCreditorPayment = useCallback((entries) => {
+    const curDate = workingStateRef.current.selectedDate || selectedDate;
+    if (isHydratingRef.current || (activeLoadedDateRef.current && activeLoadedDateRef.current !== curDate)) {
+      return;
+    }
     if (!entries) {
       setCustomerLedgerState(prev => prev.length === 0 ? prev : []);
       return;
@@ -316,14 +334,14 @@ export function AppProvider({ children }) {
           customerId: j.customerId,
           partyId: j.customerId,
           customerName: j.customerName,
-          date: selectedDate,
+          date: curDate,
           type: 'CREDIT',
           amount: parseFloat(j.amount) || 0,
           litres: 0,
           rate: 0,
           vehicleNo: displayMode,
           paymentMode: displayMode,
-          notes: `${displayMode} - Shift Collection (${selectedDate})`,
+          notes: `${displayMode} - Shift Collection (${curDate})`,
           isLive: true
         };
       });
@@ -332,7 +350,7 @@ export function AppProvider({ children }) {
       if (JSON.stringify(prev) === JSON.stringify(formatted)) return prev;
       try {
         window.dispatchEvent(new CustomEvent('live_customer_ledger_update', {
-          detail: { date: selectedDate, entries: formatted }
+          detail: { date: curDate, entries: formatted }
         }));
       } catch (e) {}
       return formatted;
@@ -860,6 +878,7 @@ export function AppProvider({ children }) {
     setPumpExpenseCategories([]);
     setBankAccountsMaster([]);
     setCustomerList([]);
+    setLedgerEntries([]);
     setCustomerLedgerState([]);
     setFuelStockState({
       'PETROL (MS)': { openingStock: 0, receivedStock: 0, salesLitres: 0, totalStock: 0, closingStock: 0 },
@@ -901,6 +920,7 @@ export function AppProvider({ children }) {
     setHasUnsavedChanges(false);
     hasUnsavedChangesRef.current = false;
     hasUserEditedRef.current = false;
+    activeLoadedDateRef.current = null;
     moduleDirtyRef.current = false;
     currentLoadedShiftKeyRef.current = '';
     cloudHydratedRef.current = false;
@@ -935,7 +955,7 @@ export function AppProvider({ children }) {
   }, [dbReady]);
 
   // Enterprise Supabase Cloud-Only Data Hydration & Strict Isolation on Sign-In / Sign-Out / Account Switch
-  const hydrateFromCloudRow = useCallback((stationRow, uid, isNew = false, { allowOverwrite = false } = {}) => {
+  const hydrateFromCloudRow = useCallback((stationRow, uid, isNew = false, { allowOverwrite = false, skipShiftWorkingFields = false } = {}) => {
     if (!stationRow || typeof stationRow !== 'object') return;
     if (!allowOverwrite && (hasUserEditedRef.current || hasUnsavedChangesRef.current)) {
       return;
@@ -979,9 +999,11 @@ export function AppProvider({ children }) {
         ...n,
         nozzleId: String(n?.nozzleId || `N${idx + 1}`).replace(/\s*\((MS|HSD|XP|CNG|Petrol|Diesel|Speed)\)\s*/gi, '').trim()
       }));
-      setNozzles(cleanNozzles);
+      if (!skipShiftWorkingFields) {
+        setNozzles(deepClone(cleanNozzles));
+      }
       setScopedLocalData(uid, 'pump_nozzle_master_config', cleanNozzles);
-    } else if (isNew) {
+    } else if (isNew && !skipShiftWorkingFields) {
       setNozzles([]);
     }
 
@@ -1012,9 +1034,11 @@ export function AppProvider({ children }) {
     const defaultDips = { msDipCm: 0, msDipLiters: 0, hsdDipCm: 0, hsdDipLiters: 0, speedDipCm: 0, speedDipLiters: 0 };
     if (stationRow.dip_levels && typeof stationRow.dip_levels === 'object') {
       const mergedDips = { ...defaultDips, ...stationRow.dip_levels };
-      setDips(mergedDips);
+      if (!skipShiftWorkingFields) {
+        setDips(deepClone(mergedDips));
+      }
       setScopedLocalData(uid, 'pump_last_dip_levels', mergedDips);
-    } else if (isNew) {
+    } else if (isNew && !skipShiftWorkingFields) {
       setDips(defaultDips);
     }
 
@@ -1042,9 +1066,33 @@ export function AppProvider({ children }) {
       setBankAccountsMaster([]);
     }
 
-    if (Array.isArray(stationRow.other_accounts?.parties)) {
-      setCustomerList(stationRow.other_accounts.parties);
-      setScopedLocalData(uid, 'parties', stationRow.other_accounts.parties);
+    const cloudParties =
+      (Array.isArray(stationRow.debit_credit_ledger?.parties) ? stationRow.debit_credit_ledger.parties : null) ??
+      (Array.isArray(stationRow.other_accounts?.parties) ? stationRow.other_accounts.parties : null) ??
+      (isNew ? [] : null);
+    const cloudLedgerEntries =
+      (Array.isArray(stationRow.debit_credit_ledger?.entries) ? stationRow.debit_credit_ledger.entries : null) ??
+      (isNew ? [] : null);
+
+    if (Array.isArray(cloudParties)) {
+      const clonedParties = deepClone(cloudParties);
+      setCustomerList(clonedParties);
+      setScopedLocalData(uid, 'parties', clonedParties);
+      saveMasterParties(clonedParties, uid);
+    }
+    if (Array.isArray(cloudLedgerEntries)) {
+      const clonedEntries = deepClone(cloudLedgerEntries);
+      setLedgerEntries(clonedEntries);
+      setScopedLocalData(uid, 'debit_credit_ledger', {
+        parties: Array.isArray(cloudParties) ? deepClone(cloudParties) : customerListRef.current,
+        entries: clonedEntries
+      });
+    }
+    if (Array.isArray(cloudParties) || Array.isArray(cloudLedgerEntries)) {
+      try {
+        window.dispatchEvent(new Event('pump_parties_updated'));
+        window.dispatchEvent(new Event('ledger_updated'));
+      } catch (e) {}
     }
 
     const cloudStaff =
@@ -1079,7 +1127,7 @@ export function AppProvider({ children }) {
       (stationRow.daily_records && typeof stationRow.daily_records === 'object' ? stationRow.daily_records : null) ||
       (stationRow.other_accounts?.dailyRecords && typeof stationRow.other_accounts.dailyRecords === 'object' ? stationRow.other_accounts.dailyRecords : null);
     if (cloudDailyRecords) {
-      const mergedRecords = { ...cloudDailyRecords };
+      const mergedRecords = deepClone(cloudDailyRecords);
       recordsByDateRef.current = mergedRecords;
       setRecordsByDate(mergedRecords);
       setScopedLocalData(uid, 'records_by_date', mergedRecords);
@@ -1366,7 +1414,61 @@ export function AppProvider({ children }) {
     n2000: 0, n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0, coins: 0
   });
 
-  const [customerList, setCustomerList] = useState([]);
+  const [customerList, setCustomerListState] = useState([]);
+  const customerListRef = useRef([]);
+  const setCustomerList = useCallback((valOrUpdater) => {
+    setCustomerListState(prev => {
+      const next = typeof valOrUpdater === 'function' ? valOrUpdater(prev) : valOrUpdater;
+      const safe = Array.isArray(next) ? deepClone(next) : [];
+      customerListRef.current = safe;
+      return safe;
+    });
+  }, []);
+
+  const [ledgerEntries, setLedgerEntriesState] = useState([]);
+  const ledgerEntriesRef = useRef([]);
+  const setLedgerEntries = useCallback((valOrUpdater) => {
+    setLedgerEntriesState(prev => {
+      const next = typeof valOrUpdater === 'function' ? valOrUpdater(prev) : valOrUpdater;
+      const safe = Array.isArray(next) ? deepClone(next) : [];
+      ledgerEntriesRef.current = safe;
+      return safe;
+    });
+  }, []);
+
+  const updateDebitCreditLedger = useCallback(async (nextParties, nextEntries, { syncCloud = true } = {}) => {
+    const uid = currentUser?.id;
+    const safeParties = Array.isArray(nextParties) ? deepClone(nextParties) : deepClone(customerListRef.current);
+    const safeEntries = Array.isArray(nextEntries) ? deepClone(nextEntries) : deepClone(ledgerEntriesRef.current);
+
+    setCustomerList(safeParties);
+    setLedgerEntries(safeEntries);
+
+    if (uid) {
+      setScopedLocalData(uid, 'parties', safeParties);
+      setScopedLocalData(uid, 'debit_credit_ledger', { parties: safeParties, entries: safeEntries });
+    }
+    try {
+      await saveMasterParties(safeParties, uid);
+    } catch (e) {}
+
+    if (syncCloud && uid && (cloudHydratedRef.current || isUserCloudHydrated(uid))) {
+      const res = await upsertUserStationData(uid, {
+        debitCreditLedger: { parties: safeParties, entries: safeEntries },
+        customerList: safeParties,
+        ledgerEntries: safeEntries
+      }).catch((err) => ({ success: false, error: err?.message || 'Cloud save failed' }));
+      if (res?.updatedAt) {
+        lastSyncedUpdatedAtRef.current = res.updatedAt;
+      }
+      if (!res?.success && res?.error) {
+        showToast('Cloud Save Failed: ' + res.error, 'error');
+      }
+      return res;
+    }
+
+    return { success: true };
+  }, [currentUser?.id, setCustomerList, setLedgerEntries, showToast]);
 
   // --- INITIAL SEED & RECTIFICATION ---
   useEffect(() => {
@@ -1398,8 +1500,14 @@ export function AppProvider({ children }) {
 
   const loadCustomerList = async () => {
     try {
+      const uid = currentUser?.id;
+      const scopedLedger = uid ? getScopedLocalData(uid, 'debit_credit_ledger', null) : null;
+      if (Array.isArray(scopedLedger?.parties) && scopedLedger.parties.length > 0) {
+        setCustomerList(scopedLedger.parties);
+        return;
+      }
       const dbCusts = await db.customers.toArray();
-      const masterParties = getMasterParties();
+      const masterParties = getMasterParties(uid);
       
       const mergedMap = new Map();
       for (const p of masterParties) {
@@ -1415,16 +1523,22 @@ export function AppProvider({ children }) {
       const finalParties = Array.from(mergedMap.values());
       setCustomerList(finalParties);
     } catch (err) {
-      setCustomerList(getMasterParties());
+      setCustomerList(getMasterParties(currentUser?.id));
     }
   };
 
   useEffect(() => {
     let isMounted = true;
     const syncParties = () => {
-      if (!isMounted) return;
-      const current = getMasterParties(currentUser?.id);
-      setCustomerList(prev => (JSON.stringify(prev) === JSON.stringify(current) ? prev : current));
+      if (!isMounted || !currentUser?.id) return;
+      const scopedLedger = getScopedLocalData(currentUser.id, 'debit_credit_ledger', null);
+      const scopedParties = getScopedLocalData(currentUser.id, 'parties', null);
+      const current = Array.isArray(scopedParties)
+        ? scopedParties
+        : (Array.isArray(scopedLedger?.parties) ? scopedLedger.parties : null);
+      if (Array.isArray(current)) {
+        setCustomerList(prev => (JSON.stringify(prev) === JSON.stringify(current) ? prev : current));
+      }
     };
 
     window.addEventListener('pump_parties_updated', syncParties);
@@ -1533,12 +1647,12 @@ export function AppProvider({ children }) {
     const currentMap = recordsByDateRef.current || {};
     const prevDateObj = (currentMap[dateKey] && typeof currentMap[dateKey] === 'object') ? currentMap[dateKey] : {};
     const updatedDateObj = {
-      ...prevDateObj,
-      [shiftKey]: cleanShiftEntry,
-      ...(extraDateFields.otherAccounts !== undefined ? { otherAccounts: extraDateFields.otherAccounts } : {}),
-      ...(extraDateFields.bankHisab !== undefined ? { bankHisab: extraDateFields.bankHisab } : {}),
-      ...(extraDateFields.staffAttendance !== undefined ? { staffAttendance: extraDateFields.staffAttendance } : {}),
-      ...(extraDateFields.lubricantsDaily !== undefined ? { lubricantsDaily: extraDateFields.lubricantsDaily } : {})
+      ...deepClone(prevDateObj),
+      [shiftKey]: deepClone({ ...cleanShiftEntry, date: dateKey }),
+      ...(extraDateFields.otherAccounts !== undefined ? { otherAccounts: deepClone(extraDateFields.otherAccounts) } : {}),
+      ...(extraDateFields.bankHisab !== undefined ? { bankHisab: deepClone(extraDateFields.bankHisab) } : {}),
+      ...(extraDateFields.staffAttendance !== undefined ? { staffAttendance: deepClone(extraDateFields.staffAttendance) } : {}),
+      ...(extraDateFields.lubricantsDaily !== undefined ? { lubricantsDaily: deepClone(extraDateFields.lubricantsDaily) } : {})
     };
 
     const nextMap = {
@@ -1547,6 +1661,7 @@ export function AppProvider({ children }) {
     };
     recordsByDateRef.current = nextMap;
     setRecordsByDate(nextMap);
+    activeLoadedDateRef.current = dateKey;
 
     if (currentUser?.id) {
       setScopedLocalData(currentUser.id, 'records_by_date', nextMap);
@@ -1655,6 +1770,8 @@ export function AppProvider({ children }) {
     if (!force && (hasUserEditedRef.current || hasUnsavedChangesRef.current)) {
       return;
     }
+    const loadSeq = ++dateLoadSeqRef.current;
+    activeLoadedDateRef.current = null;
     isHydratingRef.current = true;
 
     try {
@@ -1670,18 +1787,23 @@ export function AppProvider({ children }) {
           },
           { createIfMissing: false }
         );
+        if (dateLoadSeqRef.current !== loadSeq) return;
         if (!force && (hasUserEditedRef.current || hasUnsavedChangesRef.current)) {
           return;
         }
         if (error) {
           showToast('Cloud Sync Error: ' + error, 'error');
         } else if (stationRow) {
-          hydrateFromCloudRow(stationRow, currentUser.id, isNew, { allowOverwrite: force });
+          hydrateFromCloudRow(stationRow, currentUser.id, isNew, {
+            allowOverwrite: force,
+            skipShiftWorkingFields: true
+          });
           cloudHydratedRef.current = true;
           setCloudHydrated(true);
         }
       }
 
+      if (dateLoadSeqRef.current !== loadSeq) return;
       if (!force && (hasUserEditedRef.current || hasUnsavedChangesRef.current)) {
         return;
       }
@@ -1690,17 +1812,19 @@ export function AppProvider({ children }) {
       const dateRecordShift = recordsByDateRef.current?.[targetDate]?.[shiftKey] || null;
 
       // 1. Check Supabase daily_records[targetDate][shiftKey] first, then offline snapshot fallback
-      let exactSnapshot = dateRecordShift || null;
+      let exactSnapshot = dateRecordShift ? deepClone(dateRecordShift) : null;
       if (!exactSnapshot) {
         const { snapshot: rawSnapshot, isExact } = await getShiftSnapshotForDate(targetDate, targetShift);
         const archivedSnap = rawSnapshot?.snapshot || rawSnapshot;
         if (isExact && archivedSnap) {
-          exactSnapshot = archivedSnap;
+          exactSnapshot = deepClone(archivedSnap);
         }
       }
 
+      if (dateLoadSeqRef.current !== loadSeq) return;
+
       if (exactSnapshot) {
-        // Hydrate full state from exact date record / archived shift snapshot
+        // Hydrate full state from strict deep-cloned exact date record / archived shift snapshot
         const rawNozzles = exactSnapshot.sectionA_Nozzles || exactSnapshot.nozzles || exactSnapshot.nozzle_readings || [];
         if (Array.isArray(rawNozzles) && rawNozzles.length > 0) {
           const sanitizedNozzles = rawNozzles.map((n, idx) => {
@@ -1715,7 +1839,8 @@ export function AppProvider({ children }) {
             if (!safeMpdId) safeMpdId = `MPD-${Math.max(1, Math.floor(idx / 4) + 1)}`;
 
             return {
-              ...n,
+              ...deepClone(n),
+              date: targetDate,
               mpdId: safeMpdId,
               nozzleId: String(n?.nozzleId || n?.id || `N${idx + 1}`).replace(/\s*\((MS|HSD|XP|CNG|Petrol|Diesel|Speed)\)\s*/gi, '').trim(),
               productName: n?.productName || 'Motor Spirit (Petrol)',
@@ -1740,14 +1865,14 @@ export function AppProvider({ children }) {
           hsdDipLiters: 0,
           speedDipCm: 0,
           speedDipLiters: 0,
-          ...(typeof dipVal === 'object' && dipVal !== null ? dipVal : {})
+          ...(typeof dipVal === 'object' && dipVal !== null ? deepClone(dipVal) : {})
         });
 
         const rateVal = exactSnapshot.fuelRates || exactSnapshot.fuel_rates || exactSnapshot.rates;
         if (rateVal && typeof rateVal === 'object') {
           setRates(prev => ({
             ...prev,
-            ...rateVal
+            ...deepClone(rateVal)
           }));
         }
 
@@ -1775,43 +1900,42 @@ export function AppProvider({ children }) {
                 const isRegistered = nameKey && registeredLubeNames.has(nameKey);
                 const hasQtyOrTotal = (parseFloat(l.soldQty) || 0) > 0 || (parseFloat(l.totalAmount) || 0) > 0;
                 const isLegacyDefault = nameKey === '2t engine oil (pouches/bottles)' || !nameKey;
-                // Remove legacy zero-qty 2T placeholder rows or zero-qty rows when not registered
                 if (!hasQtyOrTotal && (isLegacyDefault || registeredLubeNames.size === 0) && !isRegistered) {
                   return false;
                 }
                 return true;
               })
           : [];
-        setLubricants(sanitizedLubeList);
+        setLubricants(deepClone(sanitizedLubeList));
 
         const jamaList = exactSnapshot.sectionC_Crediters || exactSnapshot.secC || exactSnapshot.jamaEntries || exactSnapshot.customer_transactions?.sectionC_jamaRecoveries;
-        setJamaEntries(Array.isArray(jamaList) ? jamaList : []);
+        setJamaEntries(Array.isArray(jamaList) ? deepClone(jamaList) : []);
 
         const incList = exactSnapshot.sectionD_OtherIncome || exactSnapshot.secD || exactSnapshot.otherIncomeEntries || exactSnapshot.digital_settlements?.otherIncomeEntries;
-        setOtherIncomeEntries(Array.isArray(incList) ? incList : []);
+        setOtherIncomeEntries(Array.isArray(incList) ? deepClone(incList) : []);
 
         const debitList = exactSnapshot.sectionE_Debiters || exactSnapshot.secE || exactSnapshot.debitEntries || exactSnapshot.customer_transactions?.sectionE_debitSlips;
-        setDebitEntries(Array.isArray(debitList) ? debitList : []);
+        setDebitEntries(Array.isArray(debitList) ? deepClone(debitList) : []);
 
         const digitalPayList = exactSnapshot.digitalPayEntries || exactSnapshot.secF?.digitalPayEntries || exactSnapshot.digital_settlements?.digitalPayEntries || [];
-        setDigitalPayEntries(Array.isArray(digitalPayList) ? digitalPayList : []);
+        setDigitalPayEntries(Array.isArray(digitalPayList) ? deepClone(digitalPayList) : []);
 
         const smartBalList = exactSnapshot.sectionF_DigitalPay || exactSnapshot.secF?.smartBalanceEntries || exactSnapshot.smartBalanceEntries || exactSnapshot.digital_settlements?.smartBalanceEntries || digitalPayList;
-        setSmartBalanceEntries(Array.isArray(smartBalList) ? smartBalList : []);
+        setSmartBalanceEntries(Array.isArray(smartBalList) ? deepClone(smartBalList) : []);
 
         const smList = exactSnapshot.smartMoneyEntries || exactSnapshot.secF?.smartMoneyEntries || exactSnapshot.digital_settlements?.smartMoneyEntries;
-        setSmartMoneyEntries(Array.isArray(smList) ? smList : []);
+        setSmartMoneyEntries(Array.isArray(smList) ? deepClone(smList) : []);
 
         const expList = exactSnapshot.sectionG_Expenses || exactSnapshot.secG || exactSnapshot.expenseEntries || exactSnapshot.expense_records;
-        setExpenseEntries(Array.isArray(expList) ? expList : []);
+        setExpenseEntries(Array.isArray(expList) ? deepClone(expList) : []);
 
         const bankList = exactSnapshot.sectionH_BankHisab || exactSnapshot.secH || exactSnapshot.bankEntries || exactSnapshot.bank_records;
-        setBankEntries(Array.isArray(bankList) ? bankList : []);
+        setBankEntries(Array.isArray(bankList) ? deepClone(bankList) : []);
 
         const denoms = exactSnapshot.denominations || exactSnapshot.cash_denominations;
         setDenominations({
           n2000: 0, n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0, coins: 0,
-          ...(typeof denoms === 'object' && denoms !== null ? denoms : {})
+          ...(typeof denoms === 'object' && denoms !== null ? deepClone(denoms) : {})
         });
 
         const snapOpening = exactSnapshot.openingSilak ?? exactSnapshot.openingShreeSilak ?? exactSnapshot.opening_cash;
@@ -1822,11 +1946,12 @@ export function AppProvider({ children }) {
           setOpeningShreeSilak(carriedOpening);
         }
 
+        activeLoadedDateRef.current = targetDate;
         setIsLocked(false);
         return;
       }
 
-      // 2. Check individual IndexedDB tables for direct targetDate records
+      // 2. Check individual IndexedDB tables ONLY if there are direct targetDate records (resetting untouched arrays cleanly)
       const nozzleRecs = await db.nozzleReadings.where('date').equals(targetDate).toArray();
       const dipRec = await db.tankDips.where('date').equals(targetDate).first();
       const expRecs = await db.expenses.where('date').equals(targetDate).toArray();
@@ -1836,7 +1961,7 @@ export function AppProvider({ children }) {
       const debitRecs = await db.debitEntries.where('date').equals(targetDate).toArray();
       const cashRec = await db.cashDenominations.where('date').equals(targetDate).first();
 
-      const hasDirectDbData = (nozzleRecs && nozzleRecs.length > 0) || dipRec || (expRecs && expRecs.length > 0) || (debitRecs && debitRecs.length > 0) || (incRecs && incRecs.length > 0) || (jamaRecs && jamaRecs.length > 0);
+      const hasDirectDbData = (nozzleRecs && nozzleRecs.length > 0) || dipRec || (expRecs && expRecs.length > 0) || (debitRecs && debitRecs.length > 0) || (incRecs && incRecs.length > 0) || (jamaRecs && jamaRecs.length > 0) || (bankRecs && bankRecs.length > 0);
 
       if (hasDirectDbData) {
         if (nozzleRecs && nozzleRecs.length > 0) {
@@ -1852,7 +1977,8 @@ export function AppProvider({ children }) {
             if (!safeMpdId) safeMpdId = `MPD-${Math.max(1, Math.floor(idx / 4) + 1)}`;
 
             return {
-              ...n,
+              ...deepClone(n),
+              date: targetDate,
               mpdId: safeMpdId,
               nozzleId: String(n?.nozzleId || `N${idx + 1}`).replace(/\s*\((MS|HSD|XP|CNG|Petrol|Diesel|Speed)\)\s*/gi, '').trim(),
               productName: n?.productName || 'Motor Spirit (Petrol)',
@@ -1864,22 +1990,34 @@ export function AppProvider({ children }) {
               totalAmount: parseFloat(n?.totalAmount) || 0
             };
           }));
+        } else {
+          // Strict D - 1 nozzle carry-forward even when partial non-nozzle rows exist
+          setNozzles([]);
         }
+
         if (dipRec) {
           setDips({
-            msDipCm: dipRec.msDipCm !== undefined ? dipRec.msDipCm : 145,
-            msDipLiters: dipRec.msDipLiters !== undefined ? dipRec.msDipLiters : 10875,
-            hsdDipCm: dipRec.hsdDipCm !== undefined ? dipRec.hsdDipCm : 160,
-            hsdDipLiters: dipRec.hsdDipLiters !== undefined ? dipRec.hsdDipLiters : 16000,
-            speedDipCm: dipRec.speedDipCm !== undefined ? dipRec.speedDipCm : 120,
-            speedDipLiters: dipRec.speedDipLiters !== undefined ? dipRec.speedDipLiters : 9000,
+            msDipCm: dipRec.msDipCm !== undefined ? dipRec.msDipCm : 0,
+            msDipLiters: dipRec.msDipLiters !== undefined ? dipRec.msDipLiters : 0,
+            hsdDipCm: dipRec.hsdDipCm !== undefined ? dipRec.hsdDipCm : 0,
+            hsdDipLiters: dipRec.hsdDipLiters !== undefined ? dipRec.hsdDipLiters : 0,
+            speedDipCm: dipRec.speedDipCm !== undefined ? dipRec.speedDipCm : 0,
+            speedDipLiters: dipRec.speedDipLiters !== undefined ? dipRec.speedDipLiters : 0,
           });
+        } else {
+          setDips({ msDipCm: 0, msDipLiters: 0, hsdDipCm: 0, hsdDipLiters: 0, speedDipCm: 0, speedDipLiters: 0 });
         }
-        setExpenseEntries(Array.isArray(expRecs) ? expRecs : []);
-        setOtherIncomeEntries(Array.isArray(incRecs) ? incRecs : []);
-        setBankEntries(Array.isArray(bankRecs) ? bankRecs : []);
-        setJamaEntries(Array.isArray(jamaRecs) ? jamaRecs : []);
-        setDebitEntries(Array.isArray(debitRecs) ? debitRecs : []);
+
+        // Explicitly reset EVERY operational array for this date so zero stale previous-date entries survive
+        setLubricants([]);
+        setDigitalPayEntries([]);
+        setSmartMoneyEntries([]);
+        setSmartBalanceEntries([]);
+        setExpenseEntries(Array.isArray(expRecs) ? deepClone(expRecs) : []);
+        setOtherIncomeEntries(Array.isArray(incRecs) ? deepClone(incRecs) : []);
+        setBankEntries(Array.isArray(bankRecs) ? deepClone(bankRecs) : []);
+        setJamaEntries(Array.isArray(jamaRecs) ? deepClone(jamaRecs) : []);
+        setDebitEntries(Array.isArray(debitRecs) ? deepClone(debitRecs) : []);
         if (cashRec) {
           setDenominations({
             n2000: cashRec.n2000 || 0,
@@ -1891,8 +2029,12 @@ export function AppProvider({ children }) {
             n10: cashRec.n10 || 0,
             coins: cashRec.coins || 0,
           });
+        } else {
+          setDenominations({ n2000: 0, n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0, coins: 0 });
         }
-        // Keep backdated / saved dates unlocked & editable
+        const carriedOpening = await findPreviousClosingSilak(targetDate, targetShift);
+        setOpeningShreeSilak(carriedOpening);
+        activeLoadedDateRef.current = targetDate;
         setIsLocked(false);
         return;
       }
@@ -2041,6 +2183,7 @@ export function AppProvider({ children }) {
       setDenominations({ n2000: 0, n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0, coins: 0 });
       const carriedOpeningSilak = await findPreviousClosingSilak(targetDate, targetShift);
       setOpeningShreeSilak(carriedOpeningSilak);
+      activeLoadedDateRef.current = targetDate;
       setIsLocked(false);
 
     } catch (err) {
@@ -2056,7 +2199,10 @@ export function AppProvider({ children }) {
     if (currentLoadedShiftKeyRef.current === shiftKey) return;
     const isInitialDateHydration = currentLoadedShiftKeyRef.current === '';
     currentLoadedShiftKeyRef.current = shiftKey;
-    loadDateSnapshot(selectedDate, activeShift, { skipCloudFetch: isInitialDateHydration }).finally(() => {
+    loadDateSnapshot(selectedDate, activeShift, {
+      skipCloudFetch: isInitialDateHydration,
+      force: !isInitialDateHydration
+    }).finally(() => {
       setCloudBootLoading(false);
     });
   }, [dbReady, currentUser?.id, cloudHydrated, selectedDate, activeShift, loadDateSnapshot]);
@@ -2296,6 +2442,7 @@ export function AppProvider({ children }) {
     lastSavedSnapshotRef.current = snap;
     setLastSavedSnapshot(snap);
     hasUserEditedRef.current = false;
+    activeLoadedDateRef.current = null;
     moduleDirtyRef.current = false;
     setHasUnsavedChanges(false);
     isDirtyCheckReadyRef.current = true;
@@ -2388,6 +2535,10 @@ export function AppProvider({ children }) {
 
   const persistWorkspaceSnapshotToStorage = useCallback(async () => {
     const s = workingStateRef.current;
+    if (activeLoadedDateRef.current && activeLoadedDateRef.current !== s.selectedDate) {
+      console.warn('[AppContext] Blocked saving stale workspace buffers from another date:', activeLoadedDateRef.current, 'vs', s.selectedDate);
+      return;
+    }
     try {
       try {
         await db.transaction('rw', [
@@ -2593,8 +2744,14 @@ export function AppProvider({ children }) {
             ushinaDirectory: s.ushinaDirectory,
             pumpExpenses: s.pumpExpenseCategories,
             tankConfigs: tankConfigsRef.current,
-            parties: Array.isArray(customerList) ? customerList : []
+            parties: Array.isArray(customerListRef.current) ? customerListRef.current : []
           },
+          debitCreditLedger: {
+            parties: Array.isArray(customerListRef.current) ? customerListRef.current : [],
+            entries: Array.isArray(ledgerEntriesRef.current) ? ledgerEntriesRef.current : []
+          },
+          customerList: Array.isArray(customerListRef.current) ? customerListRef.current : [],
+          ledgerEntries: Array.isArray(ledgerEntriesRef.current) ? ledgerEntriesRef.current : [],
           bankEntries: s.bankEntries
         });
         if (!cloudRes?.success) {
@@ -2671,6 +2828,7 @@ export function AppProvider({ children }) {
     }
 
     hasUserEditedRef.current = false;
+    activeLoadedDateRef.current = null;
     moduleDirtyRef.current = false;
     setHasUnsavedChanges(false);
     isHydratingRef.current = false;
@@ -2689,8 +2847,12 @@ export function AppProvider({ children }) {
         await logout(transition.targetMode || 'signin');
       }
     } else if (transition.type === 'date') {
+      activeLoadedDateRef.current = null;
+      isHydratingRef.current = true;
       setSelectedDateState(transition.targetDate);
     } else if (transition.type === 'shift') {
+      activeLoadedDateRef.current = null;
+      isHydratingRef.current = true;
       setActiveShiftState(transition.targetShift);
     }
   }, [logout]);
@@ -2710,6 +2872,8 @@ export function AppProvider({ children }) {
       setPendingTransition({ type: 'date', targetDate: nextDate });
       return;
     }
+    activeLoadedDateRef.current = null;
+    isHydratingRef.current = true;
     setSelectedDateState(nextDate);
   }, [selectedDate]);
 
@@ -2719,6 +2883,8 @@ export function AppProvider({ children }) {
       setPendingTransition({ type: 'shift', targetShift: nextShift });
       return;
     }
+    activeLoadedDateRef.current = null;
+    isHydratingRef.current = true;
     setActiveShiftState(nextShift);
   }, [activeShift]);
 
@@ -2888,11 +3054,13 @@ export function AppProvider({ children }) {
       );
     }
     currentLoadedShiftKeyRef.current = '';
+    activeLoadedDateRef.current = null;
+    isHydratingRef.current = true;
     setSelectedDateState(targetDate);
     setActiveShiftState(targetShift);
     setActiveTabState('master-sheet');
     if (dbReady) {
-      await loadDateSnapshot(targetDate, targetShift);
+      await loadDateSnapshot(targetDate, targetShift, { force: true });
     }
   }, [selectedDate, activeShift, dbReady, saveDateRecordForDate, loadDateSnapshot]);
 
@@ -3012,6 +3180,9 @@ export function AppProvider({ children }) {
         smartMoneyEntries, setSmartMoneyEntries,
         denominations, setDenominations,
         customerList, setCustomerList,
+        ledgerEntries, setLedgerEntries,
+        updateDebitCreditLedger,
+        activeLoadedDateRef,
         loadDateSnapshot,
         mpdConfigs,
         setMpdConfigs,
@@ -3197,6 +3368,10 @@ export function useApp() {
       setDenominations: () => {},
       customerList: [],
       setCustomerList: () => {},
+      ledgerEntries: [],
+      setLedgerEntries: () => {},
+      updateDebitCreditLedger: async () => ({ success: true }),
+      activeLoadedDateRef: { current: null },
       loadDateSnapshot: async () => {},
       hasUnsavedChanges: false,
       hasUserEditedRef: { current: false },

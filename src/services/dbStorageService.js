@@ -512,6 +512,17 @@ export function unpackStationRow(rawRow) {
     (rawRow.other_accounts && typeof rawRow.other_accounts === 'object' ? rawRow.other_accounts : null) ||
     {};
 
+  const rawDebitCreditLedger =
+    (p.debit_credit_ledger && typeof p.debit_credit_ledger === 'object' ? p.debit_credit_ledger : null) ??
+    (p.debitCreditLedger && typeof p.debitCreditLedger === 'object' ? p.debitCreditLedger : null) ??
+    (rawRow.debit_credit_ledger && typeof rawRow.debit_credit_ledger === 'object' ? rawRow.debit_credit_ledger : null);
+
+  const resolvedLedgerParties =
+    (Array.isArray(rawDebitCreditLedger?.parties) ? rawDebitCreditLedger.parties : null) ??
+    (Array.isArray(otherAccounts.parties) ? otherAccounts.parties : null) ??
+    [];
+  const resolvedLedgerEntries = Array.isArray(rawDebitCreditLedger?.entries) ? rawDebitCreditLedger.entries : [];
+
   return {
     ...rawRow,
     ...p,
@@ -522,7 +533,14 @@ export function unpackStationRow(rawRow) {
     fuel_rates: p.fuel_rates ?? p.rates ?? rawRow.fuel_rates ?? {},
     dip_levels: p.dip_levels ?? p.dips ?? rawRow.dip_levels ?? {},
     daily_shifts: p.daily_shifts ?? p.dailyShifts ?? rawRow.daily_shifts ?? [],
-    other_accounts: otherAccounts,
+    other_accounts: {
+      ...otherAccounts,
+      parties: resolvedLedgerParties
+    },
+    debit_credit_ledger: {
+      parties: resolvedLedgerParties,
+      entries: resolvedLedgerEntries
+    },
     bank_hisab: p.bank_hisab ?? p.bankEntries ?? rawRow.bank_hisab ?? [],
     staff_attendance: p.staff_attendance ?? p.staffAttendance ?? rawRow.staff_attendance ?? {
       roster: [],
@@ -597,7 +615,12 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       if (row.dip_levels) setScopedLocalData(userId, 'pump_last_dip_levels', row.dip_levels);
       if (row.other_accounts?.ushinaDirectory) setScopedLocalData(userId, 'pump_ushina_directory', row.other_accounts.ushinaDirectory);
       if (row.other_accounts?.pumpExpenses) setScopedLocalData(userId, 'pump_expense_categories', row.other_accounts.pumpExpenses);
-      if (Array.isArray(row.other_accounts?.parties)) {
+      if (row.debit_credit_ledger && typeof row.debit_credit_ledger === 'object') {
+        setScopedLocalData(userId, 'debit_credit_ledger', row.debit_credit_ledger);
+        if (Array.isArray(row.debit_credit_ledger.parties)) {
+          setScopedLocalData(userId, 'parties', row.debit_credit_ledger.parties);
+        }
+      } else if (Array.isArray(row.other_accounts?.parties)) {
         setScopedLocalData(userId, 'parties', row.other_accounts.parties);
       }
       const cloudLubeProducts =
@@ -709,6 +732,7 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       daily_shifts: [],
       daily_records: {},
       pdf_archive: [],
+      debit_credit_ledger: { parties: [], entries: [] },
       tank_configs: defaultOverrides.tankConfigs ?? null,
       mpd_config: defaultOverrides.mpdConfigs ?? null,
       lubricants_data: [],
@@ -789,11 +813,35 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
     const existingPdfArchive = getScopedLocalData(userId, 'pdf_archive', null);
     const existingTankConfigs = getScopedLocalData(userId, 'tank_configs', null);
     const existingMpdConfigs = getScopedLocalData(userId, 'mpd_config', null);
+    const existingDebitCreditLedger = getScopedLocalData(userId, 'debit_credit_ledger', null);
+    const existingParties = getScopedLocalData(userId, 'parties', null);
     const incomingOther = snapshot.otherAccounts || snapshot.other_accounts || {};
     const mergedOtherAccounts = {
       ...(typeof existingCached.other_accounts === 'object' && existingCached.other_accounts !== null ? existingCached.other_accounts : {}),
       ...(typeof incomingOther === 'object' && incomingOther !== null ? incomingOther : {})
     };
+
+    const incomingLedger = snapshot.debitCreditLedger || snapshot.debit_credit_ledger || {};
+    const resolvedLedgerParties =
+      (Array.isArray(incomingLedger?.parties) ? incomingLedger.parties : null) ??
+      (Array.isArray(snapshot.customerList) ? snapshot.customerList : null) ??
+      (Array.isArray(incomingOther?.parties) ? incomingOther.parties : null) ??
+      (Array.isArray(existingDebitCreditLedger?.parties) ? existingDebitCreditLedger.parties : null) ??
+      (Array.isArray(existingParties) ? existingParties : null) ??
+      (Array.isArray(existingCached.debit_credit_ledger?.parties) ? existingCached.debit_credit_ledger.parties : null) ??
+      (Array.isArray(existingCached.other_accounts?.parties) ? existingCached.other_accounts.parties : null) ??
+      [];
+    const resolvedLedgerEntries =
+      (Array.isArray(incomingLedger?.entries) ? incomingLedger.entries : null) ??
+      (Array.isArray(snapshot.ledgerEntries) ? snapshot.ledgerEntries : null) ??
+      (Array.isArray(existingDebitCreditLedger?.entries) ? existingDebitCreditLedger.entries : null) ??
+      (Array.isArray(existingCached.debit_credit_ledger?.entries) ? existingCached.debit_credit_ledger.entries : null) ??
+      [];
+    const mergedDebitCreditLedger = {
+      parties: resolvedLedgerParties,
+      entries: resolvedLedgerEntries
+    };
+    mergedOtherAccounts.parties = resolvedLedgerParties;
     if (!incomingOther?.lubricantsStock && existingLubeStock) {
       mergedOtherAccounts.lubricantsStock = existingLubeStock;
     }
@@ -885,6 +933,7 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       daily_shifts: mergedDailyShifts,
       daily_records: mergedOtherAccounts.dailyRecords || {},
       pdf_archive: Array.isArray(mergedOtherAccounts.pdfArchive) ? mergedOtherAccounts.pdfArchive : [],
+      debit_credit_ledger: mergedDebitCreditLedger,
       tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs)
         ? mergedOtherAccounts.tankConfigs
         : (Array.isArray(existingCached.tank_configs) ? existingCached.tank_configs : null),
@@ -958,6 +1007,8 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
     if (Array.isArray(mergedOtherAccounts.mpdConfig)) {
       setScopedLocalData(userId, 'mpd_config', mergedOtherAccounts.mpdConfig);
     }
+    setScopedLocalData(userId, 'debit_credit_ledger', mergedDebitCreditLedger);
+    setScopedLocalData(userId, 'parties', mergedDebitCreditLedger.parties);
 
     setScopedLocalData(userId, 'data', hydratedMirror);
     if (fullStationStateObject.station_profile) {

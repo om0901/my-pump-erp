@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 import { db } from '../../db/database';
 import { getMasterParties, saveMasterParties } from '../../utils/partyMaster';
 import { cleanupDuplicateLedgerEntries } from '../../db/storageService';
@@ -79,10 +80,20 @@ export const getAutoOpeningBalance = (transactions, partyId, targetYear, targetM
 };
 
 export default function CustomerLedger() {
-  const { selectedDate, setSelectedDate, showToast, stationProfile, customerLedgerState = [] } = useApp();
-  const [customers, setCustomers] = useState([]);
-  const [selectedCustomerId, setSelectedCustomerId] = useState(null);
-  const [entries, setEntries] = useState([]);
+  const { currentUser } = useAuth();
+  const {
+    selectedDate,
+    setSelectedDate,
+    showToast,
+    stationProfile,
+    customerList = [],
+    ledgerEntries = [],
+    updateDebitCreditLedger,
+    customerLedgerState = []
+  } = useApp();
+  const [customers, setCustomers] = useState(() => (Array.isArray(customerList) ? customerList : []));
+  const [selectedCustomerId, setSelectedCustomerId] = useState(() => (Array.isArray(customerList) && customerList.length > 0 ? customerList[0].id : null));
+  const [entries, setEntries] = useState(() => (Array.isArray(ledgerEntries) ? ledgerEntries : []));
   const [searchQuery, setSearchQuery] = useState('');
   const [roundOff, setRoundOff] = useState('0');
 
@@ -176,26 +187,37 @@ export default function CustomerLedger() {
     handleSync();
 
     window.addEventListener('ledger_updated', handleSync);
+    window.addEventListener('pump_parties_updated', handleSync);
 
     return () => {
       isMounted = false;
       window.removeEventListener('ledger_updated', handleSync);
+      window.removeEventListener('pump_parties_updated', handleSync);
     };
-  }, []);
+  }, [customerList, ledgerEntries]);
 
   const loadCustomers = async () => {
     try {
-      let list = await db.customers.toArray();
-      if (!list || list.length === 0) {
-        list = getMasterParties();
+      const cloudParties = Array.isArray(customerList) ? customerList : [];
+      let dbCusts = [];
+      try {
+        dbCusts = await db.customers.toArray();
+      } catch {}
+
+      let resolved = cloudParties;
+      if (resolved.length === 0 && (!currentUser?.id || (Array.isArray(dbCusts) && dbCusts.length > 0))) {
+        const masterFallback = getMasterParties(currentUser?.id);
+        resolved = masterFallback.length > 0 ? masterFallback : (Array.isArray(dbCusts) ? dbCusts : []);
       }
-      const safeList = Array.isArray(list) ? list : [];
+      const safeList = Array.isArray(resolved) ? resolved : [];
       setCustomers(prev => (JSON.stringify(prev) === JSON.stringify(safeList) ? prev : safeList));
-      if (safeList.length > 0 && !selectedCustomerId) {
+      if (safeList.length > 0 && (!selectedCustomerId || !safeList.some(c => String(c.id) === String(selectedCustomerId)))) {
         setSelectedCustomerId(safeList[0].id);
+      } else if (safeList.length === 0) {
+        setSelectedCustomerId(null);
       }
     } catch {
-      const fallback = getMasterParties();
+      const fallback = Array.isArray(customerList) && customerList.length > 0 ? customerList : getMasterParties(currentUser?.id);
       setCustomers(Array.isArray(fallback) ? fallback : []);
     }
   };
@@ -203,10 +225,32 @@ export default function CustomerLedger() {
   const loadLedgerEntries = async () => {
     try {
       await cleanupDuplicateLedgerEntries();
-      const records = await db.ledgerEntries.toArray();
-      setEntries(Array.isArray(records) ? records : []);
+      let dbRecords = [];
+      try {
+        dbRecords = await db.ledgerEntries.toArray();
+      } catch {}
+      const cloudRecords = Array.isArray(ledgerEntries) ? ledgerEntries : [];
+      const seenKeys = new Set();
+      const merged = [];
+
+      // Prefer Supabase Cloud entries first, then any local-only unsynced records
+      cloudRecords.forEach((rec) => {
+        if (!rec) return;
+        const k = String(rec.deterministicId || rec.id || '');
+        if (k) seenKeys.add(k);
+        merged.push(rec);
+      });
+      (Array.isArray(dbRecords) ? dbRecords : []).forEach((rec) => {
+        if (!rec) return;
+        const k = String(rec.deterministicId || rec.id || '');
+        if (k && seenKeys.has(k)) return;
+        if (k) seenKeys.add(k);
+        merged.push(rec);
+      });
+
+      setEntries(merged);
     } catch {
-      setEntries([]);
+      setEntries(Array.isArray(ledgerEntries) ? ledgerEntries : []);
     }
   };
 
@@ -313,8 +357,15 @@ export default function CustomerLedger() {
   const handleCarryForwardToNextMonth = async () => {
     if (!selectedCustomerId) return;
     try {
-      await db.customers.update(selectedCustomerId, { openingBalance: finalPayable });
-      setCustomers(prev => prev.map(c => c.id === selectedCustomerId ? { ...c, openingBalance: finalPayable } : c));
+      try {
+        await db.customers.update(selectedCustomerId, { openingBalance: finalPayable });
+      } catch {}
+      const updatedCustomers = customers.map(c => String(c.id) === String(selectedCustomerId) ? { ...c, openingBalance: finalPayable } : c);
+      setCustomers(updatedCustomers);
+      await saveMasterParties(updatedCustomers, currentUser?.id);
+      if (typeof updateDebitCreditLedger === 'function') {
+        await updateDebitCreditLedger(updatedCustomers, entries);
+      }
       
       if (setSelectedDate) {
         setSelectedDate(nextDateString);
@@ -322,8 +373,6 @@ export default function CustomerLedger() {
 
       showToast(`✅ ${monthYearLabel} Closing (₹${finalPayable.toFixed(2)}) successfully set as ${nextMonthYearLabel} Opening Balance!`, 'success');
       setShowCarryForwardModal(false);
-      await loadCustomers();
-      await loadLedgerEntries();
     } catch (err) {
       showToast('Error carrying forward closing balance: ' + err.message, 'error');
     }
@@ -374,8 +423,15 @@ export default function CustomerLedger() {
     if (!selectedCustomerId) return;
     const num = parseFloat(val) || 0;
     try {
-      await db.customers.update(selectedCustomerId, { openingBalance: num });
-      setCustomers(prev => prev.map(c => c.id === selectedCustomerId ? { ...c, openingBalance: num } : c));
+      try {
+        await db.customers.update(selectedCustomerId, { openingBalance: num });
+      } catch {}
+      const updatedCustomers = customers.map(c => String(c.id) === String(selectedCustomerId) ? { ...c, openingBalance: num } : c);
+      setCustomers(updatedCustomers);
+      await saveMasterParties(updatedCustomers, currentUser?.id);
+      if (typeof updateDebitCreditLedger === 'function') {
+        await updateDebitCreditLedger(updatedCustomers, entries);
+      }
     } catch (err) {
       console.error('Error updating opening balance:', err);
     }
@@ -389,7 +445,9 @@ export default function CustomerLedger() {
     }
     try {
       const openBal = parseFloat(newCustomer.openingBalance) || 0;
+      const generatedId = Date.now();
       const newCustRecord = {
+        id: generatedId,
         name: newCustomer.name.trim(),
         phone: (newCustomer.phone || '').trim(),
         address: (newCustomer.address || '').trim(),
@@ -398,28 +456,26 @@ export default function CustomerLedger() {
         currentBalance: openBal,
       };
 
-      let id = Date.now();
+      let finalId = generatedId;
       try {
-        id = await db.customers.add(newCustRecord);
+        finalId = await db.customers.add({ ...newCustRecord });
       } catch (dbErr) {
-        newCustRecord.id = id;
+        finalId = generatedId;
       }
 
-      showToast(`Added new customer account: ${newCustRecord.name}`, 'success');
+      const persistedParty = { ...newCustRecord, id: finalId };
+      const existingBase = Array.isArray(customers) ? customers : [];
+      const updatedList = [...existingBase.filter(c => String(c.id) !== String(finalId)), persistedParty];
+
+      setCustomers(updatedList);
+      await saveMasterParties(updatedList, currentUser?.id);
+      if (typeof updateDebitCreditLedger === 'function') {
+        await updateDebitCreditLedger(updatedList, entries);
+      }
+      setSelectedCustomerId(finalId);
       setShowAddCustomerModal(false);
       setNewCustomer({ name: '', phone: '', address: '', creditLimit: 50000, openingBalance: '' });
-      
-      let updatedList = [];
-      try {
-        updatedList = await db.customers.toArray();
-      } catch (e) {}
-
-      if (!updatedList || updatedList.length === 0) {
-        updatedList = [...customers, { ...newCustRecord, id }];
-      }
-      setCustomers(updatedList);
-      saveMasterParties(updatedList);
-      setSelectedCustomerId(id);
+      showToast(`Added new customer account: ${persistedParty.name}`, 'success');
     } catch (err) {
       showToast('Error adding customer: ' + err.message, 'error');
     }
@@ -433,19 +489,27 @@ export default function CustomerLedger() {
     if (!confirmDelete) return;
 
     try {
-      await db.ledgerEntries.where('customerId').equals(customer.id).delete();
-      await db.customers.delete(customer.id);
-      showToast(`Account "${customer.name}" deleted successfully`, 'success');
+      try {
+        await db.ledgerEntries.where('customerId').equals(customer.id).delete();
+        await db.customers.delete(customer.id);
+      } catch {}
 
-      const updatedList = await db.customers.toArray();
+      const updatedList = (Array.isArray(customers) ? customers : []).filter(c => String(c.id) !== String(customer.id));
+      const updatedEntries = (Array.isArray(entries) ? entries : []).filter(ent => String(ent.customerId || ent.partyId) !== String(customer.id));
+
       setCustomers(updatedList);
-      saveMasterParties(updatedList);
+      setEntries(updatedEntries);
+      await saveMasterParties(updatedList, currentUser?.id);
+      if (typeof updateDebitCreditLedger === 'function') {
+        await updateDebitCreditLedger(updatedList, updatedEntries);
+      }
+
       if (updatedList.length > 0) {
         setSelectedCustomerId(updatedList[0].id);
       } else {
         setSelectedCustomerId(null);
-        setEntries([]);
       }
+      showToast(`Account "${customer.name}" deleted successfully`, 'success');
     } catch (err) {
       showToast('Error deleting account: ' + err.message, 'error');
     }
@@ -458,11 +522,14 @@ export default function CustomerLedger() {
       const ltrs = parseFloat(debitForm.litres) || 0;
       const r = parseFloat(debitForm.rate) || 0;
       const amt = parseFloat(debitForm.amount) || (ltrs * r) || 0;
+      const txnDate = String(debitForm.date || activeSystemDate).slice(0, 10);
 
-      await db.ledgerEntries.add({
+      const newTxn = {
+        id: `dcl-deb-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         customerId: selectedCustomerId,
         partyId: selectedCustomerId,
-        date: debitForm.date || activeSystemDate,
+        customerName: activeCustomer?.name || '',
+        date: txnDate,
         type: 'DEBIT',
         amount: amt,
         litres: ltrs,
@@ -470,17 +537,35 @@ export default function CustomerLedger() {
         vehicleNo: debitForm.vehicleNo,
         fuelType: debitForm.fuelType,
         slipNo: debitForm.slipNo,
-        notes: '', // Keep description strictly empty for Fuel Udhar
-      });
+        notes: '',
+        entrySource: 'debit_credit_ledger'
+      };
+
+      try {
+        const dbId = await db.ledgerEntries.add(newTxn);
+        if (dbId && !newTxn.id) newTxn.id = dbId;
+      } catch {}
 
       const currentBal = activeCustomer ? activeCustomer.currentBalance || 0 : 0;
-      await db.customers.update(selectedCustomerId, { currentBalance: currentBal + amt });
+      try {
+        await db.customers.update(selectedCustomerId, { currentBalance: currentBal + amt });
+      } catch {}
+
+      const updatedCustomers = (Array.isArray(customers) ? customers : []).map(c =>
+        String(c.id) === String(selectedCustomerId) ? { ...c, currentBalance: currentBal + amt } : c
+      );
+      const updatedEntries = [...(Array.isArray(entries) ? entries : []), newTxn];
+
+      setCustomers(updatedCustomers);
+      setEntries(updatedEntries);
+      await saveMasterParties(updatedCustomers, currentUser?.id);
+      if (typeof updateDebitCreditLedger === 'function') {
+        await updateDebitCreditLedger(updatedCustomers, updatedEntries);
+      }
 
       showToast(`Recorded Fuel Udhar of ₹${amt.toLocaleString()}`, 'success');
       setShowAddTxnModal(false);
       setDebitForm({ date: activeSystemDate, vehicleNo: '', slipNo: '', fuelType: 'DIESEL', litres: '', rate: '90.16', amount: '', notes: '' });
-      await loadCustomers();
-      await loadLedgerEntries();
     } catch (err) {
       showToast('Error saving Udhar entry: ' + err.message, 'error');
     }
@@ -491,11 +576,14 @@ export default function CustomerLedger() {
     if (!selectedCustomerId) return;
     try {
       const amt = parseFloat(creditForm.amount) || 0;
+      const txnDate = String(creditForm.date || activeSystemDate).slice(0, 10);
 
-      await db.ledgerEntries.add({
+      const newTxn = {
+        id: `dcl-jam-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         customerId: selectedCustomerId,
         partyId: selectedCustomerId,
-        date: creditForm.date || activeSystemDate,
+        customerName: activeCustomer?.name || '',
+        date: txnDate,
         type: 'CREDIT',
         amount: amt,
         litres: 0,
@@ -504,16 +592,33 @@ export default function CustomerLedger() {
         paymentMode: creditForm.paymentMode,
         slipNo: creditForm.referenceNo,
         notes: creditForm.paymentMode || 'CASH',
-      });
+        entrySource: 'debit_credit_ledger'
+      };
+
+      try {
+        await db.ledgerEntries.add(newTxn);
+      } catch {}
 
       const currentBal = activeCustomer ? activeCustomer.currentBalance || 0 : 0;
-      await db.customers.update(selectedCustomerId, { currentBalance: currentBal - amt });
+      try {
+        await db.customers.update(selectedCustomerId, { currentBalance: currentBal - amt });
+      } catch {}
+
+      const updatedCustomers = (Array.isArray(customers) ? customers : []).map(c =>
+        String(c.id) === String(selectedCustomerId) ? { ...c, currentBalance: currentBal - amt } : c
+      );
+      const updatedEntries = [...(Array.isArray(entries) ? entries : []), newTxn];
+
+      setCustomers(updatedCustomers);
+      setEntries(updatedEntries);
+      await saveMasterParties(updatedCustomers, currentUser?.id);
+      if (typeof updateDebitCreditLedger === 'function') {
+        await updateDebitCreditLedger(updatedCustomers, updatedEntries);
+      }
 
       showToast(`Recorded Jama Payment of ₹${amt.toLocaleString()}`, 'success');
       setShowAddTxnModal(false);
       setCreditForm({ date: activeSystemDate, paymentMode: 'CASH', referenceNo: '', notes: '', amount: '' });
-      await loadCustomers();
-      await loadLedgerEntries();
     } catch (err) {
       showToast('Error saving Jama entry: ' + err.message, 'error');
     }
@@ -529,19 +634,36 @@ export default function CustomerLedger() {
     if (!confirmDelete) return;
 
     try {
-      await db.ledgerEntries.delete(entry.id);
+      try {
+        await db.ledgerEntries.delete(entry.id);
+      } catch {}
 
-      const remainingEntries = await db.ledgerEntries.where('customerId').equals(entry.customerId).toArray();
-      const updatedBalance = remainingEntries.reduce((acc, curr) => {
+      const updatedEntries = (Array.isArray(entries) ? entries : []).filter(ent =>
+        String(ent.id) !== String(entry.id) &&
+        (!entry.deterministicId || String(ent.deterministicId) !== String(entry.deterministicId))
+      );
+      const remainingForParty = updatedEntries.filter(ent => String(ent.customerId || ent.partyId) === String(entry.customerId));
+      const updatedBalance = remainingForParty.reduce((acc, curr) => {
         const amtNum = parseFloat(curr?.amount) || 0;
         return curr?.type === 'DEBIT' ? acc + amtNum : acc - amtNum;
       }, 0);
 
-      await db.customers.update(entry.customerId, { currentBalance: updatedBalance });
+      try {
+        await db.customers.update(entry.customerId, { currentBalance: updatedBalance });
+      } catch {}
+
+      const updatedCustomers = (Array.isArray(customers) ? customers : []).map(c =>
+        String(c.id) === String(entry.customerId) ? { ...c, currentBalance: updatedBalance } : c
+      );
+
+      setCustomers(updatedCustomers);
+      setEntries(updatedEntries);
+      await saveMasterParties(updatedCustomers, currentUser?.id);
+      if (typeof updateDebitCreditLedger === 'function') {
+        await updateDebitCreditLedger(updatedCustomers, updatedEntries);
+      }
 
       showToast('Entry deleted successfully', 'info');
-      await loadCustomers();
-      await loadLedgerEntries();
     } catch (err) {
       showToast('Error deleting transaction: ' + err.message, 'error');
     }

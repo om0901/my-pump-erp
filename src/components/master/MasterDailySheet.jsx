@@ -97,6 +97,9 @@ export default function MasterDailySheet() {
     smartMoneyEntries = [], setSmartMoneyEntries,
     denominations, setDenominations,
     customerList = [],
+    ledgerEntries = [],
+    updateDebitCreditLedger,
+    activeLoadedDateRef,
     stationProfile,
     productCatalog = [],
     updateProductCatalog,
@@ -257,13 +260,13 @@ export default function MasterDailySheet() {
 
   const activeBankList = Array.isArray(bankAccountsMaster) ? bankAccountsMaster : bankOptions;
 
-  const [masterParties, setMasterParties] = useState(() => getMasterParties());
+  const [masterParties, setMasterParties] = useState(() => getMasterParties(currentUser?.id));
 
   useEffect(() => {
     let isMounted = true;
     const syncParties = () => {
       if (!isMounted) return;
-      const current = getMasterParties();
+      const current = getMasterParties(currentUser?.id);
       setMasterParties(prev => (JSON.stringify(prev) === JSON.stringify(current) ? prev : current));
     };
 
@@ -275,11 +278,11 @@ export default function MasterDailySheet() {
       window.removeEventListener('storage', syncParties);
       window.removeEventListener('pump_parties_updated', syncParties);
     };
-  }, []);
+  }, [currentUser?.id]);
 
-  const activePartiesList = (masterParties && masterParties.length > 0)
-    ? masterParties
-    : ((customerList && customerList.length > 0) ? customerList : getMasterParties());
+  const activePartiesList = (customerList && customerList.length > 0)
+    ? customerList
+    : ((masterParties && masterParties.length > 0) ? masterParties : getMasterParties(currentUser?.id));
 
   const findCatalogItem = (productName, catalog) => {
     if (!productName || !Array.isArray(catalog)) return null;
@@ -795,12 +798,13 @@ export default function MasterDailySheet() {
   const lastJamaSyncRef = React.useRef('');
   useEffect(() => {
     if (!syncCreditorPayment || !Array.isArray(jamaEntries)) return;
+    if (activeLoadedDateRef?.current && activeLoadedDateRef.current !== selectedDate) return;
     const jsonStr = JSON.stringify(jamaEntries);
     if (lastJamaSyncRef.current !== jsonStr) {
       lastJamaSyncRef.current = jsonStr;
       syncCreditorPayment(jamaEntries);
     }
-  }, [jamaEntries, syncCreditorPayment]);
+  }, [jamaEntries, syncCreditorPayment, selectedDate]);
 
   // Synchronize Section A + Section E with Sell Patrak Live Feed
   useEffect(() => {
@@ -2187,8 +2191,15 @@ export default function MasterDailySheet() {
     const isSilent = Boolean(e?.silent || opts?.silent);
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
+    if (activeLoadedDateRef?.current && activeLoadedDateRef.current !== selectedDate) {
+      showToast('Date transition in progress, please wait a moment before saving.', 'warning');
+      return;
+    }
     try {
-      const shiftSnapshot = {
+      const cloneObj = (v) => {
+        try { return JSON.parse(JSON.stringify(v)); } catch { return v; }
+      };
+      const shiftSnapshot = cloneObj({
         date: selectedDate,
         shiftType: activeShift,
         dips,
@@ -2207,7 +2218,7 @@ export default function MasterDailySheet() {
         openingShreeSilak,
         closingShreeSilak,
         savedAt: new Date().toISOString()
-      };
+      });
       let syncedUshinaForCloud = Array.isArray(ushinaDirectory) ? ushinaDirectory : [];
       try {
         await saveShiftSnapshotToArchive(shiftSnapshot);
@@ -2627,6 +2638,73 @@ export default function MasterDailySheet() {
         : (Array.isArray(pdfArchive) ? pdfArchive : []);
       const activeMpdConfigsForCloud = Array.isArray(activeMpdIds) ? activeMpdIds : mpdList;
 
+      // Build strictly date-isolated debit_credit_ledger snapshot (preserve all other dates & manual entries)
+      const currentLedgerParties = Array.isArray(activePartiesList) ? activePartiesList : (Array.isArray(customerList) ? customerList : []);
+      const existingCloudLedger = Array.isArray(ledgerEntries) ? ledgerEntries : [];
+      const preservedOtherLedger = existingCloudLedger.filter((el) => {
+        if (!el) return false;
+        const det = String(el.deterministicId || el.id || '');
+        const isSameDateDailySync =
+          String(el.date || '').slice(0, 10) === selectedDate &&
+          (el.entrySource === 'daily_shift' || det.startsWith(`SYNC-`) || det.startsWith(`debit-daily-${selectedDate}`) || det.startsWith(`jama-daily-${selectedDate}`));
+        return !isSameDateDailySync;
+      });
+      const dateDebitLedgerRows = (Array.isArray(debitEntries) ? debitEntries : [])
+        .filter(d => (parseFloat(d?.amount) || 0) > 0)
+        .map((d, idx) => {
+          const detId = d.syncId || `SYNC-E-${selectedDate}-${activeShift}-${d.id || idx}`;
+          const matchedParty = currentLedgerParties.find(c => (c.name || '').trim().toLowerCase() === (d.customerName || '').trim().toLowerCase());
+          const prodName = d.fuelProduct || d.productName || d.fuelType || 'HSD Diesel';
+          const litresVal = parseFloat(d.quantityLitres ?? d.litres) || 0;
+          const rateVal = parseFloat(d.rate) || (litresVal > 0 ? Number((parseFloat(d.amount) / litresVal).toFixed(2)) : 0);
+          return {
+            id: detId,
+            deterministicId: detId,
+            customerId: matchedParty?.id || d.customerId || null,
+            partyId: matchedParty?.id || d.customerId || null,
+            customerName: matchedParty?.name || d.customerName || '',
+            date: selectedDate,
+            type: 'DEBIT',
+            amount: parseFloat(d.amount) || 0,
+            litres: litresVal,
+            rate: rateVal,
+            productName: prodName,
+            billType: d.billType || 'Debit Bill',
+            vehicleNo: d.vehicleNumber || d.vehicleNo || '',
+            slipNo: d.slipNumber || d.slipNo || '',
+            entrySource: 'daily_shift'
+          };
+        });
+      const dateJamaLedgerRows = (Array.isArray(jamaEntries) ? jamaEntries : [])
+        .filter(j => (parseFloat(j?.amount) || 0) > 0)
+        .map((j, idx) => {
+          const detId = j.syncId || `SYNC-C-${selectedDate}-${activeShift}-${j.id || idx}`;
+          const matchedParty = currentLedgerParties.find(c => (c.name || '').trim().toLowerCase() === (j.customerName || '').trim().toLowerCase());
+          return {
+            id: detId,
+            deterministicId: detId,
+            customerId: matchedParty?.id || j.customerId || null,
+            partyId: matchedParty?.id || j.customerId || null,
+            customerName: matchedParty?.name || j.customerName || '',
+            date: selectedDate,
+            type: 'CREDIT',
+            amount: parseFloat(j.amount) || 0,
+            litres: 0,
+            rate: 0,
+            paymentMode: j.paymentMode || 'Cash',
+            vehicleNo: j.paymentMode || 'Cash',
+            notes: `${j.paymentMode || 'Cash'} - Shift Recovery (${selectedDate})`,
+            entrySource: 'daily_shift'
+          };
+        });
+      const syncedDebitCreditLedger = {
+        parties: currentLedgerParties,
+        entries: [...preservedOtherLedger, ...dateDebitLedgerRows, ...dateJamaLedgerRows]
+      };
+      if (typeof updateDebitCreditLedger === 'function') {
+        await updateDebitCreditLedger(syncedDebitCreditLedger.parties, syncedDebitCreditLedger.entries, { syncCloud: false });
+      }
+
       // Direct Supabase Cloud Save (Exclusive Cloud Truth — zero localStorage persistence)
       let cloudError = null;
       if (!currentUser?.id) {
@@ -2659,6 +2737,9 @@ export default function MasterDailySheet() {
             lubricantProducts,
             dailyRecords: updatedDateRecordsMap,
             pdfArchive: latestPdfArchiveForCloud,
+            debitCreditLedger: syncedDebitCreditLedger,
+            customerList: syncedDebitCreditLedger.parties,
+            ledgerEntries: syncedDebitCreditLedger.entries,
             dailyShifts: [
               {
                 date: selectedDate,
@@ -2681,7 +2762,7 @@ export default function MasterDailySheet() {
               tankConfigs,
               mpdConfig: activeMpdConfigsForCloud,
               pdfArchive: latestPdfArchiveForCloud,
-              parties: Array.isArray(customerList) ? customerList : []
+              parties: syncedDebitCreditLedger.parties
             },
             bankEntries
           });
