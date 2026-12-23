@@ -115,6 +115,13 @@ export function AppProvider({ children }) {
   cloudHydratedRef.current = cloudHydrated;
   const lastSyncedUpdatedAtRef = useRef(null);
   const [toastMessage, setToastMessage] = useState(null);
+  const toastTimerRef = useRef(null);
+  const showToast = useCallback((message, type = 'info') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastMessage({ message, type });
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 3500);
+  }, []);
+
   const [isLocked, setIsLocked] = useState(false);
 
   // --- EXCEL-STYLE UNSAVED CHANGES GUARD STATE ---
@@ -1551,13 +1558,6 @@ export function AppProvider({ children }) {
   useEffect(() => {
     document.documentElement.classList.remove('dark');
     document.documentElement.setAttribute('data-theme', 'light');
-  }, []);
-
-  const toastTimerRef = useRef(null);
-  const showToast = useCallback((message, type = 'info') => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToastMessage({ message, type });
-    toastTimerRef.current = setTimeout(() => setToastMessage(null), 3500);
   }, []);
 
   const toggleTheme = () => {};
