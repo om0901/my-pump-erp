@@ -857,10 +857,14 @@ export async function syncDailyEntryToModules(shiftDate, shiftType, dailyData) {
         if (u.entrySource === 'daily_shift' || !u.entrySource) await db.upiLogs.delete(u.id);
       }
 
-      const upiRows = smartBalanceEntries.filter(s => {
+      const smartUpiRows = smartBalanceEntries.filter(s => {
         const p = (s.provider || '').toLowerCase();
         return p.includes('upi') || p.includes('phonepe') || p.includes('gpay') || p.includes('google pay') || p.includes('paytm');
       });
+      const digitalUpiRows = (Array.isArray(digitalPayEntries) ? digitalPayEntries : []).filter(item =>
+        (item?.method === 'UPI' || !item?.method) && (parseFloat(item?.amount) || 0) > 0
+      );
+      const upiRows = [...smartUpiRows, ...digitalUpiRows];
 
       for (let idx = 0; idx < upiRows.length; idx++) {
         const u = upiRows[idx];
@@ -873,7 +877,7 @@ export async function syncDailyEntryToModules(shiftDate, shiftType, dailyData) {
             provider: u.provider || 'UPI QR',
             amount: amt,
             shiftId: activeShift,
-            utrNo: u.txnId || `UPI-${Math.floor(100000 + Math.random() * 900000)}`,
+            utrNo: u.txnId || u.utrNo || `UPI-${Math.floor(100000 + Math.random() * 900000)}`,
             entrySource: 'daily_shift'
           });
         }
@@ -889,34 +893,42 @@ export async function syncDailyEntryToModules(shiftDate, shiftType, dailyData) {
       };
 
       const nonDailyUpi = (bankHisabData.upi_transactions || []).filter(t => t.date !== activeDate || t.entrySource !== 'daily_shift');
-      const newDailyUpiTrans = upiRows.map((u, idx) => ({
-        id: `upi-daily-${activeDate}-${activeShift}-${idx}`,
-        date: activeDate,
-        monthKey,
-        provider: u.provider || 'UPI QR',
-        utrNo: u.txnId || `UPI-${Math.floor(100000 + Math.random() * 900000)}`,
-        bankAccount: 'Main Pump Account',
-        amount: parseFloat(u.netReceived ?? u.settledAmount ?? u.amount) || 0,
-        entrySource: 'daily_shift'
-      }));
+      const newDailyUpiTrans = upiRows
+        .filter(u => (parseFloat(u.netReceived ?? u.settledAmount ?? u.amount) || 0) > 0)
+        .map((u, idx) => ({
+          id: `upi-daily-${activeDate}-${activeShift}-${idx}`,
+          date: activeDate,
+          monthKey,
+          provider: u.provider || 'UPI QR',
+          utrNo: u.txnId || u.utrNo || `UPI-${Math.floor(100000 + Math.random() * 900000)}`,
+          bankAccount: u.bankAccount || 'Main Pump Account',
+          amount: parseFloat(u.netReceived ?? u.settledAmount ?? u.amount) || 0,
+          entrySource: 'daily_shift'
+        }));
       bankHisabData.upi_transactions = [...nonDailyUpi, ...newDailyUpiTrans];
 
-      const atmRows = smartBalanceEntries.filter(s => {
+      const smartAtmRows = smartBalanceEntries.filter(s => {
         const p = (s.provider || '').toLowerCase();
         return p.includes('pos') || p.includes('pine') || p.includes('card') || p.includes('edc') || p.includes('swipe');
       });
+      const digitalAtmRows = (Array.isArray(digitalPayEntries) ? digitalPayEntries : []).filter(item =>
+        item?.method === 'CARD' && (parseFloat(item?.amount) || 0) > 0
+      );
+      const atmRows = [...smartAtmRows, ...digitalAtmRows];
       const nonDailyAtm = (bankHisabData.atm_transactions || []).filter(t => t.date !== activeDate || t.entrySource !== 'daily_shift');
-      const newDailyAtmTrans = atmRows.map((a, idx) => ({
-        id: `atm-daily-${activeDate}-${activeShift}-${idx}`,
-        date: activeDate,
-        monthKey,
-        posTid: a.provider || 'POS Machine',
-        batchNo: a.txnId || `BATCH-${Math.floor(100 + Math.random() * 900)}`,
-        cardType: 'Debit/Credit Card',
-        netAmount: parseFloat(a.netReceived ?? a.settledAmount ?? a.amount) || 0,
-        mdrAmount: parseFloat(a.feeDeduction) || 0,
-        entrySource: 'daily_shift'
-      }));
+      const newDailyAtmTrans = atmRows
+        .filter(a => (parseFloat(a.netReceived ?? a.settledAmount ?? a.amount) || 0) > 0)
+        .map((a, idx) => ({
+          id: `atm-daily-${activeDate}-${activeShift}-${idx}`,
+          date: activeDate,
+          monthKey,
+          posTid: a.provider || 'POS Machine',
+          batchNo: a.txnId || a.utrNo || `BATCH-${Math.floor(100 + Math.random() * 900)}`,
+          cardType: 'Debit/Credit Card',
+          netAmount: parseFloat(a.netReceived ?? a.settledAmount ?? a.amount) || 0,
+          mdrAmount: parseFloat(a.feeDeduction) || 0,
+          entrySource: 'daily_shift'
+        }));
       bankHisabData.atm_transactions = [...nonDailyAtm, ...newDailyAtmTrans];
 
       const nonDailySmart = (bankHisabData.smart_money_transactions || []).filter(t => t.date !== activeDate || t.entrySource !== 'daily_shift');

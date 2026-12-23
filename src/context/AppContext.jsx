@@ -534,6 +534,82 @@ export function AppProvider({ children }) {
 
   const [pumpExpenseCategories, setPumpExpenseCategories] = useState(DEFAULT_PUMP_EXPENSE_CATEGORIES);
 
+  const [otherIncomeRegister, setOtherIncomeRegisterState] = useState([]);
+  const otherIncomeRegisterRef = useRef([]);
+  const setOtherIncomeRegister = useCallback((valOrUpdater) => {
+    setOtherIncomeRegisterState(prev => {
+      const next = typeof valOrUpdater === 'function' ? valOrUpdater(prev) : valOrUpdater;
+      const safeNext = Array.isArray(next) ? deepClone(next) : [];
+      otherIncomeRegisterRef.current = safeNext;
+      return safeNext;
+    });
+  }, []);
+
+  const updateOtherIncomeRegister = useCallback(async (newList, { syncCloud = true } = {}) => {
+    const uid = currentUser?.id;
+    const safeList = Array.isArray(newList) ? deepClone(newList) : [];
+    setOtherIncomeRegister(safeList);
+    if (uid) {
+      setScopedLocalData(uid, 'other_income_entries', safeList);
+      if (syncCloud && (cloudHydratedRef.current || isUserCloudHydrated(uid))) {
+        const res = await upsertUserStationData(uid, {
+          otherIncomeRegister: safeList,
+          other_income_entries: safeList
+        }).catch((err) => ({ success: false, error: err?.message || 'Cloud save failed' }));
+        if (res?.updatedAt) {
+          lastSyncedUpdatedAtRef.current = res.updatedAt;
+        }
+        if (!res?.success && res?.error) {
+          showToast('Cloud Save Failed: ' + res.error, 'error');
+        }
+        return res;
+      }
+    }
+    return { success: true };
+  }, [currentUser?.id, setOtherIncomeRegister, showToast]);
+
+  const [bankDigitalLedger, setBankDigitalLedgerState] = useState({ upi: [], atm: [], smartMoney: [] });
+  const bankDigitalLedgerRef = useRef({ upi: [], atm: [], smartMoney: [] });
+  const setBankDigitalLedger = useCallback((valOrUpdater) => {
+    setBankDigitalLedgerState(prev => {
+      const next = typeof valOrUpdater === 'function' ? valOrUpdater(prev) : valOrUpdater;
+      const safeNext = {
+        upi: Array.isArray(next?.upi) ? deepClone(next.upi) : [],
+        atm: Array.isArray(next?.atm) ? deepClone(next.atm) : [],
+        smartMoney: Array.isArray(next?.smartMoney) ? deepClone(next.smartMoney) : []
+      };
+      bankDigitalLedgerRef.current = safeNext;
+      return safeNext;
+    });
+  }, []);
+
+  const updateBankDigitalLedger = useCallback(async (nextObj, { syncCloud = true } = {}) => {
+    const uid = currentUser?.id;
+    const safeNext = {
+      upi: Array.isArray(nextObj?.upi) ? deepClone(nextObj.upi) : [],
+      atm: Array.isArray(nextObj?.atm) ? deepClone(nextObj.atm) : [],
+      smartMoney: Array.isArray(nextObj?.smartMoney) ? deepClone(nextObj.smartMoney) : []
+    };
+    setBankDigitalLedger(safeNext);
+    if (uid) {
+      setScopedLocalData(uid, 'bank_hisab_digital', safeNext);
+      if (syncCloud && (cloudHydratedRef.current || isUserCloudHydrated(uid))) {
+        const res = await upsertUserStationData(uid, {
+          bankDigitalLedger: safeNext,
+          bank_hisab_digital: safeNext
+        }).catch((err) => ({ success: false, error: err?.message || 'Cloud save failed' }));
+        if (res?.updatedAt) {
+          lastSyncedUpdatedAtRef.current = res.updatedAt;
+        }
+        if (!res?.success && res?.error) {
+          showToast('Cloud Save Failed: ' + res.error, 'error');
+        }
+        return res;
+      }
+    }
+    return { success: true };
+  }, [currentUser?.id, setBankDigitalLedger, showToast]);
+
   const normalizeStaffEntry = useCallback((emp, idx = 0) => ({
     id: emp?.id || `emp-${idx + 1}-${Date.now()}`,
     name: String(emp?.name || '').trim(),
@@ -724,7 +800,16 @@ export function AppProvider({ children }) {
   const [productCatalog, setProductCatalog] = useState(DEFAULT_PRODUCT_CATALOG);
 
   // --- GLOBAL BANK ACCOUNTS MASTER STATE ---
-  const [bankAccountsMaster, setBankAccountsMaster] = useState(DEFAULT_BANK_ACCOUNTS);
+  const [bankAccountsMaster, setBankAccountsMasterState] = useState(DEFAULT_BANK_ACCOUNTS);
+  const bankAccountsMasterRef = useRef(DEFAULT_BANK_ACCOUNTS);
+  const setBankAccountsMaster = useCallback((valOrUpdater) => {
+    setBankAccountsMasterState(prev => {
+      const next = typeof valOrUpdater === 'function' ? valOrUpdater(prev) : valOrUpdater;
+      const safe = Array.isArray(next) ? deepClone(next) : [];
+      bankAccountsMasterRef.current = safe;
+      return safe;
+    });
+  }, []);
 
   // Listen for real-time bank update events across components
   useEffect(() => {
@@ -858,9 +943,19 @@ export function AppProvider({ children }) {
     }
   };
 
-  const updateBankAccountsMaster = async (newAccounts) => {
-    setBankAccountsMaster(newAccounts);
-    await saveMasterBankAccounts(newAccounts);
+  const updateBankAccountsMaster = async (newAccounts, { syncCloud = true } = {}) => {
+    const safeList = Array.isArray(newAccounts) ? deepClone(newAccounts) : [];
+    setBankAccountsMaster(safeList);
+    await saveMasterBankAccounts(safeList, currentUser?.id);
+    if (syncCloud && currentUser?.id && (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id))) {
+      const res = await upsertUserStationData(currentUser.id, {
+        bankAccountsMaster: safeList,
+        bankHisab: safeList
+      }).catch(() => null);
+      if (res?.updatedAt) {
+        lastSyncedUpdatedAtRef.current = res.updatedAt;
+      }
+    }
   };
 
   // Update window document title dynamically whenever fuel station name changes
@@ -883,6 +978,8 @@ export function AppProvider({ children }) {
     setStaffRoster([]);
     setUshinaDirectory([]);
     setPumpExpenseCategories([]);
+    setOtherIncomeRegister([]);
+    setBankDigitalLedger({ upi: [], atm: [], smartMoney: [] });
     setBankAccountsMaster([]);
     setCustomerList([]);
     setLedgerEntries([]);
@@ -1067,10 +1164,36 @@ export function AppProvider({ children }) {
     }
 
     if (Array.isArray(stationRow.bank_hisab)) {
-      setBankAccountsMaster(stationRow.bank_hisab);
-      setScopedLocalData(uid, 'pump_bank_accounts', stationRow.bank_hisab);
+      const clonedBanks = deepClone(stationRow.bank_hisab);
+      setBankAccountsMaster(clonedBanks);
+      setScopedLocalData(uid, 'pump_bank_accounts', clonedBanks);
+      setScopedLocalData(uid, 'pump_bank_accounts_master', clonedBanks);
     } else if (isNew) {
       setBankAccountsMaster([]);
+    }
+
+    const cloudOtherIncome =
+      (Array.isArray(stationRow.other_income_entries) ? stationRow.other_income_entries : null) ??
+      (Array.isArray(stationRow.other_accounts?.otherIncomeEntries) ? stationRow.other_accounts.otherIncomeEntries : null) ??
+      (isNew ? [] : null);
+    if (Array.isArray(cloudOtherIncome)) {
+      const clonedInc = deepClone(cloudOtherIncome);
+      setOtherIncomeRegister(clonedInc);
+      setScopedLocalData(uid, 'other_income_entries', clonedInc);
+    }
+
+    const cloudBankDigital =
+      (stationRow.bank_hisab_digital && typeof stationRow.bank_hisab_digital === 'object' ? stationRow.bank_hisab_digital : null) ??
+      (stationRow.other_accounts?.bankHisabDigital && typeof stationRow.other_accounts.bankHisabDigital === 'object' ? stationRow.other_accounts.bankHisabDigital : null) ??
+      (isNew ? { upi: [], atm: [], smartMoney: [] } : null);
+    if (cloudBankDigital) {
+      const clonedDigital = {
+        upi: Array.isArray(cloudBankDigital.upi) ? deepClone(cloudBankDigital.upi) : [],
+        atm: Array.isArray(cloudBankDigital.atm) ? deepClone(cloudBankDigital.atm) : [],
+        smartMoney: Array.isArray(cloudBankDigital.smartMoney) ? deepClone(cloudBankDigital.smartMoney) : []
+      };
+      setBankDigitalLedger(clonedDigital);
+      setScopedLocalData(uid, 'bank_hisab_digital', clonedDigital);
     }
 
     const cloudParties =
@@ -2752,7 +2875,10 @@ export function AppProvider({ children }) {
           },
           customerList: Array.isArray(customerListRef.current) ? customerListRef.current : [],
           ledgerEntries: Array.isArray(ledgerEntriesRef.current) ? ledgerEntriesRef.current : [],
-          bankEntries: s.bankEntries
+          otherIncomeRegister: Array.isArray(otherIncomeRegisterRef.current) ? otherIncomeRegisterRef.current : [],
+          bankDigitalLedger: bankDigitalLedgerRef.current,
+          bankAccountsMaster: Array.isArray(bankAccountsMasterRef.current) ? bankAccountsMasterRef.current : [],
+          bankHisab: Array.isArray(bankAccountsMasterRef.current) ? bankAccountsMasterRef.current : []
         });
         if (!cloudRes?.success) {
           console.error('[AppContext] Cloud upsert error on Save:', cloudRes?.error);
@@ -3163,6 +3289,12 @@ export function AppProvider({ children }) {
         pumpExpenseCategories,
         setPumpExpenseCategories,
         updatePumpExpenseCategories,
+        otherIncomeRegister,
+        setOtherIncomeRegister,
+        updateOtherIncomeRegister,
+        bankDigitalLedger,
+        setBankDigitalLedger,
+        updateBankDigitalLedger,
         // Reactive Shift State
         dips, setDips,
         rates, setRates,
@@ -3291,6 +3423,12 @@ export function useApp() {
       pumpExpenseCategories: DEFAULT_PUMP_EXPENSE_CATEGORIES,
       setPumpExpenseCategories: () => {},
       updatePumpExpenseCategories: () => {},
+      otherIncomeRegister: [],
+      setOtherIncomeRegister: () => {},
+      updateOtherIncomeRegister: async () => ({ success: true }),
+      bankDigitalLedger: { upi: [], atm: [], smartMoney: [] },
+      setBankDigitalLedger: () => {},
+      updateBankDigitalLedger: async () => ({ success: true }),
       bankAccountsMaster: DEFAULT_BANK_ACCOUNTS,
       setBankAccountsMaster: () => {},
       updateBankAccountsMaster: async () => {},

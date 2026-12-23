@@ -69,7 +69,10 @@ export default function BankHisab() {
     bankEntries = [],
     setBankEntries = () => {},
     digitalPayEntries = [],
-    smartMoneyEntries = []
+    smartMoneyEntries = [],
+    bankDigitalLedger = { upi: [], atm: [], smartMoney: [] },
+    updateBankDigitalLedger = () => {},
+    recordsByDate = {}
   } = useApp();
   const [loading, setLoading] = useState(true);
 
@@ -212,7 +215,8 @@ export default function BankHisab() {
 
       // Query db.upiLogs and merge into upiTransactions
       const dbUpi = await db.upiLogs.toArray();
-      const storeUpi = rec?.data?.upi_transactions || DEFAULT_UPI_TRANSACTIONS;
+      const storeUpi = Array.isArray(rec?.data?.upi_transactions) ? rec.data.upi_transactions : DEFAULT_UPI_TRANSACTIONS;
+      const cloudUpi = Array.isArray(bankDigitalLedger?.upi) ? bankDigitalLedger.upi : [];
 
       const mappedDbUpi = dbUpi.map((u, i) => ({
         id: u.deterministicId || `upi-db-${u.id || i}`,
@@ -226,14 +230,19 @@ export default function BankHisab() {
       }));
 
       const upiMap = new Map();
-      for (const item of [...mappedDbUpi, ...storeUpi]) {
-        const k = item.id || `${item.date}-${item.utrNo}-${item.amount}`;
-        upiMap.set(k, item);
+      for (const item of [...mappedDbUpi, ...storeUpi, ...cloudUpi]) {
+        const k = item?.id || `${item?.date}-${item?.utrNo}-${item?.amount}`;
+        if (k) upiMap.set(k, item);
       }
       setUpiTransactions(Array.from(upiMap.values()));
 
-      setAtmTransactions(rec?.data?.atm_transactions || DEFAULT_ATM_TRANSACTIONS);
-      setSmartMoneyTransactions(rec?.data?.smart_money_transactions || DEFAULT_SMART_MONEY_TRANSACTIONS);
+      const storeAtm = Array.isArray(rec?.data?.atm_transactions) ? rec.data.atm_transactions : DEFAULT_ATM_TRANSACTIONS;
+      const cloudAtm = Array.isArray(bankDigitalLedger?.atm) ? bankDigitalLedger.atm : [];
+      setAtmTransactions(cloudAtm.length > 0 ? cloudAtm : storeAtm);
+
+      const storeSmart = Array.isArray(rec?.data?.smart_money_transactions) ? rec.data.smart_money_transactions : DEFAULT_SMART_MONEY_TRANSACTIONS;
+      const cloudSmart = Array.isArray(bankDigitalLedger?.smartMoney) ? bankDigitalLedger.smartMoney : [];
+      setSmartMoneyTransactions(cloudSmart.length > 0 ? cloudSmart : storeSmart);
     } catch (err) {
       console.error('Error loading bank hisab store:', err);
     } finally {
@@ -263,6 +272,13 @@ export default function BankHisab() {
 
       if (typeof updateBankAccountsMaster === 'function') {
         updateBankAccountsMaster(updatedBankAccounts);
+      }
+      if (typeof updateBankDigitalLedger === 'function') {
+        await updateBankDigitalLedger({
+          upi: Array.isArray(updatedUpi) ? updatedUpi : [],
+          atm: Array.isArray(updatedAtm) ? updatedAtm : [],
+          smartMoney: Array.isArray(updatedSmart) ? updatedSmart : []
+        }, { syncCloud: true });
       }
     } catch (err) {
       console.error('Error saving bank hisab store:', err);
@@ -370,46 +386,190 @@ export default function BankHisab() {
   };
 
   // --- EFFECTIVE COLLECTIONS WITH LIVE SYNC FROM DAILY ENTRY SECTION F ---
+  const cloudUpiInitRef = React.useRef(false);
+  useEffect(() => {
+    if (!bankDigitalLedger || typeof bankDigitalLedger !== 'object') return;
+    const cloudUpi = Array.isArray(bankDigitalLedger.upi) ? bankDigitalLedger.upi : [];
+    const cloudAtm = Array.isArray(bankDigitalLedger.atm) ? bankDigitalLedger.atm : [];
+    const cloudSmart = Array.isArray(bankDigitalLedger.smartMoney) ? bankDigitalLedger.smartMoney : [];
+    if (cloudUpi.length > 0 || cloudAtm.length > 0 || cloudSmart.length > 0 || !cloudUpiInitRef.current) {
+      cloudUpiInitRef.current = true;
+      if (cloudUpi.length > 0) setUpiTransactions(cloudUpi);
+      if (cloudAtm.length > 0) setAtmTransactions(cloudAtm);
+      if (cloudSmart.length > 0) setSmartMoneyTransactions(cloudSmart);
+    }
+  }, [bankDigitalLedger]);
+
   const effectiveUpiTransactions = useMemo(() => {
-    const manual = (upiTransactions || []).filter(u => !u.isLive && !String(u.id).startsWith('live-f-upi-'));
-    const live = (digitalPayEntries || [])
-      .filter(item => (item.method === 'UPI' || !item.method) && (parseFloat(item.amount) || 0) > 0)
+    const cloudUpi = Array.isArray(bankDigitalLedger?.upi) ? bankDigitalLedger.upi : [];
+    const sourceUpi = cloudUpi.length > 0 ? cloudUpi : (Array.isArray(upiTransactions) ? upiTransactions : []);
+    const shiftDates = new Set(
+      sourceUpi.filter(u => u?.entrySource === 'daily_shift' && u?.date).map(u => String(u.date))
+    );
+
+    const savedNonActive = sourceUpi.filter(
+      u => !u?.isLive && !String(u?.id || '').startsWith('live-f-upi-') && !(u?.entrySource === 'daily_shift' && u?.date === selectedDate)
+    );
+
+    const live = (Array.isArray(digitalPayEntries) ? digitalPayEntries : [])
+      .filter(item => (item?.method === 'UPI' || !item?.method) && (parseFloat(item?.amount) || 0) > 0)
       .map((item, idx) => ({
-        id: `live-f-upi-${item.id !== undefined ? item.id : idx}`,
-        date: item.date || selectedDate,
-        amount: parseFloat(item.amount) || 0,
+        id: `live-f-upi-${item?.id !== undefined ? item.id : idx}`,
+        date: item?.date || selectedDate,
+        provider: item?.provider || 'UPI QR',
+        utrNo: item?.utrNo || item?.txnId || 'LIVE-SHIFT',
+        bankAccount: item?.bankAccount || 'Main Pump Account',
+        amount: parseFloat(item?.amount) || 0,
+        entrySource: 'daily_shift',
         isLive: true
       }));
-    return [...live, ...manual];
-  }, [upiTransactions, digitalPayEntries, selectedDate]);
+
+    // Historical fallback from saved Rojmel daily records for dates not yet mirrored in bankDigitalLedger
+    const historicalFallback = [];
+    if (recordsByDate && typeof recordsByDate === 'object') {
+      Object.entries(recordsByDate).forEach(([dateKey, dateNode]) => {
+        if (!dateKey || dateKey === selectedDate || shiftDates.has(dateKey)) return;
+        ['dayShift', 'nightShift'].forEach((shiftKey) => {
+          const entries = Array.isArray(dateNode?.[shiftKey]?.digitalPayEntries)
+            ? dateNode[shiftKey].digitalPayEntries
+            : [];
+          entries.forEach((item, idx) => {
+            const amt = parseFloat(item?.amount) || 0;
+            if ((item?.method === 'UPI' || !item?.method) && amt > 0) {
+              historicalFallback.push({
+                id: `hist-upi-${dateKey}-${shiftKey}-${item?.id ?? idx}`,
+                date: dateKey,
+                provider: item?.provider || 'UPI QR',
+                utrNo: item?.utrNo || item?.txnId || 'ROJMEL',
+                bankAccount: item?.bankAccount || 'Main Pump Account',
+                amount: amt,
+                entrySource: 'historical_record',
+                isLive: false
+              });
+            }
+          });
+        });
+      });
+    }
+
+    return [...live, ...savedNonActive, ...historicalFallback].sort((a, b) =>
+      String(b?.date || '').localeCompare(String(a?.date || ''))
+    );
+  }, [upiTransactions, bankDigitalLedger, digitalPayEntries, recordsByDate, selectedDate]);
 
   const effectiveAtmTransactions = useMemo(() => {
-    const manual = (atmTransactions || []).filter(a => !a.isLive && !String(a.id).startsWith('live-f-atm-'));
-    const live = (digitalPayEntries || [])
-      .filter(item => item.method === 'CARD' && (parseFloat(item.amount) || 0) > 0)
+    const cloudAtm = Array.isArray(bankDigitalLedger?.atm) ? bankDigitalLedger.atm : [];
+    const sourceAtm = cloudAtm.length > 0 ? cloudAtm : (Array.isArray(atmTransactions) ? atmTransactions : []);
+    const shiftDates = new Set(
+      sourceAtm.filter(a => a?.entrySource === 'daily_shift' && a?.date).map(a => String(a.date))
+    );
+
+    const savedNonActive = sourceAtm.filter(
+      a => !a?.isLive && !String(a?.id || '').startsWith('live-f-atm-') && !(a?.entrySource === 'daily_shift' && a?.date === selectedDate)
+    );
+
+    const live = (Array.isArray(digitalPayEntries) ? digitalPayEntries : [])
+      .filter(item => item?.method === 'CARD' && (parseFloat(item?.amount) || 0) > 0)
       .map((item, idx) => ({
-        id: `live-f-atm-${item.id !== undefined ? item.id : idx}`,
-        date: item.date || selectedDate,
-        netAmount: parseFloat(item.amount) || 0,
+        id: `live-f-atm-${item?.id !== undefined ? item.id : idx}`,
+        date: item?.date || selectedDate,
+        posTid: item?.provider || 'POS / Card Machine',
+        batchNo: item?.utrNo || item?.txnId || 'LIVE-SHIFT',
+        cardType: 'Debit / Credit Card',
+        netAmount: parseFloat(item?.amount) || 0,
         mdrAmount: 0,
+        entrySource: 'daily_shift',
         isLive: true
       }));
-    return [...live, ...manual];
-  }, [atmTransactions, digitalPayEntries, selectedDate]);
+
+    const historicalFallback = [];
+    if (recordsByDate && typeof recordsByDate === 'object') {
+      Object.entries(recordsByDate).forEach(([dateKey, dateNode]) => {
+        if (!dateKey || dateKey === selectedDate || shiftDates.has(dateKey)) return;
+        ['dayShift', 'nightShift'].forEach((shiftKey) => {
+          const entries = Array.isArray(dateNode?.[shiftKey]?.digitalPayEntries)
+            ? dateNode[shiftKey].digitalPayEntries
+            : [];
+          entries.forEach((item, idx) => {
+            const amt = parseFloat(item?.amount) || 0;
+            if (item?.method === 'CARD' && amt > 0) {
+              historicalFallback.push({
+                id: `hist-atm-${dateKey}-${shiftKey}-${item?.id ?? idx}`,
+                date: dateKey,
+                posTid: item?.provider || 'POS / Card Machine',
+                batchNo: item?.utrNo || item?.txnId || 'ROJMEL',
+                cardType: 'Debit / Credit Card',
+                netAmount: amt,
+                mdrAmount: 0,
+                entrySource: 'historical_record',
+                isLive: false
+              });
+            }
+          });
+        });
+      });
+    }
+
+    return [...live, ...savedNonActive, ...historicalFallback].sort((a, b) =>
+      String(b?.date || '').localeCompare(String(a?.date || ''))
+    );
+  }, [atmTransactions, bankDigitalLedger, digitalPayEntries, recordsByDate, selectedDate]);
 
   const effectiveSmartMoneyTransactions = useMemo(() => {
-    const manual = (smartMoneyTransactions || []).filter(s => !s.isLive && !String(s.id).startsWith('live-f-sm-'));
-    const live = (smartMoneyEntries || [])
-      .filter(item => (parseFloat(item.amount) || 0) > 0)
+    const cloudSmart = Array.isArray(bankDigitalLedger?.smartMoney) ? bankDigitalLedger.smartMoney : [];
+    const sourceSmart = cloudSmart.length > 0 ? cloudSmart : (Array.isArray(smartMoneyTransactions) ? smartMoneyTransactions : []);
+    const shiftDates = new Set(
+      sourceSmart.filter(s => s?.entrySource === 'daily_shift' && s?.date).map(s => String(s.date))
+    );
+
+    const savedNonActive = sourceSmart.filter(
+      s => !s?.isLive && !String(s?.id || '').startsWith('live-f-sm-') && !(s?.entrySource === 'daily_shift' && s?.date === selectedDate)
+    );
+
+    const live = (Array.isArray(smartMoneyEntries) ? smartMoneyEntries : [])
+      .filter(item => (parseFloat(item?.amount) || 0) > 0)
       .map((item, idx) => ({
-        id: `live-f-sm-${item.id !== undefined ? item.id : idx}`,
-        date: item.date || selectedDate,
-        program: item.program || 'PETRO CARD / FLEET CARD',
-        amount: parseFloat(item.amount) || 0,
+        id: `live-f-sm-${item?.id !== undefined ? item.id : idx}`,
+        date: item?.date || selectedDate,
+        program: item?.program || 'PETRO CARD / FLEET CARD',
+        cardNo: item?.cardNo || 'PUMP-FLEET-CARD',
+        amount: parseFloat(item?.amount) || 0,
+        remarks: item?.remarks || 'Daily Shift Smart Money Settlement',
+        entrySource: 'daily_shift',
         isLive: true
       }));
-    return [...live, ...manual];
-  }, [smartMoneyTransactions, smartMoneyEntries, selectedDate]);
+
+    const historicalFallback = [];
+    if (recordsByDate && typeof recordsByDate === 'object') {
+      Object.entries(recordsByDate).forEach(([dateKey, dateNode]) => {
+        if (!dateKey || dateKey === selectedDate || shiftDates.has(dateKey)) return;
+        ['dayShift', 'nightShift'].forEach((shiftKey) => {
+          const entries = Array.isArray(dateNode?.[shiftKey]?.smartMoneyEntries)
+            ? dateNode[shiftKey].smartMoneyEntries
+            : [];
+          entries.forEach((item, idx) => {
+            const amt = parseFloat(item?.amount) || 0;
+            if (amt > 0) {
+              historicalFallback.push({
+                id: `hist-sm-${dateKey}-${shiftKey}-${item?.id ?? idx}`,
+                date: dateKey,
+                program: item?.program || 'PETRO CARD / FLEET CARD',
+                cardNo: item?.cardNo || 'PUMP-FLEET-CARD',
+                amount: amt,
+                remarks: item?.remarks || 'Daily Shift Smart Money Settlement',
+                entrySource: 'historical_record',
+                isLive: false
+              });
+            }
+          });
+        });
+      });
+    }
+
+    return [...live, ...savedNonActive, ...historicalFallback].sort((a, b) =>
+      String(b?.date || '').localeCompare(String(a?.date || ''))
+    );
+  }, [smartMoneyTransactions, bankDigitalLedger, smartMoneyEntries, recordsByDate, selectedDate]);
 
   // --- STATS COMPUTATIONS FOR OTHER TABS ---
   const totalUpiAmount = useMemo(() => {
@@ -711,7 +871,12 @@ export default function BankHisab() {
       showToast('This entry is live synced from Rojmel Digital Payments. Remove it from Rojmel.', 'info');
       return;
     }
-    const updatedList = upiTransactions.filter(u => u.id !== id);
+    if (String(id).startsWith('hist-upi-')) {
+      showToast('This entry comes from a saved Rojmel date record. Edit & re-save that date in Rojmel.', 'info');
+      return;
+    }
+    const baseList = Array.isArray(bankDigitalLedger?.upi) && bankDigitalLedger.upi.length > 0 ? bankDigitalLedger.upi : upiTransactions;
+    const updatedList = (Array.isArray(baseList) ? baseList : []).filter(u => u?.id !== id);
     setUpiTransactions(updatedList);
     await saveBankHisabStoreToDb(bankAccounts, updatedList, atmTransactions, smartMoneyTransactions);
     showToast('Deleted UPI entry', 'info');
@@ -746,7 +911,12 @@ export default function BankHisab() {
       showToast('This entry is live synced from Rojmel Digital Payments. Remove it from Rojmel.', 'info');
       return;
     }
-    const updatedList = atmTransactions.filter(a => a.id !== id);
+    if (String(id).startsWith('hist-atm-')) {
+      showToast('This entry comes from a saved Rojmel date record. Edit & re-save that date in Rojmel.', 'info');
+      return;
+    }
+    const baseList = Array.isArray(bankDigitalLedger?.atm) && bankDigitalLedger.atm.length > 0 ? bankDigitalLedger.atm : atmTransactions;
+    const updatedList = (Array.isArray(baseList) ? baseList : []).filter(a => a?.id !== id);
     setAtmTransactions(updatedList);
     await saveBankHisabStoreToDb(bankAccounts, upiTransactions, updatedList, smartMoneyTransactions);
     showToast('Deleted ATM entry', 'info');
@@ -780,7 +950,12 @@ export default function BankHisab() {
       showToast('This entry is live synced from Rojmel Digital Payments. Remove it from Rojmel.', 'info');
       return;
     }
-    const updatedList = smartMoneyTransactions.filter(s => s.id !== id);
+    if (String(id).startsWith('hist-sm-')) {
+      showToast('This entry comes from a saved Rojmel date record. Edit & re-save that date in Rojmel.', 'info');
+      return;
+    }
+    const baseList = Array.isArray(bankDigitalLedger?.smartMoney) && bankDigitalLedger.smartMoney.length > 0 ? bankDigitalLedger.smartMoney : smartMoneyTransactions;
+    const updatedList = (Array.isArray(baseList) ? baseList : []).filter(s => s?.id !== id);
     setSmartMoneyTransactions(updatedList);
     await saveBankHisabStoreToDb(bankAccounts, upiTransactions, atmTransactions, updatedList);
     showToast('Deleted Smart Money entry', 'info');

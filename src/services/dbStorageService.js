@@ -523,6 +523,28 @@ export function unpackStationRow(rawRow) {
     [];
   const resolvedLedgerEntries = Array.isArray(rawDebitCreditLedger?.entries) ? rawDebitCreditLedger.entries : [];
 
+  const resolvedOtherIncomeEntries =
+    (Array.isArray(p.other_income_entries) ? p.other_income_entries : null) ??
+    (Array.isArray(otherAccounts.otherIncomeEntries) ? otherAccounts.otherIncomeEntries : null) ??
+    (Array.isArray(rawRow.other_income_entries) ? rawRow.other_income_entries : null) ??
+    [];
+
+  const rawBankHisab = p.bank_hisab ?? p.bankHisab ?? rawRow.bank_hisab;
+  const resolvedBankAccounts = Array.isArray(rawBankHisab)
+    ? rawBankHisab
+    : (Array.isArray(otherAccounts.bankAccounts) ? otherAccounts.bankAccounts : []);
+
+  const rawBankDigital =
+    (p.bank_hisab_digital && typeof p.bank_hisab_digital === 'object' ? p.bank_hisab_digital : null) ??
+    (otherAccounts.bankHisabDigital && typeof otherAccounts.bankHisabDigital === 'object' ? otherAccounts.bankHisabDigital : null) ??
+    (rawRow.bank_hisab_digital && typeof rawRow.bank_hisab_digital === 'object' ? rawRow.bank_hisab_digital : null) ??
+    {};
+  const resolvedBankDigital = {
+    upi: Array.isArray(rawBankDigital.upi) ? rawBankDigital.upi : [],
+    atm: Array.isArray(rawBankDigital.atm) ? rawBankDigital.atm : [],
+    smartMoney: Array.isArray(rawBankDigital.smartMoney) ? rawBankDigital.smartMoney : []
+  };
+
   return {
     ...rawRow,
     ...p,
@@ -535,13 +557,17 @@ export function unpackStationRow(rawRow) {
     daily_shifts: p.daily_shifts ?? p.dailyShifts ?? rawRow.daily_shifts ?? [],
     other_accounts: {
       ...otherAccounts,
-      parties: resolvedLedgerParties
+      parties: resolvedLedgerParties,
+      otherIncomeEntries: resolvedOtherIncomeEntries,
+      bankHisabDigital: resolvedBankDigital
     },
+    other_income_entries: resolvedOtherIncomeEntries,
     debit_credit_ledger: {
       parties: resolvedLedgerParties,
       entries: resolvedLedgerEntries
     },
-    bank_hisab: p.bank_hisab ?? p.bankEntries ?? rawRow.bank_hisab ?? [],
+    bank_hisab: resolvedBankAccounts,
+    bank_hisab_digital: resolvedBankDigital,
     staff_attendance: p.staff_attendance ?? p.staffAttendance ?? rawRow.staff_attendance ?? {
       roster: [],
       attendanceRecords: {},
@@ -665,6 +691,12 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
         }
       }
       if (row.bank_hisab) setScopedLocalData(userId, 'pump_bank_accounts_master', row.bank_hisab);
+      if (row.bank_hisab_digital && typeof row.bank_hisab_digital === 'object') {
+        setScopedLocalData(userId, 'bank_hisab_digital', row.bank_hisab_digital);
+      }
+      if (Array.isArray(row.other_income_entries)) {
+        setScopedLocalData(userId, 'other_income_entries', row.other_income_entries);
+      }
 
       const cloudDailyRecords =
         (row.daily_records && typeof row.daily_records === 'object' ? row.daily_records : null) ||
@@ -732,7 +764,9 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       daily_shifts: [],
       daily_records: {},
       pdf_archive: [],
+      other_income_entries: [],
       debit_credit_ledger: { parties: [], entries: [] },
+      bank_hisab_digital: { upi: [], atm: [], smartMoney: [] },
       tank_configs: defaultOverrides.tankConfigs ?? null,
       mpd_config: defaultOverrides.mpdConfigs ?? null,
       lubricants_data: [],
@@ -815,11 +849,51 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
     const existingMpdConfigs = getScopedLocalData(userId, 'mpd_config', null);
     const existingDebitCreditLedger = getScopedLocalData(userId, 'debit_credit_ledger', null);
     const existingParties = getScopedLocalData(userId, 'parties', null);
+    const existingOtherIncomeRegister = getScopedLocalData(userId, 'other_income_entries', null);
+    const existingBankDigital = getScopedLocalData(userId, 'bank_hisab_digital', null);
+    const existingBankMaster = getScopedLocalData(userId, 'pump_bank_accounts_master', null);
     const incomingOther = snapshot.otherAccounts || snapshot.other_accounts || {};
     const mergedOtherAccounts = {
       ...(typeof existingCached.other_accounts === 'object' && existingCached.other_accounts !== null ? existingCached.other_accounts : {}),
       ...(typeof incomingOther === 'object' && incomingOther !== null ? incomingOther : {})
     };
+
+    const incomingOtherIncomeEntries =
+      snapshot.otherIncomeRegister ??
+      snapshot.other_income_entries ??
+      incomingOther?.otherIncomeEntries;
+    const resolvedOtherIncomeEntries =
+      (Array.isArray(incomingOtherIncomeEntries) ? incomingOtherIncomeEntries : null) ??
+      (Array.isArray(existingOtherIncomeRegister) ? existingOtherIncomeRegister : null) ??
+      (Array.isArray(existingCached.other_income_entries) ? existingCached.other_income_entries : null) ??
+      [];
+    mergedOtherAccounts.otherIncomeEntries = resolvedOtherIncomeEntries;
+
+    const incomingBankDigital = snapshot.bankDigitalLedger || snapshot.bank_hisab_digital || incomingOther?.bankHisabDigital || {};
+    const fallbackDigital =
+      (existingBankDigital && typeof existingBankDigital === 'object' ? existingBankDigital : null) ??
+      (existingCached.bank_hisab_digital && typeof existingCached.bank_hisab_digital === 'object' ? existingCached.bank_hisab_digital : null) ??
+      {};
+    const resolvedBankDigital = {
+      upi: Array.isArray(incomingBankDigital.upi)
+        ? incomingBankDigital.upi
+        : (Array.isArray(fallbackDigital.upi) ? fallbackDigital.upi : []),
+      atm: Array.isArray(incomingBankDigital.atm)
+        ? incomingBankDigital.atm
+        : (Array.isArray(fallbackDigital.atm) ? fallbackDigital.atm : []),
+      smartMoney: Array.isArray(incomingBankDigital.smartMoney)
+        ? incomingBankDigital.smartMoney
+        : (Array.isArray(fallbackDigital.smartMoney) ? fallbackDigital.smartMoney : [])
+    };
+    mergedOtherAccounts.bankHisabDigital = resolvedBankDigital;
+
+    const resolvedBankAccountsMaster =
+      (Array.isArray(snapshot.bankAccountsMaster) ? snapshot.bankAccountsMaster : null) ??
+      (Array.isArray(snapshot.bankHisab) ? snapshot.bankHisab : null) ??
+      (Array.isArray(snapshot.bank_hisab) ? snapshot.bank_hisab : null) ??
+      (Array.isArray(existingBankMaster) ? existingBankMaster : null) ??
+      (Array.isArray(existingCached.bank_hisab) ? existingCached.bank_hisab : null) ??
+      [];
 
     const incomingLedger = snapshot.debitCreditLedger || snapshot.debit_credit_ledger || {};
     const resolvedLedgerParties =
@@ -933,7 +1007,9 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       daily_shifts: mergedDailyShifts,
       daily_records: mergedOtherAccounts.dailyRecords || {},
       pdf_archive: Array.isArray(mergedOtherAccounts.pdfArchive) ? mergedOtherAccounts.pdfArchive : [],
+      other_income_entries: resolvedOtherIncomeEntries,
       debit_credit_ledger: mergedDebitCreditLedger,
+      bank_hisab_digital: resolvedBankDigital,
       tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs)
         ? mergedOtherAccounts.tankConfigs
         : (Array.isArray(existingCached.tank_configs) ? existingCached.tank_configs : null),
@@ -948,7 +1024,7 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
         ? mergedOtherAccounts.lubricantsStock.products
         : [],
       other_accounts: mergedOtherAccounts,
-      bank_hisab: snapshot.bankEntries || snapshot.bank_hisab || existingCached.bank_hisab || [],
+      bank_hisab: resolvedBankAccountsMaster,
       staff_attendance: mergedStaffAttendance,
       updated_at: nowIso
     };
@@ -1009,6 +1085,9 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
     }
     setScopedLocalData(userId, 'debit_credit_ledger', mergedDebitCreditLedger);
     setScopedLocalData(userId, 'parties', mergedDebitCreditLedger.parties);
+    setScopedLocalData(userId, 'other_income_entries', resolvedOtherIncomeEntries);
+    setScopedLocalData(userId, 'bank_hisab_digital', resolvedBankDigital);
+    setScopedLocalData(userId, 'pump_bank_accounts_master', resolvedBankAccountsMaster);
 
     setScopedLocalData(userId, 'data', hydratedMirror);
     if (fullStationStateObject.station_profile) {

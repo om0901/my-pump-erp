@@ -25,7 +25,8 @@ import {
   CreditCard,
   Banknote,
   DollarSign,
-  FileText
+  FileText,
+  TrendingUp
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -76,7 +77,10 @@ export default function ExpenseTracker() {
     pumpExpenseCategories = [],
     updatePumpExpenseCategories = () => { },
     expenseEntries = [],
-    otherIncomeEntries = []
+    otherIncomeEntries = [],
+    otherIncomeRegister = [],
+    updateOtherIncomeRegister = () => {},
+    recordsByDate = {}
   } = useApp();
   const [loading, setLoading] = useState(true);
 
@@ -114,6 +118,15 @@ export default function ExpenseTracker() {
   const [otherExpDate, setOtherExpDate] = useState(selectedDate || new Date().toISOString().split('T')[0]);
   const [otherExpAmount, setOtherExpAmount] = useState('');
   const [otherExpRemarks, setOtherExpRemarks] = useState('');
+
+  // --- TAB 4: OTHER INCOME STATE ---
+  const [otherIncomeSearch, setOtherIncomeSearch] = useState('');
+  const [otherIncomeDateFilter, setOtherIncomeDateFilter] = useState('');
+  const [showOtherIncomeModal, setShowOtherIncomeModal] = useState(false);
+  const [otherIncDate, setOtherIncDate] = useState(selectedDate || new Date().toISOString().split('T')[0]);
+  const [otherIncCategory, setOtherIncCategory] = useState('Other Income');
+  const [otherIncAmount, setOtherIncAmount] = useState('');
+  const [otherIncRemarks, setOtherIncRemarks] = useState('');
 
   // Common Modals State
   const [showNewAccountModal, setShowNewAccountModal] = useState(false);
@@ -1067,6 +1080,177 @@ export default function ExpenseTracker() {
     }
   };
 
+  // --- TAB 4: OTHER INCOME COMPUTATIONS & HANDLERS (DATE-WISE SYNC FROM ROJMEL + CLOUD) ---
+  const effectiveOtherIncome = useMemo(() => {
+    const persisted = Array.isArray(otherIncomeRegister) ? otherIncomeRegister : [];
+    const shiftPersistedDates = new Set(
+      persisted
+        .filter(item => item?.entrySource === 'daily_shift' && item?.date)
+        .map(item => String(item.date))
+    );
+
+    const liveItems = (Array.isArray(otherIncomeEntries) ? otherIncomeEntries : [])
+      .filter(item => (parseFloat(item?.amount) || 0) > 0)
+      .map((item, idx) => ({
+        id: `live-otherinc-${item?.id || idx}`,
+        date: selectedDate,
+        category: String(item?.source || item?.category || 'Other Income').trim() || 'Other Income',
+        remarks: String(item?.remarks || item?.description || item?.source || 'Other Income').trim(),
+        amount: parseFloat(item?.amount) || 0,
+        entrySource: 'daily_shift',
+        isLive: true
+      }));
+
+    // Keep persisted non-active-date daily_shift items plus all manual items (even on selectedDate)
+    const persistedFiltered = persisted
+      .filter(item => !(item?.entrySource === 'daily_shift' && item?.date === selectedDate))
+      .map((item, idx) => ({
+        id: item?.id || `oi-saved-${idx}`,
+        date: item?.date || selectedDate,
+        category: String(item?.category || item?.source || 'Other Income').trim() || 'Other Income',
+        remarks: String(item?.remarks || item?.description || '-').trim(),
+        amount: parseFloat(item?.amount) || 0,
+        entrySource: item?.entrySource || 'manual',
+        isLive: false
+      }));
+
+    // Backward compatibility: surface historical saved Rojmel recordsByDate entries not yet mirrored in otherIncomeRegister
+    const historicalFallback = [];
+    if (recordsByDate && typeof recordsByDate === 'object') {
+      Object.entries(recordsByDate).forEach(([dateKey, dateNode]) => {
+        if (!dateKey || dateKey === selectedDate || shiftPersistedDates.has(dateKey)) return;
+        ['dayShift', 'nightShift'].forEach((shiftKey) => {
+          const shiftData = dateNode?.[shiftKey];
+          const entries = Array.isArray(shiftData?.otherIncomeEntries) ? shiftData.otherIncomeEntries : [];
+          entries.forEach((item, idx) => {
+            const amt = parseFloat(item?.amount) || 0;
+            if (amt > 0) {
+              historicalFallback.push({
+                id: `hist-otherinc-${dateKey}-${shiftKey}-${item?.id || idx}`,
+                date: dateKey,
+                category: String(item?.source || item?.category || 'Other Income').trim() || 'Other Income',
+                remarks: String(item?.remarks || item?.description || item?.source || 'Other Income').trim(),
+                amount: amt,
+                entrySource: 'historical_record',
+                isLive: false,
+                isHistoricalFallback: true
+              });
+            }
+          });
+        });
+      });
+    }
+
+    return [...liveItems, ...persistedFiltered, ...historicalFallback].sort((a, b) =>
+      String(b?.date || '').localeCompare(String(a?.date || ''))
+    );
+  }, [otherIncomeRegister, otherIncomeEntries, recordsByDate, selectedDate]);
+
+  const filteredOtherIncome = useMemo(() => {
+    return effectiveOtherIncome.filter((item) => {
+      if (otherIncomeDateFilter && item.date !== otherIncomeDateFilter) return false;
+      if (!otherIncomeSearch.trim()) return true;
+      const q = otherIncomeSearch.toLowerCase();
+      return (
+        String(item.category || '').toLowerCase().includes(q) ||
+        String(item.remarks || '').toLowerCase().includes(q) ||
+        String(item.date || '').toLowerCase().includes(q) ||
+        String(formatDateDDMMYYYY(item.date) || '').toLowerCase().includes(q) ||
+        String(item.amount || '').toLowerCase().includes(q)
+      );
+    });
+  }, [effectiveOtherIncome, otherIncomeSearch, otherIncomeDateFilter]);
+
+  const otherIncomeStats = useMemo(() => {
+    const totalAmount = filteredOtherIncome.reduce((sum, e) => sum + (parseFloat(e?.amount) || 0), 0);
+    const currentShiftTotal = effectiveOtherIncome
+      .filter(e => e?.date === selectedDate)
+      .reduce((sum, e) => sum + (parseFloat(e?.amount) || 0), 0);
+    return {
+      totalAmount,
+      currentShiftTotal,
+      count: filteredOtherIncome.length
+    };
+  }, [filteredOtherIncome, effectiveOtherIncome, selectedDate]);
+
+  const handleAddOtherIncome = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const amt = parseFloat(otherIncAmount) || 0;
+    if (amt <= 0) {
+      showToast('Please enter a valid income amount', 'warning');
+      return;
+    }
+
+    const newEntry = {
+      id: `oi-${Date.now()}`,
+      date: otherIncDate || selectedDate || new Date().toISOString().split('T')[0],
+      category: String(otherIncCategory || 'Other Income').trim() || 'Other Income',
+      remarks: otherIncRemarks.trim() || 'General Station Income',
+      amount: amt,
+      entrySource: 'manual'
+    };
+
+    const updated = [newEntry, ...(Array.isArray(otherIncomeRegister) ? otherIncomeRegister : [])];
+    await updateOtherIncomeRegister(updated, { syncCloud: true });
+    setShowOtherIncomeModal(false);
+    setOtherIncAmount('');
+    setOtherIncRemarks('');
+    showToast(`Recorded Other Income of ₹${amt.toLocaleString('en-IN')}`, 'success');
+  };
+
+  const handleDeleteOtherIncome = async (entry) => {
+    if (!entry) return;
+    if (entry.isLive || String(entry.id).startsWith('live-otherinc-')) {
+      showToast('This entry is live synced from Rojmel Other Income. Remove it from Rojmel.', 'info');
+      return;
+    }
+    if (entry.isHistoricalFallback) {
+      showToast('This entry comes from a saved Rojmel date record. Edit & re-save that date in Rojmel.', 'info');
+      return;
+    }
+    const updated = (Array.isArray(otherIncomeRegister) ? otherIncomeRegister : []).filter(e => e?.id !== entry.id);
+    await updateOtherIncomeRegister(updated, { syncCloud: true });
+    showToast('Deleted other income entry', 'info');
+  };
+
+  const handlePrintOtherIncomePDF = () => {
+    try {
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+
+      doc.setFontSize(14);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text(stationProfile?.fuelStationName || 'SHITAL PETROL PUMP', pageWidth / 2, 12, { align: 'center' });
+
+      doc.setFontSize(11);
+      doc.text('OTHER INCOME REGISTER', pageWidth / 2, 18, { align: 'center' });
+
+      const body = filteredOtherIncome.map((e, i) => [
+        i + 1,
+        formatDateDDMMYYYY(e.date) || e.date,
+        e.category || 'Other Income',
+        e.remarks || '-',
+        `Rs. ${parseFloat(e.amount || 0).toLocaleString('en-IN')}`
+      ]);
+      body.push(['TOTAL OTHER INCOME', '', '', '', `Rs. ${otherIncomeStats.totalAmount.toLocaleString('en-IN')}`]);
+
+      autoTable(doc, {
+        startY: 25,
+        head: [['#', 'DATE', 'CATEGORY / HEAD', 'REMARKS / DESCRIPTION', 'AMOUNT (Rs.)']],
+        body: body,
+        theme: 'grid',
+        headStyles: { fillColor: [5, 150, 105], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+        styles: { fontSize: 8 }
+      });
+
+      doc.save(`OTHER_INCOME_REGISTER.pdf`);
+      showToast(`Generated Other Income PDF!`, 'success');
+    } catch (err) {
+      showToast('Error printing other income PDF: ' + err.message, 'error');
+    }
+  };
+
   // --- PDF PRINT & CSV EXPORTS ---
   const handlePrintUshinaPDF = () => {
     if (!selectedUshina) return;
@@ -1236,6 +1420,19 @@ export default function ExpenseTracker() {
           <span>📑 Other Expenses</span>
           <span className="text-[10px] bg-white text-indigo-700 font-mono font-bold px-1.5 py-0.5 rounded border border-indigo-200">
             {effectiveOtherExpenses.length}
+          </span>
+        </button>
+
+        <button type="button"
+          onClick={() => setActiveSubTab('other_income')}
+          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeSubTab === 'other_income'
+            ? 'bg-sky-50 text-[#0369A1] border border-sky-200 border-l-4 border-l-[#0284C7] shadow-xs'
+            : 'text-slate-700 hover:text-slate-900 hover:bg-white'
+            }`}
+        >
+          <span>💰 Other Income</span>
+          <span className="text-[10px] bg-white text-emerald-700 font-mono font-bold px-1.5 py-0.5 rounded border border-emerald-200">
+            {effectiveOtherIncome.length}
           </span>
         </button>
       </div>
@@ -2277,6 +2474,291 @@ export default function ExpenseTracker() {
                   className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold shadow-md cursor-pointer"
                 >
                   Save Expense
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 4: OTHER INCOME REGISTER WORKSPACE */}
+      {/* ========================================================================= */}
+      {activeSubTab === 'other_income' && (
+        <div className="flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4 min-h-[calc(100vh-220px)] animate-fadeIn">
+          {/* Header Bar */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-5 h-5 text-emerald-600" />
+                <h2 className="text-base font-black text-slate-900">Other Income Register</h2>
+                <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                  Station Miscellaneous Income
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Date-wise synced Other Income entries from Rojmel and direct receipts
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto">
+              <div className="relative flex-1 sm:w-56">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={otherIncomeSearch}
+                  onChange={(e) => setOtherIncomeSearch(e.target.value)}
+                  placeholder="Search category, remarks, date..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 font-medium outline-none focus:border-emerald-500 focus:bg-white transition-all"
+                />
+              </div>
+
+              <div className="flex items-center gap-1">
+                <input
+                  type="date"
+                  value={otherIncomeDateFilter}
+                  onChange={(e) => setOtherIncomeDateFilter(e.target.value)}
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-medium outline-none focus:border-emerald-500 focus:bg-white transition-all"
+                  title="Filter by Date"
+                />
+                {otherIncomeDateFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setOtherIncomeDateFilter('')}
+                    className="text-[11px] font-bold text-slate-500 hover:text-slate-800 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                    title="Clear date filter"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handlePrintOtherIncomePDF}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold text-xs px-3 py-2 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                title="Print Other Income Register PDF"
+              >
+                <Printer className="w-3.5 h-3.5 text-slate-600" />
+                <span className="hidden md:inline">Print PDF</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOtherIncDate(selectedDate || new Date().toISOString().split('T')[0]);
+                  setOtherIncCategory('Other Income');
+                  setOtherIncAmount('');
+                  setOtherIncRemarks('');
+                  setShowOtherIncomeModal(true);
+                }}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Add Income</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Metrics Bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex flex-col justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-900">
+                TOTAL OTHER INCOME
+              </span>
+              <div className="text-xl font-mono font-black text-emerald-950 mt-1">
+                ₹ {otherIncomeStats.totalAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              </div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                ACTIVE SHIFT ({selectedDate ? formatDateDDMMYYYY(selectedDate) : 'Today'})
+              </span>
+              <div className="text-xl font-mono font-black text-slate-800 mt-1">
+                ₹ {otherIncomeStats.currentShiftTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              </div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                TOTAL ENTRIES
+              </span>
+              <div className="text-xl font-mono font-black text-slate-800 mt-1">
+                {otherIncomeStats.count} <span className="text-xs font-sans font-medium text-slate-500">records</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Data Table */}
+          <div className="flex-1 overflow-x-auto rounded-xl border border-slate-200 bg-white min-h-[350px]">
+            <table className="w-full text-left border-collapse font-sans text-xs">
+              <thead>
+                <tr className="bg-emerald-100/80 text-emerald-950 text-[11px] font-extrabold uppercase border-b border-emerald-200">
+                  <th className="p-2.5 border-r border-emerald-200 w-12 text-center font-mono">#</th>
+                  <th className="p-2.5 border-r border-emerald-200 w-36">DATE</th>
+                  <th className="p-2.5 border-r border-emerald-200 w-48">CATEGORY / HEAD</th>
+                  <th className="p-2.5 border-r border-emerald-200">REMARKS / DESCRIPTION</th>
+                  <th className="p-2.5 border-r border-emerald-200 text-right w-36 font-mono">AMOUNT (₹)</th>
+                  <th className="p-2.5 text-center w-16">ACTION</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-semibold select-text">
+                {filteredOtherIncome.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="p-12 text-center text-slate-400">
+                      <div className="flex flex-col items-center justify-center space-y-2">
+                        <TrendingUp className="w-8 h-8 text-slate-300" />
+                        <p className="text-xs font-semibold text-slate-500">
+                          {otherIncomeSearch || otherIncomeDateFilter
+                            ? 'No other income entries match your filter.'
+                            : 'No other income entries recorded yet.'}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOtherIncDate(selectedDate || new Date().toISOString().split('T')[0]);
+                            setOtherIncCategory('Other Income');
+                            setOtherIncAmount('');
+                            setOtherIncRemarks('');
+                            setShowOtherIncomeModal(true);
+                          }}
+                          className="mt-2 text-xs font-bold text-emerald-600 hover:text-emerald-700 underline cursor-pointer"
+                        >
+                          + Record First Income
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredOtherIncome.map((entry, idx) => (
+                    <tr key={entry.id || idx} className="hover:bg-emerald-50/40 transition-colors">
+                      <td className="p-2.5 text-center font-mono font-bold text-emerald-900 border-r border-slate-100">
+                        {idx + 1}
+                      </td>
+                      <td className="p-2.5 font-mono font-bold text-slate-700 border-r border-slate-100 whitespace-nowrap">
+                        {formatDateDDMMYYYY(entry.date)}
+                        {entry.isLive && (
+                          <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 border border-emerald-200">
+                            LIVE
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-2.5 text-slate-800 font-bold border-r border-slate-100">
+                        {entry.category || 'Other Income'}
+                      </td>
+                      <td className="p-2.5 text-slate-900 font-medium border-r border-slate-100">
+                        {entry.remarks || '-'}
+                      </td>
+                      <td className="p-2.5 text-right font-mono font-black text-emerald-700 text-xs sm:text-sm border-r border-slate-100">
+                        ₹ {parseFloat(entry.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="p-2.5 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteOtherIncome(entry)}
+                          className="p-1 rounded text-rose-400 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                          title="Delete Income Entry"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+
+              <tfoot className="bg-emerald-100/90 border-t-2 border-emerald-300 font-mono text-xs select-text">
+                <tr>
+                  <td colSpan="4" className="p-2.5 text-right font-black text-emerald-950 uppercase font-sans border-r border-emerald-300">
+                    TOTAL OTHER INCOME:
+                  </td>
+                  <td className="p-2.5 text-right font-black text-emerald-950 text-sm bg-emerald-200/70 border-r border-emerald-300">
+                    ₹ {otherIncomeStats.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </td>
+                  <td className="p-2.5"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 7: ADD OTHER INCOME */}
+      {showOtherIncomeModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn select-text">
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 w-full max-w-md space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-5 h-5 text-emerald-600" />
+                <h3 className="text-base font-extrabold text-slate-900">Record Other Income</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowOtherIncomeModal(false)}
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleAddOtherIncome} className="space-y-3.5 text-xs font-semibold">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Income Date</label>
+                <input
+                  type="date"
+                  value={otherIncDate}
+                  onChange={(e) => setOtherIncDate(e.target.value)}
+                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium focus:border-emerald-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Category / Head *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Other Income, Air Machine, Scrap Sale, Rent"
+                  value={otherIncCategory}
+                  onChange={(e) => setOtherIncCategory(e.target.value)}
+                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium focus:border-emerald-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Amount (₹) *</label>
+                <NumericInput
+                  placeholder="0.00"
+                  value={otherIncAmount}
+                  onChange={(val) => setOtherIncAmount(val)}
+                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-black font-mono focus:border-emerald-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Remarks / Description *</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Empty Drum Sale, Tyre Air Commission"
+                  value={otherIncRemarks}
+                  onChange={(e) => setOtherIncRemarks(e.target.value)}
+                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium focus:border-emerald-500 outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowOtherIncomeModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md cursor-pointer"
+                >
+                  Save Income
                 </button>
               </div>
             </form>

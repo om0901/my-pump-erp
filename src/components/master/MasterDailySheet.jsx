@@ -106,6 +106,7 @@ export default function MasterDailySheet() {
     updateProductCatalog,
     addLubricantProduct,
     bankAccountsMaster = [],
+    updateBankAccountsMaster,
     dbReady,
     updateLiveFuelSales,
     simulateSaveToNextShift,
@@ -118,6 +119,10 @@ export default function MasterDailySheet() {
     ushinaDirectoryList = ushinaDirectory,
     updateUshinaDirectory = () => {},
     pumpExpenseCategories = [],
+    otherIncomeRegister = [],
+    updateOtherIncomeRegister,
+    bankDigitalLedger = { upi: [], atm: [], smartMoney: [] },
+    updateBankDigitalLedger,
     hasUnsavedChanges,
     markWorkspaceClean,
     registerModuleHandlers,
@@ -1678,6 +1683,48 @@ export default function MasterDailySheet() {
     }
   };
 
+  const handleReloadOpeningSilakFromPreviousDay = (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (e && e.stopPropagation) e.stopPropagation();
+    try {
+      const currentActiveDate = String(activeWorkingDate || selectedDate || '').slice(0, 10);
+      if (!currentActiveDate) return;
+
+      const [ay, am, ad] = currentActiveDate.split('-').map(Number);
+      const prevD = new Date(ay, (am || 1) - 1, (ad || 1) - 1);
+      const prevDateStr = `${prevD.getFullYear()}-${String(prevD.getMonth() + 1).padStart(2, '0')}-${String(prevD.getDate()).padStart(2, '0')}`;
+      const prevDisplayDate = formatDateDDMMYYYY(prevDateStr);
+
+      const prevDayObj = recordsByDate?.[prevDateStr];
+      const shiftKey = activeShift && String(activeShift).toLowerCase().includes('night') ? 'nightShift' : 'dayShift';
+      const prevDayRec = (prevDayObj && typeof prevDayObj === 'object')
+        ? (prevDayObj[shiftKey] || prevDayObj.nightShift || prevDayObj.dayShift || null)
+        : null;
+
+      if (!prevDayRec) {
+        showToast(`No saved data found for previous day (${prevDisplayDate})`, 'warning');
+        return;
+      }
+
+      const rawClosing =
+        prevDayRec.finalClosingSilak ??
+        prevDayRec.closingSilak ??
+        prevDayRec.closingShreeSilak ??
+        prevDayRec.shreeSilak ??
+        prevDayRec.closing_cash ??
+        0;
+      const numericClosing = Number(rawClosing) || 0;
+      setOpeningShreeSilak(numericClosing);
+      if (typeof markDirty === 'function') {
+        markDirty();
+      }
+      showToast(`Opening Shree Silak reloaded from ${prevDisplayDate}`, 'success');
+    } catch (err) {
+      console.error('Error reloading Opening Shree Silak:', err);
+      showToast('Error reloading Opening Shree Silak: ' + (err?.message || 'Unknown error'), 'error');
+    }
+  };
+
   // Section Row Actions shielded with try/catch & preventDefault
   const handleDeleteNozzle = (targetNozzle, realIdx, e) => {
     if (e && e.preventDefault) e.preventDefault();
@@ -2793,6 +2840,140 @@ export default function MasterDailySheet() {
         await updateDebitCreditLedger(syncedDebitCreditLedger.parties, syncedDebitCreditLedger.entries, { syncCloud: false });
       }
 
+      // Sync date-wise Other Income Register (preserves all other dates & manual entries)
+      const existingOtherIncomeList = Array.isArray(otherIncomeRegister) ? otherIncomeRegister : [];
+      const preservedOtherIncome = existingOtherIncomeList.filter(item => {
+        if (!item) return false;
+        const isSameDateDaily =
+          String(item.date || '').slice(0, 10) === selectedDate &&
+          (item.fromDailyShift || item.entrySource === 'daily_shift' || String(item.id || '').startsWith(`inc-shift-${selectedDate}`));
+        return !isSameDateDaily;
+      });
+      const currentDateIncomeRows = (Array.isArray(otherIncomeEntries) ? otherIncomeEntries : [])
+        .filter(inc => (parseFloat(inc?.amount) || 0) > 0)
+        .map((inc, idx) => ({
+          id: `inc-shift-${selectedDate}-${activeShift}-${inc.id || idx}`,
+          date: selectedDate,
+          shiftId: activeShift,
+          category: inc.category || inc.partyName || 'Other Income',
+          remarks: inc.description || inc.remarks || 'Rojmel Other Income',
+          amount: parseFloat(inc.amount) || 0,
+          fromDailyShift: true,
+          entrySource: 'daily_shift'
+        }));
+      const syncedOtherIncomeRegister = [...currentDateIncomeRows, ...preservedOtherIncome].sort((a, b) =>
+        String(b?.date || '').localeCompare(String(a?.date || ''))
+      );
+      if (typeof updateOtherIncomeRegister === 'function') {
+        await updateOtherIncomeRegister(syncedOtherIncomeRegister, { syncCloud: false });
+      }
+
+      // Sync date-wise Bank Digital Ledger (UPI, ATM, Smart Money) — preserves all other dates
+      const prevDigital = bankDigitalLedger && typeof bankDigitalLedger === 'object' ? bankDigitalLedger : { upi: [], atm: [], smartMoney: [] };
+      const filterOtherDatesDaily = (list, prefix) =>
+        (Array.isArray(list) ? list : []).filter(item => {
+          if (!item) return false;
+          const isSameDateDaily =
+            String(item.date || '').slice(0, 10) === selectedDate &&
+            (item.entrySource === 'daily_shift' || String(item.id || '').startsWith(`${prefix}-daily-${selectedDate}`));
+          return !isSameDateDaily;
+        });
+
+      const syncedUpiForCloud = [
+        ...(Array.isArray(digitalPayEntries) ? digitalPayEntries : [])
+          .filter(d => (d?.method === 'UPI' || !d?.method) && (parseFloat(d?.amount) || 0) > 0)
+          .map((d, idx) => ({
+            id: `upi-daily-${selectedDate}-${activeShift}-${d.id || idx}`,
+            date: selectedDate,
+            monthKey: selectedDate.slice(0, 7),
+            provider: d.provider || 'UPI QR',
+            utrNo: d.utrNo || d.txnId || `UPI-${selectedDate}-${idx + 1}`,
+            bankAccount: d.bankAccount || 'Main Pump Account',
+            amount: parseFloat(d.amount) || 0,
+            entrySource: 'daily_shift'
+          })),
+        ...filterOtherDatesDaily(prevDigital.upi, 'upi')
+      ];
+
+      const syncedAtmForCloud = [
+        ...(Array.isArray(digitalPayEntries) ? digitalPayEntries : [])
+          .filter(d => d?.method === 'CARD' && (parseFloat(d?.amount) || 0) > 0)
+          .map((d, idx) => ({
+            id: `atm-daily-${selectedDate}-${activeShift}-${d.id || idx}`,
+            date: selectedDate,
+            monthKey: selectedDate.slice(0, 7),
+            posTid: d.provider || 'POS Machine',
+            batchNo: d.txnId || `BATCH-${selectedDate}-${idx + 1}`,
+            cardType: 'Debit/Credit Card',
+            netAmount: parseFloat(d.amount) || 0,
+            mdrAmount: 0,
+            entrySource: 'daily_shift'
+          })),
+        ...filterOtherDatesDaily(prevDigital.atm, 'atm')
+      ];
+
+      const syncedSmartMoneyForCloud = [
+        ...(Array.isArray(smartMoneyEntries) ? smartMoneyEntries : [])
+          .filter(sm => (parseFloat(sm?.amount) || 0) > 0)
+          .map((sm, idx) => ({
+            id: `sm-daily-${selectedDate}-${activeShift}-${sm.id || idx}`,
+            date: selectedDate,
+            monthKey: selectedDate.slice(0, 7),
+            program: sm.program || 'Fleet / Petro Card',
+            cardNo: sm.cardNo || 'PUMP-FLEET-CARD',
+            amount: parseFloat(sm.amount) || 0,
+            remarks: sm.remarks || 'Daily Shift Smart Money Settlement',
+            entrySource: 'daily_shift'
+          })),
+        ...filterOtherDatesDaily(prevDigital.smartMoney, 'sm')
+      ];
+
+      const syncedBankDigitalLedger = {
+        upi: syncedUpiForCloud,
+        atm: syncedAtmForCloud,
+        smartMoney: syncedSmartMoneyForCloud
+      };
+      if (typeof updateBankDigitalLedger === 'function') {
+        await updateBankDigitalLedger(syncedBankDigitalLedger, { syncCloud: false });
+      }
+
+      // Sync date-wise Bank Deposit entries inside station Bank Accounts Master (preserves all dates)
+      const baseBankMaster = Array.isArray(bankAccountsMaster) ? cloneObj(bankAccountsMaster) : [];
+      const syncedBankAccountsMaster = baseBankMaster.map(acc => {
+        if (!acc) return acc;
+        const cleanOtherDeposits = (Array.isArray(acc.deposits) ? acc.deposits : []).filter(dep => {
+          if (!dep) return false;
+          const isSameDateDaily =
+            String(dep.date || '').slice(0, 10) === selectedDate &&
+            (dep.entrySource === 'daily_shift' || String(dep.id || '').startsWith(`bank-dep-daily-${selectedDate}`));
+          return !isSameDateDaily;
+        });
+        const matchedDeposits = (Array.isArray(bankEntries) ? bankEntries : [])
+          .filter(b => {
+            const amt = parseFloat(b?.amount) || 0;
+            if (amt <= 0) return false;
+            const byId = b.bankAccountId && String(b.bankAccountId) === String(acc.id);
+            const byName = b.bankName && acc.name && b.bankName.trim().toLowerCase() === acc.name.trim().toLowerCase();
+            return byId || byName;
+          })
+          .map((b, idx) => ({
+            id: `bank-dep-daily-${selectedDate}-${activeShift}-${b.id || idx}`,
+            date: selectedDate,
+            monthKey: selectedDate.slice(0, 7),
+            slipRefNo: b.slipNo || 'DEP-AUTO',
+            debit: 0,
+            credit: parseFloat(b.amount) || 0,
+            entrySource: 'daily_shift'
+          }));
+        return {
+          ...acc,
+          deposits: [...matchedDeposits, ...cleanOtherDeposits]
+        };
+      });
+      if (typeof updateBankAccountsMaster === 'function') {
+        await updateBankAccountsMaster(syncedBankAccountsMaster, { syncCloud: false });
+      }
+
       // Direct Supabase Cloud Save (Exclusive Cloud Truth — zero localStorage persistence)
       let cloudError = null;
       if (!currentUser?.id) {
@@ -2825,6 +3006,10 @@ export default function MasterDailySheet() {
             lubricantProducts,
             dailyRecords: updatedDateRecordsMap,
             pdfArchive: latestPdfArchiveForCloud,
+            otherIncomeRegister: syncedOtherIncomeRegister,
+            bankDigitalLedger: syncedBankDigitalLedger,
+            bankAccountsMaster: syncedBankAccountsMaster,
+            bankHisab: syncedBankAccountsMaster,
             debitCreditLedger: syncedDebitCreditLedger,
             customerList: syncedDebitCreditLedger.parties,
             ledgerEntries: syncedDebitCreditLedger.entries,
@@ -2847,12 +3032,13 @@ export default function MasterDailySheet() {
             otherAccounts: {
               ushinaDirectory: syncedUshinaForCloud,
               pumpExpenses: pumpExpenseCategories,
+              otherIncomeEntries: syncedOtherIncomeRegister,
+              bankHisabDigital: syncedBankDigitalLedger,
               tankConfigs,
               mpdConfig: activeMpdConfigsForCloud,
               pdfArchive: latestPdfArchiveForCloud,
               parties: syncedDebitCreditLedger.parties
-            },
-            bankEntries
+            }
           });
           if (!res?.success || !res?.data || res?.error) {
             cloudError = res?.error?.message || String(res?.error || 'Failed to confirm write to Supabase Cloud.');
@@ -4587,9 +4773,18 @@ export default function MasterDailySheet() {
               <div className="space-y-1.5 text-xs font-medium">
                 {/* 1. Opening Shree Silak */}
                 <div className="bg-white border border-slate-200 p-2 rounded-lg flex items-center justify-between shadow-2xs">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-slate-900 font-medium">1. Opening Shree Silak</span>
                     <span className="text-[10px] text-slate-700 font-mono">(Prev Cash)</span>
+                    <button
+                      type="button"
+                      onClick={handleReloadOpeningSilakFromPreviousDay}
+                      className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 hover:bg-sky-100 text-[#0284C7] border border-sky-200 text-[11px] font-semibold transition-all active:scale-95 cursor-pointer"
+                      title="Reload Opening Shree Silak from previous day (D-1)"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Reload</span>
+                    </button>
                   </div>
                   <div className="w-28">
                     <NumericInput
