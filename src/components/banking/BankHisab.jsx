@@ -23,7 +23,7 @@ import {
   FileSpreadsheet,
   FolderPlus
 } from 'lucide-react';
-import { getTodayDateStr, formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { getTodayDateStr, getYesterdayISO, formatDateDDMMYYYY } from '../../utils/dateUtils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import NumericInput from '../common/NumericInput';
@@ -99,10 +99,10 @@ export default function BankHisab() {
     if (selectedDate && typeof selectedDate === 'string' && selectedDate.length >= 7) {
       return selectedDate.slice(0, 7);
     }
-    return getTodayDateStr().slice(0, 7);
+    return getYesterdayISO().slice(0, 7);
   });
-  const [fromDate, setFromDate] = useState(selectedDate || getTodayDateStr());
-  const [toDate, setToDate] = useState(selectedDate || getTodayDateStr());
+  const [fromDate, setFromDate] = useState(selectedDate || getYesterdayISO());
+  const [toDate, setToDate] = useState(selectedDate || getYesterdayISO());
 
   useEffect(() => {
     if (selectedDate) {
@@ -127,7 +127,7 @@ export default function BankHisab() {
     openingBalance: 0
   });
 
-  const [entryDate, setEntryDate] = useState(selectedDate || new Date().toISOString().split('T')[0]);
+  const [entryDate, setEntryDate] = useState(selectedDate || getYesterdayISO());
 
   // UPI Form
   const [newUpi, setNewUpi] = useState({

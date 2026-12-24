@@ -8,7 +8,7 @@ import { upsertUserStationData, getScopedLocalData, setScopedLocalData, getMemor
 import { db } from '../../db/database';
 import { syncSectionBToLubricants, syncDailyEntryToModules, syncNozzlesToStockPatrak, calculateLubricantRowTotal, saveShiftSnapshotToArchive, getShiftSnapshotForDate } from '../../db/storageService';
 import { processShiftSave } from '../../services/shiftPipelineService';
-import { getTodayDateStr as getLocalTodayDateStr, formatDateDDMMYYYY, getShiftRecordKey } from '../../utils/dateUtils';
+import { getTodayDateStr as getLocalTodayDateStr, getYesterdayISO, formatDateDDMMYYYY, getShiftRecordKey } from '../../utils/dateUtils';
 import { generateShiftSummaryPdf as generateShiftPdfUtil } from '../../utils/shiftPdfGenerator';
 import { getMasterBankAccounts } from '../../utils/bankMaster';
 import { getMasterParties } from '../../utils/partyMaster';
@@ -239,7 +239,8 @@ export default function MasterDailySheet() {
   };
 
   const todayStr = getLocalTodayDateStr();
-  const isHistoricalView = selectedDate < todayStr;
+  const yesterdayStr = getYesterdayISO();
+  const isHistoricalView = selectedDate < yesterdayStr;
   const isShiftArchived = false;
 
   const [bankOptions, setBankOptions] = useState(() => getMasterBankAccounts());

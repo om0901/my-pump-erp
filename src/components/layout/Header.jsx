@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { LogOut, ChevronDown, UserCheck, LogIn, UserPlus, Save, Loader2, Calendar } from 'lucide-react';
-import { getTodayDateStr, formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { getTodayDateStr, getYesterdayISO, formatDateDDMMYYYY } from '../../utils/dateUtils';
 
 export default function Header() {
   const {
@@ -22,6 +22,7 @@ export default function Header() {
   const menuRef = useRef(null);
 
   const todayStr = getTodayDateStr();
+  const yesterdayStr = getYesterdayISO();
 
   const handleDateChange = (val) => {
     if (!val) return;
@@ -75,7 +76,7 @@ export default function Header() {
           <span className="hidden lg:inline text-[11px] font-mono font-bold text-[#0369A1] bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded-md">
             {formatDateDDMMYYYY(activeWorkingDate)}
           </span>
-          {activeWorkingDate !== todayStr && (
+          {activeWorkingDate < yesterdayStr && (
             <span className="hidden md:inline text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
               Backdated
             </span>

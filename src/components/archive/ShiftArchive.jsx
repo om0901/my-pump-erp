@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
-import { formatDateDDMMYYYY, getTodayDateStr } from '../../utils/dateUtils';
+import { formatDateDDMMYYYY, getTodayDateStr, getYesterdayISO } from '../../utils/dateUtils';
 import { generateShiftSummaryPdf } from '../../utils/shiftPdfGenerator';
 import {
   Archive,
@@ -28,14 +28,15 @@ export default function ShiftArchive() {
   } = useApp();
 
   const todayStr = getTodayDateStr();
+  const defaultWorkingDateStr = getYesterdayISO();
   const safeArchive = Array.isArray(pdfArchive) ? pdfArchive : [];
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'single' | 'range'
-  const [singleDate, setSingleDate] = useState(() => activeWorkingDate || todayStr);
+  const [singleDate, setSingleDate] = useState(() => activeWorkingDate || defaultWorkingDateStr);
   const [fromDate, setFromDate] = useState(() => {
-    const base = (activeWorkingDate || todayStr).slice(0, 7);
-    return base && base.length === 7 ? `${base}-01` : `${todayStr.slice(0, 7)}-01`;
+    const base = (activeWorkingDate || defaultWorkingDateStr).slice(0, 7);
+    return base && base.length === 7 ? `${base}-01` : `${defaultWorkingDateStr.slice(0, 7)}-01`;
   });
-  const [toDate, setToDate] = useState(() => activeWorkingDate || todayStr);
+  const [toDate, setToDate] = useState(() => activeWorkingDate || defaultWorkingDateStr);
 
   const filteredReports = useMemo(() => {
     const list = [...safeArchive];

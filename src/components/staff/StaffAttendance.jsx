@@ -34,7 +34,7 @@ import {
   FileText,
   Pencil
 } from 'lucide-react';
-import { getTodayDateStr } from '../../utils/dateUtils';
+import { getYesterdayISO } from '../../utils/dateUtils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import NumericInput from '../common/NumericInput';
@@ -76,7 +76,7 @@ export default function StaffAttendance() {
     if (selectedDate && typeof selectedDate === 'string' && selectedDate.length >= 7) {
       return selectedDate.slice(0, 7);
     }
-    return getTodayDateStr().slice(0, 7);
+    return getYesterdayISO().slice(0, 7);
   });
 
   // Staff Roster Array
@@ -549,7 +549,7 @@ export default function StaffAttendance() {
   // Staff Udhar (Advance) Handlers
   const handleAddAdvanceRow = (empId) => {
     const list = advancesMap[empId] || [];
-    const todayStr = selectedDate || new Date().toISOString().split('T')[0];
+    const todayStr = selectedDate || getYesterdayISO();
     const newAdv = {
       id: `adv-${Date.now()}`,
       date: todayStr,

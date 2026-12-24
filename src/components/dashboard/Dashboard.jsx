@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { getMemoryCloudRow } from '../../services/dbStorageService';
 import { getDailyFinancialSummary } from '../../db/storageService';
 import { calculateDealerMisMetrics } from '../../utils/petroleumMath';
-import { formatDateDDMMYYYY, getTodayDateStr } from '../../utils/dateUtils';
+import { formatDateDDMMYYYY, getTodayDateStr, getYesterdayISO } from '../../utils/dateUtils';
 import { db } from '../../db/database';
 import {
   IndianRupee,
@@ -42,6 +42,7 @@ export default function Dashboard() {
   } = useApp();
   const [summary, setSummary] = useState(null);
   const todayStr = getTodayDateStr();
+  const yesterdayStr = getYesterdayISO();
 
   useEffect(() => {
     loadDashboardData();
@@ -164,7 +165,7 @@ export default function Dashboard() {
             </div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0284C7] text-white text-xs font-bold font-mono shadow-xs">
               <span>Active Register Date: {formatDateDDMMYYYY(activeWorkingDate)}</span>
-              {activeWorkingDate !== todayStr && (
+              {activeWorkingDate < yesterdayStr && (
                 <span className="ml-1 px-1.5 py-0.2 rounded bg-amber-300 text-slate-900 text-[10px] font-bold">Backdated</span>
               )}
             </div>

@@ -19,7 +19,7 @@ import {
   Activity,
   History
 } from 'lucide-react';
-import { getTodayDateStr } from '../../utils/dateUtils';
+import { getYesterdayISO } from '../../utils/dateUtils';
 import NumericInput from '../common/NumericInput';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -57,7 +57,7 @@ export default function SellPatrak() {
     if (selectedDate && typeof selectedDate === 'string' && selectedDate.length >= 7) {
       return selectedDate.slice(0, 7);
     }
-    return getTodayDateStr().slice(0, 7);
+    return getYesterdayISO().slice(0, 7);
   });
 
   // Custom Date Range State for CNG Reconciliation
@@ -146,7 +146,7 @@ export default function SellPatrak() {
         setSellPatrakData(prev => (JSON.stringify(prev) === JSON.stringify(loaded) ? prev : loaded));
       } else {
         // Initial default state
-        const todayStr = selectedDate || new Date().toISOString().split('T')[0];
+        const todayStr = selectedDate || getYesterdayISO();
         
         const initialData = {
           petrol: [],
@@ -316,7 +316,7 @@ export default function SellPatrak() {
   };
 
   const handleAddRow = () => {
-    const todayStr = selectedDate || new Date().toISOString().split('T')[0];
+    const todayStr = selectedDate || getYesterdayISO();
     let newRow = {};
 
     if (activeProductKey === 'cng') {

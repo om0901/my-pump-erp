@@ -7,7 +7,7 @@ import { useAuth } from './AuthContext';
 import { syncStationDataToCloud, pullStationDataFromCloud } from '../services/supabaseSyncService';
 import { fetchUserStationData, upsertUserStationData, unpackStationRow, getScopedLocalData, setScopedLocalData, clearMemoryCloudStore, getLastConfirmedWriteTimestamp, isUserCloudHydrated } from '../services/dbStorageService';
 import { supabase } from '../lib/supabaseClient';
-import { getTodayDateStr, getShiftRecordKey, normalizeShiftTag, formatShortShiftLabel } from '../utils/dateUtils';
+import { getTodayDateStr, getYesterdayISO, getShiftRecordKey, normalizeShiftTag, formatShortShiftLabel } from '../utils/dateUtils';
 import { buildShiftReportFileName } from '../utils/shiftPdfGenerator';
 import { DEFAULT_TANK_CONFIGS, normalizeTankConfigs, toStockPatrakProductKey } from '../utils/tankConfig';
 
@@ -106,7 +106,7 @@ export function AppProvider({ children }) {
   const { currentUser, setCurrentUser, logout } = useAuth();
   const [activeTab, setActiveTabState] = useState('master-sheet');
   const isDarkMode = false;
-  const [selectedDate, setSelectedDateState] = useState(getTodayDateStr);
+  const [selectedDate, setSelectedDateState] = useState(getYesterdayISO);
   const [activeShift, setActiveShiftState] = useState('Day Shift (Morning 6am - 6pm)');
   const [dbReady, setDbReady] = useState(false);
   const [cloudHydrated, setCloudHydrated] = useState(false);
@@ -168,16 +168,16 @@ export function AppProvider({ children }) {
   }));
 
   const [stockLedgerHistory, setStockLedgerHistory] = useState(() => {
-    const today = new Date().toISOString().split('T')[0];
+    const yesterday = getYesterdayISO();
     return {
       'PETROL (MS)': [
-        { id: 'ms-init', date: today, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }
+        { id: 'ms-init', date: yesterday, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }
       ],
       'DIESEL (HSD)': [
-        { id: 'hsd-init', date: today, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }
+        { id: 'hsd-init', date: yesterday, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }
       ],
       'SMART FUEL': [
-        { id: 'smart-init', date: today, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }
+        { id: 'smart-init', date: yesterday, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }
       ]
     };
   });
@@ -968,6 +968,7 @@ export function AppProvider({ children }) {
   const currentLoadedShiftKeyRef = useRef('');
 
   const resetAllWorkspaceStatesClean = useCallback(async (clearSharedDbTables = false, wipeUserId = null) => {
+    setSelectedDateState(getYesterdayISO());
     setStationProfile(DEFAULT_STATION_PROFILE);
     setOpeningShreeSilak(0);
     setRates({ 'Motor Spirit (Petrol)': 0, 'High Speed Diesel': 0, 'Speed Petrol': 0, 'CNG': 0 });
@@ -989,11 +990,11 @@ export function AppProvider({ children }) {
       'DIESEL (HSD)': { openingStock: 0, receivedStock: 0, salesLitres: 0, totalStock: 0, closingStock: 0 },
       'SMART FUEL': { openingStock: 0, receivedStock: 0, salesLitres: 0, totalStock: 0, closingStock: 0 }
     });
-    const todayStr = new Date().toISOString().split('T')[0];
+    const yesterdayStr = getYesterdayISO();
     setStockLedgerHistory({
-      'PETROL (MS)': [{ id: 'ms-init', date: todayStr, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }],
-      'DIESEL (HSD)': [{ id: 'hsd-init', date: todayStr, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }],
-      'SMART FUEL': [{ id: 'smart-init', date: todayStr, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }]
+      'PETROL (MS)': [{ id: 'ms-init', date: yesterdayStr, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }],
+      'DIESEL (HSD)': [{ id: 'hsd-init', date: yesterdayStr, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }],
+      'SMART FUEL': [{ id: 'smart-init', date: yesterdayStr, openingStock: 0, receiveStock: 0, totalStock: 0, sellStock: 0, closingStock: 0, isFinalized: false }]
     });
     setSellPatrakLiveFeed({
       'PETROL (MS)': { totalDispensed: 0, debitLitres: 0, cashLitres: 0 },
@@ -1369,7 +1370,7 @@ export function AppProvider({ children }) {
         }
 
         if (dbReady && hydratedOk && !hasUserEditedRef.current && !hasUnsavedChangesRef.current) {
-          const targetD = workingStateRef.current.selectedDate || getTodayDateStr();
+          const targetD = workingStateRef.current.selectedDate || getYesterdayISO();
           const targetS = workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
           currentLoadedShiftKeyRef.current = `${targetD}_${targetS}`;
           await loadDateSnapshot(targetD, targetS, { skipCloudFetch: true });
@@ -1731,7 +1732,7 @@ export function AppProvider({ children }) {
 
   // --- HELPER: SAVE DATE-INDEXED RECORD (dateRecords[activeWorkingDate]) ---
   const saveDateRecordForDate = useCallback(async (targetDate, targetShift, shiftPayload = {}, extraDateFields = {}, { syncCloud = true } = {}) => {
-    const dateKey = targetDate || workingStateRef.current.selectedDate || getTodayDateStr();
+    const dateKey = targetDate || workingStateRef.current.selectedDate || getYesterdayISO();
     const shiftKey = getShiftRecordKey(targetShift || workingStateRef.current.activeShift);
     const s = workingStateRef.current;
 
@@ -1807,7 +1808,7 @@ export function AppProvider({ children }) {
   // --- HELPER: PERMANENT SHIFT PDF ARCHIVE VAULT ---
   const addPdfArchiveEntry = useCallback(async (snapshotData, { forceNew = false, syncCloud = true } = {}) => {
     if (!snapshotData) return null;
-    const shiftDate = snapshotData.date || snapshotData.shiftDate || workingStateRef.current.selectedDate || getTodayDateStr();
+    const shiftDate = snapshotData.date || snapshotData.shiftDate || workingStateRef.current.selectedDate || getYesterdayISO();
     const rawShift = snapshotData.shiftType || workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
     const shiftType = formatShortShiftLabel(rawShift);
     const fileName = buildShiftReportFileName(shiftDate, rawShift);
@@ -2383,7 +2384,7 @@ export function AppProvider({ children }) {
         setCloudHydrated(true);
 
         if (dbReady && !hasUserEditedRef.current && !hasUnsavedChangesRef.current) {
-          const targetD = workingStateRef.current.selectedDate || getTodayDateStr();
+          const targetD = workingStateRef.current.selectedDate || getYesterdayISO();
           const targetS = workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
           currentLoadedShiftKeyRef.current = `${targetD}_${targetS}`;
           await loadDateSnapshot(targetD, targetS, { skipCloudFetch: true });
@@ -2458,7 +2459,7 @@ export function AppProvider({ children }) {
               setCloudHydrated(true);
 
               if (dbReady && !hasUserEditedRef.current && !hasUnsavedChangesRef.current) {
-                const targetD = workingStateRef.current.selectedDate || getTodayDateStr();
+                const targetD = workingStateRef.current.selectedDate || getYesterdayISO();
                 const targetS = workingStateRef.current.activeShift || 'Day Shift (Morning 6am - 6pm)';
                 currentLoadedShiftKeyRef.current = `${targetD}_${targetS}`;
                 await loadDateSnapshot(targetD, targetS, { skipCloudFetch: true });
@@ -3046,7 +3047,7 @@ export function AppProvider({ children }) {
 
   // --- PURE IN-MEMORY SHIFT ADVANCEMENT SIMULATION ---
   const simulateSaveToNextShift = useCallback(() => {
-    const currentDate = selectedDate || getTodayDateStr();
+    const currentDate = selectedDate || getYesterdayISO();
     const [cy, cm, cd] = currentDate.slice(0, 10).split('-').map(Number);
     const d = new Date(cy || new Date().getFullYear(), (cm || 1) - 1, cd || 1);
     d.setDate(d.getDate() + 1);
@@ -3437,9 +3438,9 @@ export function useApp() {
       showToast: () => {},
       isDarkMode: false,
       toggleTheme: () => {},
-      selectedDate: getTodayDateStr(),
+      selectedDate: getYesterdayISO(),
       setSelectedDate: () => {},
-      activeWorkingDate: getTodayDateStr(),
+      activeWorkingDate: getYesterdayISO(),
       setActiveWorkingDate: () => {},
       activeShift: 'Day Shift (Morning 6am - 6pm)',
       setActiveShift: () => {},

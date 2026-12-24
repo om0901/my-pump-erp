@@ -11,6 +11,15 @@ export function getTodayDateStr() {
   return `${y}-${m}-${day}`;
 }
 
+export function getYesterdayISO() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function formatDateDDMMYYYY(dateStr) {
   if (!dateStr || typeof dateStr !== 'string') return '';
   const clean = dateStr.trim().slice(0, 10);

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp, DEFAULT_USHINA_DIRECTORY } from '../../context/AppContext';
 import { db } from '../../db/database';
-import { formatDateDDMMYYYY } from '../../utils/dateUtils';
+import { formatDateDDMMYYYY, getYesterdayISO } from '../../utils/dateUtils';
 import {
   Receipt,
   Plus,
@@ -115,7 +115,7 @@ export default function ExpenseTracker() {
   const [otherExpenses, setOtherExpenses] = useState([]);
   const [otherExpSearch, setOtherExpSearch] = useState('');
   const [showOtherExpModal, setShowOtherExpModal] = useState(false);
-  const [otherExpDate, setOtherExpDate] = useState(selectedDate || new Date().toISOString().split('T')[0]);
+  const [otherExpDate, setOtherExpDate] = useState(selectedDate || getYesterdayISO());
   const [otherExpAmount, setOtherExpAmount] = useState('');
   const [otherExpRemarks, setOtherExpRemarks] = useState('');
 
@@ -123,7 +123,7 @@ export default function ExpenseTracker() {
   const [otherIncomeSearch, setOtherIncomeSearch] = useState('');
   const [otherIncomeDateFilter, setOtherIncomeDateFilter] = useState('');
   const [showOtherIncomeModal, setShowOtherIncomeModal] = useState(false);
-  const [otherIncDate, setOtherIncDate] = useState(selectedDate || new Date().toISOString().split('T')[0]);
+  const [otherIncDate, setOtherIncDate] = useState(selectedDate || getYesterdayISO());
   const [otherIncCategory, setOtherIncCategory] = useState('Other Income');
   const [otherIncAmount, setOtherIncAmount] = useState('');
   const [otherIncRemarks, setOtherIncRemarks] = useState('');
@@ -150,7 +150,7 @@ export default function ExpenseTracker() {
     category: 'Daily Operations'
   });
 
-  const [entryDate, setEntryDate] = useState(selectedDate || new Date().toISOString().split('T')[0]);
+  const [entryDate, setEntryDate] = useState(selectedDate || getYesterdayISO());
   const [entryAmount, setEntryAmount] = useState('');
   const [entryRemarks, setEntryRemarks] = useState('');
   const [entryPaymentMode, setEntryPaymentMode] = useState('Cash');
@@ -1018,7 +1018,7 @@ export default function ExpenseTracker() {
 
     const newEntry = {
       id: `oe-${Date.now()}`,
-      date: otherExpDate || selectedDate || new Date().toISOString().split('T')[0],
+      date: otherExpDate || selectedDate || getYesterdayISO(),
       remarks: otherExpRemarks.trim() || 'General Station Expense',
       amount: amt
     };
@@ -1183,7 +1183,7 @@ export default function ExpenseTracker() {
 
     const newEntry = {
       id: `oi-${Date.now()}`,
-      date: otherIncDate || selectedDate || new Date().toISOString().split('T')[0],
+      date: otherIncDate || selectedDate || getYesterdayISO(),
       category: String(otherIncCategory || 'Other Income').trim() || 'Other Income',
       remarks: otherIncRemarks.trim() || 'General Station Income',
       amount: amt,
@@ -1610,7 +1610,7 @@ export default function ExpenseTracker() {
                       🟢 JAMA (CREDIT / RECEIVED)
                     </span>
                     <button type="button"
-                      onClick={() => { setEntryDate(selectedDate || new Date().toISOString().split('T')[0]); setEntryAmount(''); setEntryRemarks(''); setShowJamaModal(true); }}
+                      onClick={() => { setEntryDate(selectedDate || getYesterdayISO()); setEntryAmount(''); setEntryRemarks(''); setShowJamaModal(true); }}
                       className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-1 rounded-lg transition-all cursor-pointer"
                     >
                       + Add Jama
@@ -1659,7 +1659,7 @@ export default function ExpenseTracker() {
                       🔴 UDHAR / UPAD (DEBIT / ADVANCE)
                     </span>
                     <button type="button"
-                      onClick={() => { setEntryDate(selectedDate || new Date().toISOString().split('T')[0]); setEntryAmount(''); setEntryRemarks(''); setShowUdharModal(true); }}
+                      onClick={() => { setEntryDate(selectedDate || getYesterdayISO()); setEntryAmount(''); setEntryRemarks(''); setShowUdharModal(true); }}
                       className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-3 py-1 rounded-lg transition-all cursor-pointer"
                     >
                       + Add Udhar
@@ -1884,7 +1884,7 @@ export default function ExpenseTracker() {
 
                   <button type="button"
                     onClick={() => {
-                      setEntryDate(selectedDate || new Date().toISOString().split('T')[0]);
+                      setEntryDate(selectedDate || getYesterdayISO());
                       setEntryAmount('');
                       setEntryRemarks('');
                       setEntryPaymentMode('Cash');
@@ -2034,7 +2034,7 @@ export default function ExpenseTracker() {
               <button
                 type="button"
                 onClick={() => {
-                  setOtherExpDate(selectedDate || new Date().toISOString().split('T')[0]);
+                  setOtherExpDate(selectedDate || getYesterdayISO());
                   setOtherExpAmount('');
                   setOtherExpRemarks('');
                   setShowOtherExpModal(true);
@@ -2101,7 +2101,7 @@ export default function ExpenseTracker() {
                         <button
                           type="button"
                           onClick={() => {
-                            setOtherExpDate(selectedDate || new Date().toISOString().split('T')[0]);
+                            setOtherExpDate(selectedDate || getYesterdayISO());
                             setOtherExpAmount('');
                             setOtherExpRemarks('');
                             setShowOtherExpModal(true);
@@ -2546,7 +2546,7 @@ export default function ExpenseTracker() {
               <button
                 type="button"
                 onClick={() => {
-                  setOtherIncDate(selectedDate || new Date().toISOString().split('T')[0]);
+                  setOtherIncDate(selectedDate || getYesterdayISO());
                   setOtherIncCategory('Other Income');
                   setOtherIncAmount('');
                   setOtherIncRemarks('');
@@ -2617,7 +2617,7 @@ export default function ExpenseTracker() {
                         <button
                           type="button"
                           onClick={() => {
-                            setOtherIncDate(selectedDate || new Date().toISOString().split('T')[0]);
+                            setOtherIncDate(selectedDate || getYesterdayISO());
                             setOtherIncCategory('Other Income');
                             setOtherIncAmount('');
                             setOtherIncRemarks('');
