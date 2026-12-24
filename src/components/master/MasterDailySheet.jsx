@@ -13,7 +13,6 @@ import { generateShiftSummaryPdf as generateShiftPdfUtil } from '../../utils/shi
 import { getMasterBankAccounts } from '../../utils/bankMaster';
 import { getMasterParties } from '../../utils/partyMaster';
 import {
-  calculateNozzleSales,
   calculateAstm53bDensity,
   checkAstmDensityVariance,
   checkOmcStatutoryLossThreshold,
@@ -972,32 +971,25 @@ export default function MasterDailySheet() {
     }
   }, [rates]);
 
-  // Self-heal any stale nozzle sales (e.g. cl <= op with non-zero sales or legacy testingLitres = 20)
+  // Self-heal any stale nozzle sales (e.g. closing <= opening or legacy testing deductions)
   useEffect(() => {
     if (!Array.isArray(nozzles) || nozzles.length === 0) return;
     let changed = false;
     const sanitized = nozzles.map(n => {
-      const op = parseFloat(n?.openingReading) || 0;
-      const cl = parseFloat(n?.closingReading) || 0;
-      const ts = parseFloat(n?.testingLitres) || 0;
-      const rt = parseFloat(n?.rate) || 0;
+      const opening = Number(n?.openingReading) || 0;
+      const closing = Number(n?.closingReading) || 0;
+      const rateVal = Number(n?.rate) || 0;
+      const netSale = Math.max(0, Number((closing - opening).toFixed(2)));
+      const total = Number((netSale * rateVal).toFixed(2));
+      const curSales = Number(n?.salesLitres) || 0;
+      const curTotal = Number(n?.totalAmount) || 0;
 
-      let fixedTesting = n?.testingLitres ?? 0;
-      if (ts === 20 && cl === 0) {
-        fixedTesting = 0;
-      }
-
-      const { net, totalAmount } = calculateNozzleSales(op, cl, fixedTesting, rt);
-      const curSales = parseFloat(n?.salesLitres) || 0;
-      const curTotal = parseFloat(n?.totalAmount) || 0;
-
-      if (curSales !== net || curTotal !== totalAmount || fixedTesting !== n?.testingLitres) {
+      if (curSales !== netSale || curTotal !== total) {
         changed = true;
         return {
           ...n,
-          testingLitres: fixedTesting,
-          salesLitres: net,
-          totalAmount: totalAmount
+          salesLitres: netSale,
+          totalAmount: total
         };
       }
       return n;
@@ -1022,15 +1014,14 @@ export default function MasterDailySheet() {
     } else {
       item[field] = value === '' ? '' : (parseFloat(value) || 0);
     }
-    const op = parseFloat(item.openingReading) || 0;
-    const cl = parseFloat(item.closingReading) || 0;
-    const ts = parseFloat(item.testingLitres) || 0;
-    const rt = parseFloat(item.rate) || 0;
+    const opening = Number(item.openingReading) || 0;
+    const closing = Number(item.closingReading) || 0;
+    const rateVal = Number(item.rate) || 0;
+    const netSale = Math.max(0, Number((closing - opening).toFixed(2)));
+    const total = Number((netSale * rateVal).toFixed(2));
 
-    const { gross, net, totalAmount } = calculateNozzleSales(op, cl, ts, rt);
-
-    item.salesLitres = net;
-    item.totalAmount = totalAmount;
+    item.salesLitres = netSale;
+    item.totalAmount = total;
 
     updated[index] = item;
     setNozzles(updated);
@@ -2101,7 +2092,6 @@ export default function MasterDailySheet() {
           getNormalizedProductName(n.productName),
           (n.openingReading || 0).toLocaleString('en-IN'),
           (n.closingReading || 0).toLocaleString('en-IN'),
-          (n.testingLitres || 0).toString(),
           (n.salesLitres || 0).toFixed(2),
           formatRs(n.rate || 0),
           formatRs(n.totalAmount || 0)
@@ -2111,14 +2101,14 @@ export default function MasterDailySheet() {
       nozzleRows.push([
         {
           content: `MS Petrol: ${nozzleTotals.petrolLitres.toFixed(2)} L (${formatRs(nozzleTotals.petrolAmount)})  |  HSD Diesel: ${nozzleTotals.dieselLitres.toFixed(2)} L (${formatRs(nozzleTotals.dieselAmount)})  |  Speed: ${nozzleTotals.speedLitres.toFixed(2)} L (${formatRs(nozzleTotals.speedAmount)})  |  CNG: ${totalCngKgCombined.toFixed(2)} Kg (${formatRs(totalCngAmtCombined)})`,
-          colSpan: 8,
+          colSpan: 7,
           styles: { fillColor: [241, 245, 249], textColor: [30, 30, 36], fontStyle: 'bold', halign: 'left', fontSize: 8 }
         }
       ]);
 
       autoTable(doc, {
         startY: startY,
-        head: [['MPD / Nozzle', 'Fuel Product', 'Opening', 'Closing', 'Testing', 'Net Sale (L)', 'Rate (Rs.)', 'Total (Rs.)']],
+        head: [['MPD / Nozzle', 'Fuel Product', 'Opening', 'Closing', 'Net Sale (L)', 'Rate (Rs.)', 'Total (Rs.)']],
         body: nozzleRows,
         theme: 'grid',
         styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
@@ -2126,13 +2116,12 @@ export default function MasterDailySheet() {
         alternateRowStyles: { fillColor: [248, 250, 252] },
         columnStyles: {
           0: { cellWidth: 24 },
-          1: { cellWidth: 28 },
-          2: { cellWidth: 26, halign: 'right' },
-          3: { cellWidth: 26, halign: 'right' },
-          4: { cellWidth: 18, halign: 'right' },
-          5: { cellWidth: 22, halign: 'right' },
-          6: { cellWidth: 16, halign: 'right' },
-          7: { cellWidth: 22, halign: 'right' }
+          1: { cellWidth: 34 },
+          2: { cellWidth: 28, halign: 'right' },
+          3: { cellWidth: 28, halign: 'right' },
+          4: { cellWidth: 24, halign: 'right' },
+          5: { cellWidth: 18, halign: 'right' },
+          6: { cellWidth: 26, halign: 'right' }
         },
         margin: { left: 14, right: 14 }
       });
@@ -3480,9 +3469,8 @@ export default function MasterDailySheet() {
                         <th className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider py-1.5 px-2.5 text-left bg-slate-100 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">FUEL PRODUCT</th>
                         <th className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider py-1.5 px-2 text-right bg-slate-100 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">OPENING</th>
                         <th className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider py-1.5 px-2 text-right bg-slate-100 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">CLOSING</th>
-                        <th className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider py-1.5 px-2 text-right bg-slate-100 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 w-24">TESTING (L)</th>
                         <th className="text-[11px] font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider py-1.5 px-2 text-right bg-slate-100 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">SALES (L)</th>
-                        <th className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider py-1.5 px-2 text-right bg-slate-100 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 w-20">RATE (₹)</th>
+                        <th className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider py-1.5 px-2 text-right bg-slate-100 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 w-24">RATE (₹)</th>
                         <th className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider py-1.5 px-2.5 text-right bg-slate-100 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">TOTAL (₹)</th>
                         <th className="text-[11px] font-bold text-slate-700 dark:text-slate-400 uppercase tracking-wider py-1.5 px-2 text-center bg-slate-100 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 w-12">ACTION</th>
                       </tr>
@@ -3529,14 +3517,6 @@ export default function MasterDailySheet() {
                                 className="w-24 bg-white dark:bg-[#172033] border border-slate-300 dark:border-[#23304a] focus:border-blue-500 focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100 text-xs px-2 py-1 rounded text-right font-mono font-bold outline-none tabular-nums"
                               />
                             </td>
-                            <td className="p-1.5 text-right">
-                              <NumericInput
-                                step="0.1"
-                                value={n.testingLitres}
-                                onChange={(val) => handleNozzleChange(realIdx, 'testingLitres', val)}
-                                className="w-16 bg-white dark:bg-[#172033] border border-slate-300 dark:border-[#23304a] focus:border-blue-500 focus:ring-2 focus:ring-blue-500 text-slate-700 dark:text-slate-300 text-xs px-1.5 py-1 rounded text-right font-mono font-medium outline-none tabular-nums"
-                              />
-                            </td>
                             <td className="p-1.5 text-right font-mono font-bold text-xs text-blue-700 dark:text-blue-400 tabular-nums">
                               {(n.salesLitres || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                             </td>
@@ -3545,7 +3525,7 @@ export default function MasterDailySheet() {
                                 step="0.01"
                                 value={n.rate}
                                 onChange={(val) => handleNozzleChange(realIdx, 'rate', val)}
-                                className="w-16 bg-white dark:bg-[#172033] border border-slate-300 dark:border-[#23304a] focus:border-amber-500 focus:ring-2 focus:ring-amber-500 text-amber-700 dark:text-amber-400 font-bold text-xs px-1.5 py-1 rounded text-right font-mono outline-none tabular-nums"
+                                className="w-20 bg-white dark:bg-[#172033] border border-slate-300 dark:border-[#23304a] focus:border-amber-500 focus:ring-2 focus:ring-amber-500 text-amber-700 dark:text-amber-400 font-bold text-xs px-1.5 py-1 rounded text-right font-mono outline-none tabular-nums"
                               />
                             </td>
                             <td className="p-1.5 text-right font-mono font-bold text-xs text-emerald-700 dark:text-emerald-400 tabular-nums">

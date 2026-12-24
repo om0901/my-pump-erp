@@ -217,7 +217,6 @@ export function generateShiftSummaryPdf(data, { showToast, stationProfile, tankC
         n.productName || 'Fuel',
         (parseFloat(n.openingReading) || 0).toLocaleString('en-IN'),
         (parseFloat(n.closingReading) || 0).toLocaleString('en-IN'),
-        (parseFloat(n.testingLitres) || 0).toString(),
         (parseFloat(n.salesLitres) || 0).toFixed(2),
         formatRs(n.rate || 0),
         formatRs(n.totalAmount || 0)
@@ -237,14 +236,14 @@ export function generateShiftSummaryPdf(data, { showToast, stationProfile, tankC
     nozzleRows.push([
       {
         content: `MS Petrol: ${pLitres.toFixed(2)} L (${formatRs(pAmt)})   |   HSD Diesel: ${dLitres.toFixed(2)} L (${formatRs(dAmt)})   |   Speed: ${sLitres.toFixed(2)} L (${formatRs(sAmt)})   |   CNG: ${cngKg.toFixed(2)} Kg (${formatRs(cngAmt)})`,
-        colSpan: 8,
+        colSpan: 7,
         styles: { fillColor: [248, 250, 252], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 8, halign: 'left' }
       }
     ]);
     nozzleRows.push([
       {
         content: 'TOTAL FUEL SALES:',
-        colSpan: 6,
+        colSpan: 5,
         styles: { fillColor: [240, 249, 255], textColor: [11, 37, 69], fontStyle: 'bold', halign: 'right', fontSize: 8.5 }
       },
       {
@@ -256,21 +255,20 @@ export function generateShiftSummaryPdf(data, { showToast, stationProfile, tankC
 
     autoTable(doc, {
       startY: currentY,
-      head: [['Nozzle', 'Product', 'Opening', 'Closing', 'Test (L)', 'Net Sale (L)', 'Rate (Rs.)', 'Total (Rs.)']],
+      head: [['Nozzle', 'Product', 'Opening', 'Closing', 'Net Sale (L)', 'Rate (Rs.)', 'Total (Rs.)']],
       body: nozzleRows,
       theme: 'grid',
       styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
       headStyles: { fillColor: [11, 37, 69], textColor: 255, fontSize: 8.5, fontStyle: 'bold', halign: 'center', cellPadding: 2.5 },
       alternateRowStyles: { fillColor: [248, 250, 252] },
       columnStyles: {
-        0: { cellWidth: 18, halign: 'center' },
-        1: { cellWidth: 32 },
-        2: { halign: 'right', cellWidth: 26 },
-        3: { halign: 'right', cellWidth: 26 },
-        4: { halign: 'right', cellWidth: 18 },
-        5: { halign: 'right', cellWidth: 22 },
-        6: { halign: 'right', cellWidth: 16 },
-        7: { halign: 'right', cellWidth: 24 }
+        0: { cellWidth: 20, halign: 'center' },
+        1: { cellWidth: 38 },
+        2: { halign: 'right', cellWidth: 28 },
+        3: { halign: 'right', cellWidth: 28 },
+        4: { halign: 'right', cellWidth: 24 },
+        5: { halign: 'right', cellWidth: 18 },
+        6: { halign: 'right', cellWidth: 26 }
       },
       margin: { left: 14, right: 14 }
     });
