@@ -568,6 +568,40 @@ export function AppProvider({ children }) {
     return { success: true };
   }, [currentUser?.id, setOtherIncomeRegister, showToast]);
 
+  const [densityLogs, setDensityLogsState] = useState([]);
+  const densityLogsRef = useRef([]);
+  const setDensityLogs = useCallback((valOrUpdater) => {
+    setDensityLogsState(prev => {
+      const next = typeof valOrUpdater === 'function' ? valOrUpdater(prev) : valOrUpdater;
+      const safeNext = Array.isArray(next) ? deepClone(next) : [];
+      densityLogsRef.current = safeNext;
+      return safeNext;
+    });
+  }, []);
+
+  const updateDensityLogs = useCallback(async (newList, { syncCloud = true } = {}) => {
+    const uid = currentUser?.id;
+    const safeList = Array.isArray(newList) ? deepClone(newList) : [];
+    setDensityLogs(safeList);
+    if (uid) {
+      setScopedLocalData(uid, 'density_logs', safeList);
+      if (syncCloud && (cloudHydratedRef.current || isUserCloudHydrated(uid))) {
+        const res = await upsertUserStationData(uid, {
+          densityLogs: safeList,
+          density_logs: safeList
+        }).catch((err) => ({ success: false, error: err?.message || 'Cloud save failed' }));
+        if (res?.updatedAt) {
+          lastSyncedUpdatedAtRef.current = res.updatedAt;
+        }
+        if (!res?.success && res?.error) {
+          showToast('Cloud Save Failed: ' + res.error, 'error');
+        }
+        return res;
+      }
+    }
+    return { success: true };
+  }, [currentUser?.id, setDensityLogs, showToast]);
+
   const [bankDigitalLedger, setBankDigitalLedgerState] = useState({ upi: [], atm: [], smartMoney: [] });
   const bankDigitalLedgerRef = useRef({ upi: [], atm: [], smartMoney: [] });
   const setBankDigitalLedger = useCallback((valOrUpdater) => {
@@ -980,6 +1014,7 @@ export function AppProvider({ children }) {
     setUshinaDirectory([]);
     setPumpExpenseCategories([]);
     setOtherIncomeRegister([]);
+    setDensityLogs([]);
     setBankDigitalLedger({ upi: [], atm: [], smartMoney: [] });
     setBankAccountsMaster([]);
     setCustomerList([]);
@@ -1181,6 +1216,16 @@ export function AppProvider({ children }) {
       const clonedInc = deepClone(cloudOtherIncome);
       setOtherIncomeRegister(clonedInc);
       setScopedLocalData(uid, 'other_income_entries', clonedInc);
+    }
+
+    const cloudDensityLogs =
+      (Array.isArray(stationRow.density_logs) ? stationRow.density_logs : null) ??
+      (Array.isArray(stationRow.other_accounts?.densityLogs) ? stationRow.other_accounts.densityLogs : null) ??
+      (isNew ? [] : null);
+    if (Array.isArray(cloudDensityLogs)) {
+      const clonedDen = deepClone(cloudDensityLogs);
+      setDensityLogs(clonedDen);
+      setScopedLocalData(uid, 'density_logs', clonedDen);
     }
 
     const cloudBankDigital =
@@ -2877,6 +2922,7 @@ export function AppProvider({ children }) {
           customerList: Array.isArray(customerListRef.current) ? customerListRef.current : [],
           ledgerEntries: Array.isArray(ledgerEntriesRef.current) ? ledgerEntriesRef.current : [],
           otherIncomeRegister: Array.isArray(otherIncomeRegisterRef.current) ? otherIncomeRegisterRef.current : [],
+          densityLogs: Array.isArray(densityLogsRef.current) ? densityLogsRef.current : [],
           bankDigitalLedger: bankDigitalLedgerRef.current,
           bankAccountsMaster: Array.isArray(bankAccountsMasterRef.current) ? bankAccountsMasterRef.current : [],
           bankHisab: Array.isArray(bankAccountsMasterRef.current) ? bankAccountsMasterRef.current : []
@@ -3293,6 +3339,9 @@ export function AppProvider({ children }) {
         otherIncomeRegister,
         setOtherIncomeRegister,
         updateOtherIncomeRegister,
+        densityLogs,
+        setDensityLogs,
+        updateDensityLogs,
         bankDigitalLedger,
         setBankDigitalLedger,
         updateBankDigitalLedger,
@@ -3427,6 +3476,9 @@ export function useApp() {
       otherIncomeRegister: [],
       setOtherIncomeRegister: () => {},
       updateOtherIncomeRegister: async () => ({ success: true }),
+      densityLogs: [],
+      setDensityLogs: () => {},
+      updateDensityLogs: async () => ({ success: true }),
       bankDigitalLedger: { upi: [], atm: [], smartMoney: [] },
       setBankDigitalLedger: () => {},
       updateBankDigitalLedger: async () => ({ success: true }),

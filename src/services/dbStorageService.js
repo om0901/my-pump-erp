@@ -545,6 +545,12 @@ export function unpackStationRow(rawRow) {
     smartMoney: Array.isArray(rawBankDigital.smartMoney) ? rawBankDigital.smartMoney : []
   };
 
+  const resolvedDensityLogs =
+    (Array.isArray(p.density_logs) ? p.density_logs : null) ??
+    (Array.isArray(otherAccounts.densityLogs) ? otherAccounts.densityLogs : null) ??
+    (Array.isArray(rawRow.density_logs) ? rawRow.density_logs : null) ??
+    [];
+
   return {
     ...rawRow,
     ...p,
@@ -559,9 +565,11 @@ export function unpackStationRow(rawRow) {
       ...otherAccounts,
       parties: resolvedLedgerParties,
       otherIncomeEntries: resolvedOtherIncomeEntries,
-      bankHisabDigital: resolvedBankDigital
+      bankHisabDigital: resolvedBankDigital,
+      densityLogs: resolvedDensityLogs
     },
     other_income_entries: resolvedOtherIncomeEntries,
+    density_logs: resolvedDensityLogs,
     debit_credit_ledger: {
       parties: resolvedLedgerParties,
       entries: resolvedLedgerEntries
@@ -850,6 +858,7 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
     const existingDebitCreditLedger = getScopedLocalData(userId, 'debit_credit_ledger', null);
     const existingParties = getScopedLocalData(userId, 'parties', null);
     const existingOtherIncomeRegister = getScopedLocalData(userId, 'other_income_entries', null);
+    const existingDensityLogs = getScopedLocalData(userId, 'density_logs', null);
     const existingBankDigital = getScopedLocalData(userId, 'bank_hisab_digital', null);
     const existingBankMaster = getScopedLocalData(userId, 'pump_bank_accounts_master', null);
     const incomingOther = snapshot.otherAccounts || snapshot.other_accounts || {};
@@ -868,6 +877,17 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       (Array.isArray(existingCached.other_income_entries) ? existingCached.other_income_entries : null) ??
       [];
     mergedOtherAccounts.otherIncomeEntries = resolvedOtherIncomeEntries;
+
+    const incomingDensityLogs =
+      snapshot.densityLogs ??
+      snapshot.density_logs ??
+      incomingOther?.densityLogs;
+    const resolvedDensityLogs =
+      (Array.isArray(incomingDensityLogs) ? incomingDensityLogs : null) ??
+      (Array.isArray(existingDensityLogs) ? existingDensityLogs : null) ??
+      (Array.isArray(existingCached.density_logs) ? existingCached.density_logs : null) ??
+      [];
+    mergedOtherAccounts.densityLogs = resolvedDensityLogs;
 
     const incomingBankDigital = snapshot.bankDigitalLedger || snapshot.bank_hisab_digital || incomingOther?.bankHisabDigital || {};
     const fallbackDigital =
@@ -1008,6 +1028,7 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       daily_records: mergedOtherAccounts.dailyRecords || {},
       pdf_archive: Array.isArray(mergedOtherAccounts.pdfArchive) ? mergedOtherAccounts.pdfArchive : [],
       other_income_entries: resolvedOtherIncomeEntries,
+      density_logs: resolvedDensityLogs,
       debit_credit_ledger: mergedDebitCreditLedger,
       bank_hisab_digital: resolvedBankDigital,
       tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs)

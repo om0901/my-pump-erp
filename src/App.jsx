@@ -16,6 +16,7 @@ import ExpenseTracker from './components/accounts/ExpenseTracker';
 import InvoiceMaker from './components/invoice/InvoiceMaker';
 import TaxManagement from './components/tax/TaxManagement';
 import StaffAttendance from './components/staff/StaffAttendance';
+import DsrAndDensity from './components/dsr/DsrAndDensity';
 import BankHisab from './components/banking/BankHisab';
 import BackupSettings from './components/settings/BackupSettings';
 import ShiftArchive from './components/archive/ShiftArchive';
@@ -219,6 +220,8 @@ function AppContent() {
         return <TaxManagement />;
       case 'staff':
         return <StaffAttendance />;
+      case 'dsr-density':
+        return <DsrAndDensity />;
       case 'banking':
         return <BankHisab />;
       case 'settings':

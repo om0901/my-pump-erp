@@ -18,7 +18,8 @@ import {
   ChevronRight,
   LogIn,
   UserPlus,
-  Archive
+  Archive,
+  FlaskConical
 } from 'lucide-react';
 
 export default function Sidebar({ width = 260 }) {
@@ -39,6 +40,7 @@ export default function Sidebar({ width = 260 }) {
     { id: 'invoice', label: 'Invoice Maker', icon: FileText },
     { id: 'tax', label: 'Tax', icon: Landmark },
     { id: 'staff', label: 'Staff Attendance', icon: UserCheck },
+    { id: 'dsr-density', label: 'DSR & Density', icon: FlaskConical },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
