@@ -8,9 +8,7 @@ import {
   CalendarRange,
   Download,
   ExternalLink,
-  FileText,
   Filter,
-  IndianRupee,
   RotateCcw,
   Sun,
   Moon,
@@ -72,19 +70,6 @@ export default function ShiftArchive() {
 
     return filtered;
   }, [pdfArchive, filterMode, singleDate, fromDate, toDate]);
-
-  const summaryStats = useMemo(() => {
-    return filteredReports.reduce(
-      (acc, entry) => {
-        const m = entry?.summaryMetrics || {};
-        acc.fuelRevenue += parseFloat(m.totalFuelRevenue) || 0;
-        acc.collections += parseFloat(m.totalCollections) || 0;
-        acc.deductions += parseFloat(m.totalDeductions) || 0;
-        return acc;
-      },
-      { fuelRevenue: 0, collections: 0, deductions: 0 }
-    );
-  }, [filteredReports]);
 
   const handleResetFilters = () => {
     setFilterMode('all');
@@ -244,49 +229,6 @@ export default function ShiftArchive() {
                 </div>
               </div>
             )}
-          </div>
-
-          {/* Summary Strip for Filtered Range */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-[#F0F9FF] border border-sky-200 rounded-xl p-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-700">
-                Combined Fuel Revenue
-              </div>
-              <div className="text-base font-bold font-mono text-[#0284C7] mt-0.5 tabular-nums flex items-center gap-1">
-                <IndianRupee className="w-3.5 h-3.5" />
-                <span>{summaryStats.fuelRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-            </div>
-
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-700">
-                Total Collections (B, C, D)
-              </div>
-              <div className="text-base font-bold font-mono text-emerald-700 mt-0.5 tabular-nums flex items-center gap-1">
-                <IndianRupee className="w-3.5 h-3.5" />
-                <span>{summaryStats.collections.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-            </div>
-
-            <div className="bg-rose-50 border border-rose-200 rounded-xl p-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-700">
-                Total Deductions (E, F, G, H)
-              </div>
-              <div className="text-base font-bold font-mono text-rose-700 mt-0.5 tabular-nums flex items-center gap-1">
-                <IndianRupee className="w-3.5 h-3.5" />
-                <span>{summaryStats.deductions.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-700">
-                Report Count
-              </div>
-              <div className="text-base font-bold font-mono text-slate-900 mt-0.5 tabular-nums flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-[#0B2545]" />
-                <span>{filteredReports.length} Saved PDF{filteredReports.length === 1 ? '' : 's'}</span>
-              </div>
-            </div>
           </div>
         </div>
       </div>
