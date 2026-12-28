@@ -22,9 +22,16 @@
     <script>
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js').catch((err) => {
-            console.log('Service Worker registration skipped:', err);
-          });
+          navigator.serviceWorker.getRegistrations().then((registrations) => {
+            registrations.forEach((reg) => {
+              reg.unregister().catch(() => {});
+            });
+          }).catch(() => {});
+          if ('caches' in window) {
+            caches.keys().then((keys) => {
+              keys.forEach((key) => caches.delete(key).catch(() => {}));
+            }).catch(() => {});
+          }
         });
       }
     </script>
