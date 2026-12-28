@@ -14,7 +14,9 @@ import {
   Thermometer,
   Droplets,
   Download,
-  Calendar
+  Calendar,
+  ArrowLeft,
+  Plus
 } from 'lucide-react';
 import NumericInput from '../common/NumericInput';
 
@@ -139,7 +141,6 @@ export default function DsrAndDensity() {
     const d = activeWorkingDate || getYesterdayISO();
     return String(d).slice(0, 7) || '2026-12';
   });
-  const [showMsTank2, setShowMsTank2] = useState(false);
   const [localDsrMap, setLocalDsrMap] = useState(() =>
     dsrRecords && typeof dsrRecords === 'object' && !Array.isArray(dsrRecords) ? dsrRecords : {}
   );
@@ -160,15 +161,25 @@ export default function DsrAndDensity() {
     return node && typeof node === 'object' ? node : {};
   }, [localDsrMap, sheetKey]);
 
-  const hasMsTank2Data = useMemo(() => {
-    if (dsrProduct !== 'MS') return true;
-    return Object.values(rawMonthSheet).some(
-      (r) => r && ((r.tank2Dip !== '' && r.tank2Dip !== undefined) || (r.tank2Stock !== '' && r.tank2Stock !== undefined && Number(r.tank2Stock) !== 0))
-    );
-  }, [dsrProduct, rawMonthSheet]);
-
-  const showTank2Cols = dsrProduct === 'HSD' || showMsTank2 || hasMsTank2Data;
+  // Unified Tank 1 (default) & optional Tank 2 toggle persisted per product in cloud dsrRecords
+  const showTank2Cols = Boolean(localDsrMap?.__tank2Visible?.[dsrProduct]);
   const daysCount = useMemo(() => getDaysInMonth(selectedMonth), [selectedMonth]);
+
+  const handleToggleTank2 = async () => {
+    const nextVisible = !showTank2Cols;
+    const prevMap = localDsrMapRef.current && typeof localDsrMapRef.current === 'object' ? localDsrMapRef.current : {};
+    const prevVis = prevMap.__tank2Visible && typeof prevMap.__tank2Visible === 'object' ? prevMap.__tank2Visible : {};
+    const nextMap = {
+      ...prevMap,
+      __tank2Visible: {
+        ...prevVis,
+        [dsrProduct]: nextVisible
+      }
+    };
+    setLocalDsrMap(nextMap);
+    localDsrMapRef.current = nextMap;
+    await updateDsrRecords(nextMap, { syncCloud: true });
+  };
 
   // Sequential Day 1..31 DSR Computation matching D S R.xlsx formulas 1:1
   const dsrRows = useMemo(() => {
@@ -181,7 +192,7 @@ export default function DsrAndDensity() {
       const r = rawMonthSheet[day] || rawMonthSheet[String(day)] || {};
 
       const tank1StockNum = Number(r.tank1Stock) || 0;
-      const tank2StockNum = Number(r.tank2Stock) || 0;
+      const tank2StockNum = showTank2Cols ? (Number(r.tank2Stock) || 0) : 0;
       const productTotalStocks = round2(tank1StockNum + tank2StockNum);
 
       const hasOpeningOverride =
@@ -252,7 +263,7 @@ export default function DsrAndDensity() {
     }
 
     return rows;
-  }, [rawMonthSheet, daysCount, selectedMonth]);
+  }, [rawMonthSheet, daysCount, selectedMonth, showTank2Cols]);
 
   const dsrTotals = useMemo(() => {
     return dsrRows.reduce(
@@ -474,66 +485,74 @@ export default function DsrAndDensity() {
       </div>
 
       {/* ===================================================================== */}
-      {/* SCREEN A: EXCEL-STYLE STOCK REGISTER (DSR) WITH PETROL & DIESEL TABS  */}
+      {/* SCREEN A: FULL-SCREEN EXCEL STOCK REGISTER (DSR) WORKSPACE OVERLAY   */}
       {/* ===================================================================== */}
       {activeSubTab === 'dsr' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden animate-fadeIn">
-          {/* DSR Top Control Strip */}
-          <div className="p-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            {/* Left: Product Sub-Tabs + Title */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => setDsrProduct('MS')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    isDsrMs
-                      ? 'bg-emerald-400 text-slate-950 border border-emerald-500 shadow-xs'
-                      : 'text-slate-700 hover:bg-emerald-50'
-                  }`}
-                >
-                  <Droplets className="w-3.5 h-3.5" />
-                  <span>Petrol (MS)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDsrProduct('HSD')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    !isDsrMs
-                      ? 'bg-[#0284C7] text-white border border-sky-600 shadow-xs'
-                      : 'text-slate-700 hover:bg-sky-50'
-                  }`}
-                >
-                  <Droplets className="w-3.5 h-3.5" />
-                  <span>Diesel (HSD)</span>
-                </button>
-              </div>
-
-              <span
-                className={`text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-lg border ${
-                  isDsrMs
-                    ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                    : 'bg-sky-50 text-sky-900 border-sky-300'
-                }`}
+        <div className="fixed inset-0 z-40 bg-slate-50 flex flex-col animate-fadeIn select-text font-sans text-slate-900">
+          {/* Compact Single-Row Top Toolbar */}
+          <header className="bg-[#0B2545] text-white px-4 py-2.5 border-b border-[#163A63] shadow-sm flex flex-wrap items-center justify-between gap-3 shrink-0">
+            {/* Left: Back Button + Title Badge */}
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('density')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#10325C] hover:bg-[#164075] border border-[#1E4B80] text-white text-xs font-semibold transition-all active:scale-95 cursor-pointer"
               >
-                STOCK REGISTER (DSR) • {isDsrMs ? 'PETROL (MS)' : 'DIESEL (HSD)'}
-              </span>
+                <ArrowLeft className="w-3.5 h-3.5 text-[#38BDF8]" />
+                <span>Back to Density &amp; Portal</span>
+              </button>
 
-              {isDsrMs && (
-                <button
-                  type="button"
-                  onClick={() => setShowMsTank2((prev) => !prev)}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
-                  title="Toggle Tank No. 2 columns for Petrol (MS)"
-                >
-                  {showTank2Cols ? 'Hide Tank 2' : '+ Tank 2'}
-                </button>
-              )}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#0284C7]/25 border border-sky-400/30 text-[#BAE6FD] text-[11px] font-extrabold tracking-wider uppercase">
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[#38BDF8]" />
+                <span>STOCK REGISTER (DSR)</span>
+              </span>
             </div>
 
-            {/* Right: Month Selector + Export CSV + Save */}
+            {/* Center: Product Switcher Tabs */}
+            <div className="flex items-center gap-1.5 bg-[#071A33] border border-[#163A63] rounded-xl p-1">
+              <button
+                type="button"
+                onClick={() => setDsrProduct('MS')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  isDsrMs
+                    ? 'bg-emerald-400 text-slate-950 border border-emerald-500 shadow-xs'
+                    : 'text-slate-200 hover:bg-white/10'
+                }`}
+              >
+                <Droplets className="w-3.5 h-3.5" />
+                <span>Petrol (MS)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDsrProduct('HSD')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  !isDsrMs
+                    ? 'bg-[#0284C7] text-white border border-sky-500 shadow-xs'
+                    : 'text-slate-200 hover:bg-white/10'
+                }`}
+              >
+                <Droplets className="w-3.5 h-3.5" />
+                <span>Diesel (HSD)</span>
+              </button>
+            </div>
+
+            {/* Right: Tank 2 Toggle + Month/Year Picker + Export CSV + Save */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1 shadow-2xs">
+              <button
+                type="button"
+                onClick={handleToggleTank2}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                  showTank2Cols
+                    ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border-amber-400/40'
+                    : 'bg-[#10325C] hover:bg-[#164075] text-sky-200 border-[#1E4B80]'
+                }`}
+                title={showTank2Cols ? 'Hide Product Tank No. 2 columns (preserves data)' : 'Add Product Tank No. 2 columns'}
+              >
+                {!showTank2Cols && <Plus className="w-3.5 h-3.5" />}
+                <span>{showTank2Cols ? 'Hide Tank 2' : '+ Tank 2'}</span>
+              </button>
+
+              <div className="flex items-center gap-1.5 bg-white border border-sky-300 rounded-xl px-2.5 py-1 text-slate-900">
                 <Calendar className="w-3.5 h-3.5 text-[#0284C7]" />
                 <input
                   type="month"
@@ -544,7 +563,7 @@ export default function DsrAndDensity() {
                   }}
                   className="bg-transparent text-xs font-mono font-bold text-slate-900 outline-none cursor-pointer"
                 />
-                <span className="hidden sm:inline text-[11px] font-semibold text-slate-600 border-l border-slate-200 pl-2">
+                <span className="hidden xl:inline text-[11px] font-semibold text-slate-600 border-l border-slate-200 pl-2">
                   {formatMonthLabel(selectedMonth)}
                 </span>
               </div>
@@ -552,9 +571,9 @@ export default function DsrAndDensity() {
               <button
                 type="button"
                 onClick={handleExportDsrCsv}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-semibold text-xs px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+                className="bg-[#10325C] hover:bg-[#164075] text-white border border-[#1E4B80] font-semibold text-xs px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3.5 h-3.5 text-[#38BDF8]" />
                 <span>Export CSV</span>
               </button>
 
@@ -562,76 +581,79 @@ export default function DsrAndDensity() {
                 type="button"
                 disabled={isSavingDsr}
                 onClick={() => handleSaveDsr({ silent: false })}
-                className="bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-60 text-white font-semibold text-xs px-3.5 py-1.5 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                className="bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-60 text-white font-semibold text-xs px-3.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{isSavingDsr ? 'Saving...' : 'Save (Ctrl+S)'}</span>
               </button>
             </div>
-          </div>
+          </header>
 
-          {/* Excel-Style Horizontal Scrollable Stock Register Table */}
-          <div className="overflow-x-auto max-h-[calc(100vh-290px)]">
-            <table className="w-full border-collapse text-[11px] font-sans">
-              <thead className="sticky top-0 z-10">
+          {/* Full-Viewport Scrollable Excel-Style Stock Register Table */}
+          <div className="flex-1 overflow-auto bg-white">
+            <table className="w-full border-collapse text-xs font-sans">
+              <thead className="sticky top-0 z-20 shadow-sm">
                 {/* Group Header Row matching D S R.xlsx */}
                 <tr className="bg-[#0B2545] text-white uppercase tracking-wider font-bold text-[10px]">
-                  <th rowSpan="2" className="p-2 border border-[#163A63] text-center min-w-[78px]">
-                    Date
+                  <th
+                    rowSpan="2"
+                    className="sticky left-0 z-30 bg-[#0B2545] px-3 py-2.5 border border-[#163A63] text-center min-w-[96px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.25)]"
+                  >
+                    DATE
                   </th>
-                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[96px]">
-                    Opening Stock
+                  <th rowSpan="2" className="px-2.5 py-2 border border-[#163A63] text-right min-w-[108px]">
+                    OPENING STOCK
                   </th>
-                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[96px]">
-                    RECEIPT Invoice Qty.
+                  <th rowSpan="2" className="px-2.5 py-2 border border-[#163A63] text-right min-w-[108px]">
+                    RECEIPT
                   </th>
-                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[92px] bg-[#10325C]">
+                  <th rowSpan="2" className="px-2.5 py-2 border border-[#163A63] text-right min-w-[104px] bg-[#10325C]">
                     TOTAL STOCK
                   </th>
-                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[96px]">
+                  <th rowSpan="2" className="px-2.5 py-2 border border-[#163A63] text-right min-w-[108px]">
                     SALES BY METER
                   </th>
-                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[82px]">
-                    Pump Test
+                  <th rowSpan="2" className="px-2.5 py-2 border border-[#163A63] text-right min-w-[96px]">
+                    PUMP TEST
                   </th>
-                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[96px] bg-[#10325C]">
+                  <th rowSpan="2" className="px-2.5 py-2 border border-[#163A63] text-right min-w-[108px] bg-[#10325C]">
                     NET SALE BY METER
                   </th>
-                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[96px] bg-[#10325C]">
+                  <th rowSpan="2" className="px-2.5 py-2 border border-[#163A63] text-right min-w-[112px] bg-[#10325C]">
                     CUMULATIVE SALES
                   </th>
-                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[92px] bg-[#10325C]">
+                  <th rowSpan="2" className="px-2.5 py-2 border border-[#163A63] text-right min-w-[104px] bg-[#10325C]">
                     SALES BY DIP
                   </th>
-                  <th colSpan="3" className="p-1.5 border border-[#163A63] text-center bg-[#163A63]">
-                    Net (Loss) / Gain
+                  <th colSpan="3" className="px-2 py-1.5 border border-[#163A63] text-center bg-[#163A63]">
+                    NET (LOSS) / GAIN
                   </th>
-                  <th colSpan="2" className="p-1.5 border border-[#163A63] text-center">
+                  <th colSpan="2" className="px-2 py-1.5 border border-[#163A63] text-center">
                     PRODUCT TANK NO. 1
                   </th>
                   {showTank2Cols && (
-                    <th colSpan="2" className="p-1.5 border border-[#163A63] text-center">
+                    <th colSpan="2" className="px-2 py-1.5 border border-[#163A63] text-center">
                       PRODUCT TANK NO. 2
                     </th>
                   )}
-                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[100px] bg-[#10325C]">
+                  <th rowSpan="2" className="px-2.5 py-2 border border-[#163A63] text-right min-w-[114px] bg-[#10325C]">
                     PRODUCT TOTAL STOCKS
                   </th>
                 </tr>
                 <tr className="bg-[#10325C] text-[#BAE6FD] uppercase tracking-wider font-bold text-[10px]">
-                  <th className="p-1.5 border border-[#163A63] text-right min-w-[84px]">
-                    For the day (Lts.)
+                  <th className="px-2.5 py-1.5 border border-[#163A63] text-right min-w-[94px]">
+                    FOR THE DAY
                   </th>
-                  <th className="p-1.5 border border-[#163A63] text-right min-w-[84px]">
+                  <th className="px-2.5 py-1.5 border border-[#163A63] text-right min-w-[94px]">
                     MTD (Lts.)
                   </th>
-                  <th className="p-1.5 border border-[#163A63] text-right min-w-[64px]">%</th>
-                  <th className="p-1.5 border border-[#163A63] text-right min-w-[76px]">DIP</th>
-                  <th className="p-1.5 border border-[#163A63] text-right min-w-[88px]">STOCK</th>
+                  <th className="px-2.5 py-1.5 border border-[#163A63] text-right min-w-[74px]">%</th>
+                  <th className="px-2.5 py-1.5 border border-[#163A63] text-right min-w-[92px]">DIP</th>
+                  <th className="px-2.5 py-1.5 border border-[#163A63] text-right min-w-[102px]">STOCK</th>
                   {showTank2Cols && (
                     <>
-                      <th className="p-1.5 border border-[#163A63] text-right min-w-[76px]">DIP</th>
-                      <th className="p-1.5 border border-[#163A63] text-right min-w-[88px]">STOCK</th>
+                      <th className="px-2.5 py-1.5 border border-[#163A63] text-right min-w-[92px]">DIP</th>
+                      <th className="px-2.5 py-1.5 border border-[#163A63] text-right min-w-[102px]">STOCK</th>
                     </>
                   )}
                 </tr>
@@ -645,158 +667,162 @@ export default function DsrAndDensity() {
                   const lossMtdPositive = row.lossGainMtd > 0;
 
                   return (
-                    <tr key={row.day} className="hover:bg-sky-50/40 transition-colors">
-                      {/* Date */}
-                      <td className="p-1.5 border border-slate-200 text-center font-mono font-bold text-slate-800 whitespace-nowrap bg-slate-50/70">
+                    <tr key={row.day} className="even:bg-slate-50/50 hover:bg-sky-50/50 transition-colors">
+                      {/* Sticky Left Date Column */}
+                      <td className="sticky left-0 z-10 px-3 py-1.5 border border-slate-200 text-center font-mono font-bold text-slate-900 whitespace-nowrap bg-slate-100 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
                         {row.dateDisplay}
                       </td>
 
-                      {/* Opening Stock (Day 1 editable; Day 2+ auto-carried, editable override) */}
-                      <td className="p-1 border border-slate-200">
+                      {/* Opening Stock (Editable Input Cell) */}
+                      <td className="p-1.5 border border-slate-200 min-w-[104px]">
                         <NumericInput
                           step="0.01"
                           placeholder="0"
                           value={row.openingDisplayValue}
                           onChange={(val) => handleDsrCellChange(row.day, 'openingStock', val)}
                           onBlur={() => handleDsrOpeningBlur(row.day)}
-                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
+                          className="w-full min-w-[90px] bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20 rounded-md px-2 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
                         />
                       </td>
 
-                      {/* RECEIPT Invoice Qty. */}
-                      <td className="p-1 border border-slate-200">
+                      {/* RECEIPT Invoice Qty. (Editable Input Cell) */}
+                      <td className="p-1.5 border border-slate-200 min-w-[104px]">
                         <NumericInput
                           step="0.01"
                           placeholder=""
                           value={row.receiptInput}
                           onChange={(val) => handleDsrCellChange(row.day, 'receiptQty', val)}
-                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-semibold text-emerald-800 outline-none tabular-nums"
+                          className="w-full min-w-[90px] bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20 rounded-md px-2 py-1 text-right font-mono font-semibold text-emerald-800 outline-none tabular-nums"
                         />
                       </td>
 
-                      {/* TOTAL STOCK */}
-                      <td className="p-1.5 border border-slate-200 text-right font-mono font-bold text-slate-900 bg-slate-50/80 tabular-nums">
+                      {/* TOTAL STOCK (Auto-Calculated Cell) */}
+                      <td className="px-2.5 py-1.5 border border-slate-200 text-right font-mono font-bold text-slate-900 bg-slate-100/80 tabular-nums whitespace-nowrap">
                         {row.totalStock.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
 
-                      {/* SALES BY METER */}
-                      <td className="p-1 border border-slate-200">
+                      {/* SALES BY METER (Editable Input Cell) */}
+                      <td className="p-1.5 border border-slate-200 min-w-[104px]">
                         <NumericInput
                           step="0.01"
                           placeholder=""
                           value={row.salesByMeterInput}
                           onChange={(val) => handleDsrCellChange(row.day, 'salesByMeter', val)}
-                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
+                          className="w-full min-w-[90px] bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20 rounded-md px-2 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
                         />
                       </td>
 
-                      {/* Pump Test */}
-                      <td className="p-1 border border-slate-200">
+                      {/* Pump Test (Editable Input Cell) */}
+                      <td className="p-1.5 border border-slate-200 min-w-[96px]">
                         <NumericInput
                           step="0.01"
                           placeholder=""
                           value={row.pumpTestInput}
                           onChange={(val) => handleDsrCellChange(row.day, 'pumpTest', val)}
-                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-medium text-slate-700 outline-none tabular-nums"
+                          className="w-full min-w-[84px] bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20 rounded-md px-2 py-1 text-right font-mono font-medium text-slate-700 outline-none tabular-nums"
                         />
                       </td>
 
-                      {/* NET SALE BY METER */}
-                      <td className="p-1.5 border border-slate-200 text-right font-mono font-bold text-[#0369A1] bg-sky-50/40 tabular-nums">
+                      {/* NET SALE BY METER (Auto-Calculated Cell) */}
+                      <td className="px-2.5 py-1.5 border border-slate-200 text-right font-mono font-bold text-[#0369A1] bg-sky-50/70 tabular-nums whitespace-nowrap">
                         {row.netSaleByMeter.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
 
-                      {/* CUMULATIVE SALES */}
-                      <td className="p-1.5 border border-slate-200 text-right font-mono font-semibold text-slate-800 bg-slate-50/80 tabular-nums">
+                      {/* CUMULATIVE SALES (Auto-Calculated Cell) */}
+                      <td className="px-2.5 py-1.5 border border-slate-200 text-right font-mono font-bold text-slate-900 bg-slate-100/80 tabular-nums whitespace-nowrap">
                         {row.cumulativeSales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
 
-                      {/* SALES BY DIP */}
-                      <td className="p-1.5 border border-slate-200 text-right font-mono font-semibold text-slate-900 bg-slate-50/80 tabular-nums">
+                      {/* SALES BY DIP (Auto-Calculated Cell) */}
+                      <td className="px-2.5 py-1.5 border border-slate-200 text-right font-mono font-bold text-slate-900 bg-slate-100/80 tabular-nums whitespace-nowrap">
                         {row.salesByDip.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
 
-                      {/* Net (Loss)/Gain For the day (Lts.) */}
+                      {/* Net (Loss)/Gain For the day (Auto-Calculated Cell) */}
                       <td
-                        className={`p-1.5 border border-slate-200 text-right font-mono font-bold tabular-nums ${
+                        className={`px-2.5 py-1.5 border border-slate-200 text-right font-mono font-bold tabular-nums whitespace-nowrap ${
                           lossDayNegative
-                            ? 'text-rose-700 bg-rose-50/50'
+                            ? 'text-rose-700 bg-rose-50/70'
                             : lossDayPositive
-                            ? 'text-emerald-700 bg-emerald-50/40'
-                            : 'text-slate-500'
+                            ? 'text-emerald-700 bg-emerald-50/70'
+                            : 'text-slate-600 bg-slate-100/80'
                         }`}
                       >
                         {row.lossGainDay.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
 
-                      {/* Net (Loss)/Gain MTD (Lts.) */}
+                      {/* Net (Loss)/Gain MTD (Auto-Calculated Cell) */}
                       <td
-                        className={`p-1.5 border border-slate-200 text-right font-mono font-bold tabular-nums ${
+                        className={`px-2.5 py-1.5 border border-slate-200 text-right font-mono font-bold tabular-nums whitespace-nowrap ${
                           lossMtdNegative
-                            ? 'text-rose-700 bg-rose-50/50'
+                            ? 'text-rose-700 bg-rose-50/70'
                             : lossMtdPositive
-                            ? 'text-emerald-700 bg-emerald-50/40'
-                            : 'text-slate-500'
+                            ? 'text-emerald-700 bg-emerald-50/70'
+                            : 'text-slate-600 bg-slate-100/80'
                         }`}
                       >
                         {row.lossGainMtd.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
 
-                      {/* % */}
+                      {/* % (Auto-Calculated Cell) */}
                       <td
-                        className={`p-1.5 border border-slate-200 text-right font-mono font-bold tabular-nums ${
-                          row.lossGainPct < 0 ? 'text-rose-700' : row.lossGainPct > 0 ? 'text-emerald-700' : 'text-slate-500'
+                        className={`px-2.5 py-1.5 border border-slate-200 text-right font-mono font-bold tabular-nums whitespace-nowrap ${
+                          row.lossGainPct < 0
+                            ? 'text-rose-700 bg-rose-50/70'
+                            : row.lossGainPct > 0
+                            ? 'text-emerald-700 bg-emerald-50/70'
+                            : 'text-slate-600 bg-slate-100/80'
                         }`}
                       >
                         {row.lossGainPct.toFixed(2)}%
                       </td>
 
-                      {/* PRODUCT TANK NO. 1 DIP & STOCK */}
-                      <td className="p-1 border border-slate-200">
+                      {/* PRODUCT TANK NO. 1 DIP & STOCK (Editable Input Cells) */}
+                      <td className="p-1.5 border border-slate-200 min-w-[92px]">
                         <NumericInput
                           step="0.1"
                           placeholder=""
                           value={row.tank1DipInput}
                           onChange={(val) => handleDsrCellChange(row.day, 'tank1Dip', val)}
-                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono text-slate-700 outline-none tabular-nums"
+                          className="w-full min-w-[80px] bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20 rounded-md px-2 py-1 text-right font-mono text-slate-800 outline-none tabular-nums"
                         />
                       </td>
-                      <td className="p-1 border border-slate-200">
+                      <td className="p-1.5 border border-slate-200 min-w-[102px]">
                         <NumericInput
                           step="0.01"
                           placeholder=""
                           value={row.tank1StockInput}
                           onChange={(val) => handleDsrCellChange(row.day, 'tank1Stock', val)}
-                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
+                          className="w-full min-w-[90px] bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20 rounded-md px-2 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
                         />
                       </td>
 
-                      {/* PRODUCT TANK NO. 2 DIP & STOCK */}
+                      {/* PRODUCT TANK NO. 2 DIP & STOCK (Optional Editable Input Cells) */}
                       {showTank2Cols && (
                         <>
-                          <td className="p-1 border border-slate-200">
+                          <td className="p-1.5 border border-slate-200 min-w-[92px]">
                             <NumericInput
                               step="0.1"
                               placeholder=""
                               value={row.tank2DipInput}
                               onChange={(val) => handleDsrCellChange(row.day, 'tank2Dip', val)}
-                              className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono text-slate-700 outline-none tabular-nums"
+                              className="w-full min-w-[80px] bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20 rounded-md px-2 py-1 text-right font-mono text-slate-800 outline-none tabular-nums"
                             />
                           </td>
-                          <td className="p-1 border border-slate-200">
+                          <td className="p-1.5 border border-slate-200 min-w-[102px]">
                             <NumericInput
                               step="0.01"
                               placeholder=""
                               value={row.tank2StockInput}
                               onChange={(val) => handleDsrCellChange(row.day, 'tank2Stock', val)}
-                              className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
+                              className="w-full min-w-[90px] bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20 rounded-md px-2 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
                             />
                           </td>
                         </>
                       )}
 
-                      {/* PRODUCT TOTAL STOCKS */}
-                      <td className="p-1.5 border border-slate-200 text-right font-mono font-black text-slate-900 bg-sky-50/50 tabular-nums">
+                      {/* PRODUCT TOTAL STOCKS (Auto-Calculated Cell) */}
+                      <td className="px-2.5 py-1.5 border border-slate-200 text-right font-mono font-black text-slate-900 bg-sky-50/70 tabular-nums whitespace-nowrap">
                         {row.productTotalStocks.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                     </tr>
@@ -804,26 +830,27 @@ export default function DsrAndDensity() {
                 })}
               </tbody>
 
-              {/* Bottom Totals Row */}
-              <tfoot className="sticky bottom-0 z-10 bg-[#0B2545] text-white font-mono text-xs font-bold">
+              {/* Sticky Bottom MONTHLY TOTALS Row */}
+              <tfoot className="sticky bottom-0 z-20 bg-[#0B2545] text-white font-mono text-xs font-bold shadow-[0_-2px_6px_rgba(0,0,0,0.18)]">
                 <tr>
-                  <td colSpan="2" className="p-2 border border-[#163A63] text-right font-sans uppercase tracking-wider">
-                    MONTHLY TOTALS:
+                  <td className="sticky left-0 z-30 bg-[#0B2545] px-3 py-2.5 border border-[#163A63] text-center font-sans uppercase tracking-wider whitespace-nowrap">
+                    MONTHLY TOTALS
                   </td>
-                  <td className="p-2 border border-[#163A63] text-right text-emerald-300 tabular-nums">
+                  <td className="px-2.5 py-2.5 border border-[#163A63]"></td>
+                  <td className="px-2.5 py-2.5 border border-[#163A63] text-right text-emerald-300 tabular-nums whitespace-nowrap">
                     {round2(dsrTotals.receipt).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
-                  <td className="p-2 border border-[#163A63]"></td>
-                  <td className="p-2 border border-[#163A63] text-right text-[#BAE6FD] tabular-nums">
+                  <td className="px-2.5 py-2.5 border border-[#163A63]"></td>
+                  <td className="px-2.5 py-2.5 border border-[#163A63] text-right text-[#BAE6FD] tabular-nums whitespace-nowrap">
                     {round2(dsrTotals.salesByMeter).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
-                  <td className="p-2 border border-[#163A63] text-right text-amber-300 tabular-nums">
+                  <td className="px-2.5 py-2.5 border border-[#163A63] text-right text-amber-300 tabular-nums whitespace-nowrap">
                     {round2(dsrTotals.pumpTest).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
-                  <td className="p-2 border border-[#163A63] text-right text-[#38BDF8] tabular-nums">
+                  <td className="px-2.5 py-2.5 border border-[#163A63] text-right text-[#38BDF8] tabular-nums whitespace-nowrap">
                     {round2(dsrTotals.netSaleByMeter).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
-                  <td colSpan={showTank2Cols ? 10 : 8} className="p-2 border border-[#163A63]"></td>
+                  <td colSpan={showTank2Cols ? 10 : 8} className="px-2.5 py-2.5 border border-[#163A63]"></td>
                 </tr>
               </tfoot>
             </table>
