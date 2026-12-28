@@ -124,6 +124,8 @@ export default function MasterDailySheet() {
     testingsEntries = [],
     updateTestingsEntries,
     testingsShowSpeed = false,
+    dsrRecords = {},
+    updateDsrRecords,
     bankDigitalLedger = { upi: [], atm: [], smartMoney: [] },
     updateBankDigitalLedger,
     hasUnsavedChanges,
@@ -3085,6 +3087,113 @@ export default function MasterDailySheet() {
         await updateTestingsEntries(syncedTestingsEntries, { syncCloud: false });
       }
 
+      // Sync Rojmel Tanks (Tank 1, 2, 3), MS/HSD Sales, and Testing Litres -> DSR Sheet (date-wise, immutable merge)
+      const [dsrYear, dsrMonth, dsrDayStr] = String(selectedDate || '').slice(0, 10).split('-');
+      const dsrMonthKey = dsrYear && dsrMonth ? `${dsrYear}-${dsrMonth}` : '';
+      const dsrDayNum = parseInt(dsrDayStr, 10);
+      const dsrDayKey = Number.isFinite(dsrDayNum) && dsrDayNum >= 1 ? String(dsrDayNum) : '';
+
+      let syncedDsrRecords =
+        dsrRecords && typeof dsrRecords === 'object' && !Array.isArray(dsrRecords)
+          ? cloneObj(dsrRecords)
+          : {};
+
+      if (dsrMonthKey && dsrDayKey) {
+        const hsdTankList = [];
+        const msTankList = [];
+        (Array.isArray(activeTankList) ? activeTankList : []).forEach((tank, idx) => {
+          const normProd = normalizeTankFuelProduct(tank?.fuelProduct);
+          const dipVal = Number(getTankDipValue(tank, idx, 'dipCm')) || 0;
+          const stockVal = Number(getTankDipValue(tank, idx, 'dipLiters')) || 0;
+          if (normProd === 'HSD (Diesel)') {
+            hsdTankList.push({ dipVal, stockVal });
+          } else if (normProd === 'MS (Petrol)') {
+            msTankList.push({ dipVal, stockVal });
+          }
+        });
+
+        const hsdTotalSalesL = Number((Number(nozzleTotals?.dieselLitres) || 0).toFixed(2));
+        const msTotalSalesL = Number((Number(nozzleTotals?.petrolLitres) || 0).toFixed(2));
+
+        let hsdTestingL = 0;
+        let msTestingL = 0;
+        (Array.isArray(expenseEntries) ? expenseEntries : []).forEach((exp) => {
+          if (exp?.category !== 'Testings') return;
+          const fType = normalizeTestingFuelType(exp?.fuelType || exp?.description);
+          const lVal = Number(exp?.litres) || 0;
+          if (fType === 'HSD (Diesel)') hsdTestingL += lVal;
+          else if (fType === 'MS (Petrol)') msTestingL += lVal;
+        });
+        hsdTestingL = Number(hsdTestingL.toFixed(2));
+        msTestingL = Number(msTestingL.toFixed(2));
+
+        const hsdSheetKey = `${dsrMonthKey}_HSD`;
+        const msSheetKey = `${dsrMonthKey}_MS`;
+        const prevHsdSheet =
+          syncedDsrRecords[hsdSheetKey] && typeof syncedDsrRecords[hsdSheetKey] === 'object'
+            ? syncedDsrRecords[hsdSheetKey]
+            : {};
+        const prevMsSheet =
+          syncedDsrRecords[msSheetKey] && typeof syncedDsrRecords[msSheetKey] === 'object'
+            ? syncedDsrRecords[msSheetKey]
+            : {};
+        const prevHsdRow =
+          prevHsdSheet[dsrDayKey] && typeof prevHsdSheet[dsrDayKey] === 'object'
+            ? prevHsdSheet[dsrDayKey]
+            : {};
+        const prevMsRow =
+          prevMsSheet[dsrDayKey] && typeof prevMsSheet[dsrDayKey] === 'object'
+            ? prevMsSheet[dsrDayKey]
+            : {};
+
+        const hsdPatch = {
+          salesByMeter: hsdTotalSalesL,
+          pumpTest: hsdTestingL
+        };
+        if (hsdTankList[0]) {
+          hsdPatch.tank1Dip = hsdTankList[0].dipVal;
+          hsdPatch.tank1Stock = hsdTankList[0].stockVal;
+        }
+        if (hsdTankList[1]) {
+          hsdPatch.tank2Dip = hsdTankList[1].dipVal;
+          hsdPatch.tank2Stock = hsdTankList[1].stockVal;
+        }
+
+        const msPatch = {
+          salesByMeter: msTotalSalesL,
+          pumpTest: msTestingL
+        };
+        if (msTankList[0]) {
+          msPatch.tank1Dip = msTankList[0].dipVal;
+          msPatch.tank1Stock = msTankList[0].stockVal;
+        }
+        if (msTankList[1]) {
+          msPatch.tank2Dip = msTankList[1].dipVal;
+          msPatch.tank2Stock = msTankList[1].stockVal;
+        }
+
+        syncedDsrRecords = {
+          ...syncedDsrRecords,
+          [hsdSheetKey]: {
+            ...prevHsdSheet,
+            [dsrDayKey]: {
+              ...prevHsdRow,
+              ...hsdPatch
+            }
+          },
+          [msSheetKey]: {
+            ...prevMsSheet,
+            [dsrDayKey]: {
+              ...prevMsRow,
+              ...msPatch
+            }
+          }
+        };
+      }
+      if (typeof updateDsrRecords === 'function') {
+        await updateDsrRecords(syncedDsrRecords, { syncCloud: false });
+      }
+
       // Sync date-wise Bank Digital Ledger (UPI, ATM, Smart Money) — preserves all other dates
       const prevDigital = bankDigitalLedger && typeof bankDigitalLedger === 'object' ? bankDigitalLedger : { upi: [], atm: [], smartMoney: [] };
       const filterOtherDatesDaily = (list, prefix) =>
@@ -3226,6 +3335,8 @@ export default function MasterDailySheet() {
             otherIncomeRegister: syncedOtherIncomeRegister,
             testingsEntries: syncedTestingsEntries,
             testingsShowSpeed: Boolean(testingsShowSpeed),
+            dsrRecords: syncedDsrRecords,
+            dsr_records: syncedDsrRecords,
             bankDigitalLedger: syncedBankDigitalLedger,
             bankAccountsMaster: syncedBankAccountsMaster,
             bankHisab: syncedBankAccountsMaster,
@@ -3254,6 +3365,7 @@ export default function MasterDailySheet() {
               otherIncomeEntries: syncedOtherIncomeRegister,
               testingsEntries: syncedTestingsEntries,
               testingsShowSpeed: Boolean(testingsShowSpeed),
+              dsrRecords: syncedDsrRecords,
               bankHisabDigital: syncedBankDigitalLedger,
               tankConfigs,
               mpdConfig: activeMpdConfigsForCloud,
