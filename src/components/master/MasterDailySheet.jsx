@@ -118,6 +118,7 @@ export default function MasterDailySheet() {
     ushinaDirectoryList = ushinaDirectory,
     updateUshinaDirectory = () => {},
     pumpExpenseCategories = [],
+    updatePumpExpenseCategories = () => {},
     otherIncomeRegister = [],
     updateOtherIncomeRegister,
     bankDigitalLedger = { upi: [], atm: [], smartMoney: [] },
@@ -2345,6 +2346,7 @@ export default function MasterDailySheet() {
         savedAt: new Date().toISOString()
       });
       let syncedUshinaForCloud = Array.isArray(ushinaDirectory) ? ushinaDirectory : [];
+      let syncedPumpExpensesForCloud = Array.isArray(pumpExpenseCategories) ? pumpExpenseCategories : [];
       try {
         await saveShiftSnapshotToArchive(shiftSnapshot);
 
@@ -2450,33 +2452,84 @@ export default function MasterDailySheet() {
           }
         }
 
-        // 5b. Sync Other Expenses into pump_other_expenses store
+        // 5a. Sync Daily Pump Expenses into pump_direct_expenses / pumpExpenseCategories
+        try {
+          let currentCategories = Array.isArray(pumpExpenseCategories) ? pumpExpenseCategories : [];
+          if (currentCategories.length === 0) {
+            const dbCats = await db.settings.get('pump_direct_expenses');
+            if (dbCats && Array.isArray(dbCats.data)) currentCategories = dbCats.data;
+          }
+          if (Array.isArray(currentCategories) && currentCategories.length > 0) {
+            const dailyPumpExps = (expenseEntries || []).filter(
+              e => e.category === 'Daily Pump Expenses' && (parseFloat(e.amount) || 0) > 0
+            );
+            const updatedCategories = currentCategories.map(cat => {
+              const catNameLower = String(cat?.name || '').trim().toLowerCase();
+              const cleanEntries = (Array.isArray(cat?.entries) ? cat.entries : []).filter(
+                entry => !(
+                  entry.date === selectedDate &&
+                  (entry.fromDailyShift || entry.entrySource === 'daily_shift' || String(entry.id || '').startsWith('dpe-shift-'))
+                )
+              );
+              const newCatEntries = dailyPumpExps
+                .filter(e => String(e.description || '').trim().toLowerCase() === catNameLower)
+                .map((e, eIdx) => ({
+                  id: `dpe-shift-${selectedDate}-${activeShift}-${e.id ?? eIdx}`,
+                  sourceId: e.id ?? eIdx,
+                  date: selectedDate,
+                  shiftId: activeShift,
+                  amount: parseFloat(e.amount) || 0,
+                  description: `Daily Entry Shift Expense (${formatDateDDMMYYYY(selectedDate)})`,
+                  paymentMode: 'Cash / Shift Drawer',
+                  fromDailyShift: true
+                }));
+              return {
+                ...cat,
+                entries: [...newCatEntries, ...cleanEntries]
+              };
+            });
+            syncedPumpExpensesForCloud = updatedCategories;
+            if (typeof updatePumpExpenseCategories === 'function') {
+              updatePumpExpenseCategories(updatedCategories);
+            }
+            await db.settings.put({
+              key: 'pump_direct_expenses',
+              data: updatedCategories,
+              updatedAt: new Date().toISOString()
+            });
+          }
+        } catch (err) {
+          console.error('Error syncing Daily Pump Expenses during shift save:', err);
+        }
+
+        // 5b. Sync Other Expenses into pump_other_expenses store (replace all daily_shift rows for selectedDate cleanly)
         const otherExps = (expenseEntries || []).filter(e => 
           (e.category === 'Other Expenses' || e.category === 'Other Expense') && (parseFloat(e.amount) || 0) > 0
         );
-        if (otherExps.length > 0) {
-          try {
-            const dbRec = await db.settings.get('pump_other_expenses');
-            let existingOther = Array.isArray(dbRec?.data) ? dbRec.data : [];
-            const filtered = existingOther.filter(e => !(e.date === selectedDate && e.shiftId === activeShift && e.fromDailyShift));
-            const newItems = otherExps.map((e, idx) => ({
-              id: `oe-shift-${selectedDate}-${activeShift}-${e.id || idx}`,
-              date: selectedDate,
-              shiftId: activeShift,
-              remarks: e.description || 'Shift Expense',
-              amount: parseFloat(e.amount) || 0,
-              fromDailyShift: true
-            }));
-            const merged = [...newItems, ...filtered];
-            await db.settings.put({
-              key: 'pump_other_expenses',
-              data: merged,
-              updatedAt: new Date().toISOString()
-            });
-            window.dispatchEvent(new Event('pump_oa_sync'));
-          } catch (err) {
-            console.error('Error saving other expenses during shift save:', err);
-          }
+        try {
+          const dbRec = await db.settings.get('pump_other_expenses');
+          const existingOther = Array.isArray(dbRec?.data) ? dbRec.data : [];
+          const filtered = existingOther.filter(
+            e => !(e.date === selectedDate && (e.fromDailyShift || e.entrySource === 'daily_shift' || String(e.id || '').startsWith('oe-shift-')))
+          );
+          const newItems = otherExps.map((e, idx) => ({
+            id: `oe-shift-${selectedDate}-${activeShift}-${e.id ?? idx}`,
+            sourceId: e.id ?? idx,
+            date: selectedDate,
+            shiftId: activeShift,
+            remarks: e.description || 'Shift Expense',
+            amount: parseFloat(e.amount) || 0,
+            fromDailyShift: true
+          }));
+          const merged = [...newItems, ...filtered];
+          await db.settings.put({
+            key: 'pump_other_expenses',
+            data: merged,
+            updatedAt: new Date().toISOString()
+          });
+          window.dispatchEvent(new Event('pump_oa_sync'));
+        } catch (err) {
+          console.error('Error saving other expenses during shift save:', err);
         }
 
         // 5c. Sync Staff Hisab Accounts: Other Income -> Staff JAMA & Daily Expenses (Staff Hisab) -> Staff UDHAR / UPAD
@@ -2495,9 +2548,13 @@ export default function MasterDailySheet() {
               const accStaffId = (acc.staffId || acc.id || '').trim().toLowerCase();
               const currentAccId = (acc.id || '').trim().toLowerCase();
 
-              // Remove previous saved entries from this shift to ensure idempotency
-              const cleanJama = (acc.jamaEntries || []).filter(j => !(j.fromDailyShift && j.date === selectedDate && j.shiftId === activeShift));
-              const cleanUdhar = (acc.udharEntries || []).filter(u => !(u.fromDailyShift && u.date === selectedDate && u.shiftId === activeShift));
+              // Remove ALL previous saved Rojmel-synced entries for selectedDate to ensure strict idempotency
+              const cleanJama = (acc.jamaEntries || []).filter(
+                j => !(j.date === selectedDate && (j.fromDailyShift || j.entrySource === 'daily_shift' || String(j.id || '').startsWith('jama-shift-')))
+              );
+              const cleanUdhar = (acc.udharEntries || []).filter(
+                u => !(u.date === selectedDate && (u.fromDailyShift || u.entrySource === 'daily_shift' || String(u.id || '').startsWith('udhar-shift-')))
+              );
 
               // Find Other Income matching Staff Hisab accounts (standalone "Other Income" NEVER routes to Staff Hisab)
               const newJamaFromSecD = (otherIncomeEntries || [])
@@ -2521,7 +2578,8 @@ export default function MasterDailySheet() {
                   );
                 })
                 .map((inc, iIdx) => ({
-                  id: `jama-shift-${selectedDate}-${activeShift}-${inc.id || iIdx}`,
+                  id: `jama-shift-${selectedDate}-${activeShift}-${inc.id ?? iIdx}`,
+                  sourceId: inc.id ?? iIdx,
                   date: selectedDate,
                   shiftId: activeShift,
                   staffId: acc.staffId || acc.id || null,
@@ -2542,7 +2600,8 @@ export default function MasterDailySheet() {
                   return (expStaffId && accStaffId && expStaffId === accStaffId) || desc === accName || (!desc && aIdx === 0);
                 })
                 .map((exp, eIdx) => ({
-                  id: `udhar-shift-${selectedDate}-${activeShift}-${exp.id || eIdx}`,
+                  id: `udhar-shift-${selectedDate}-${activeShift}-${exp.id ?? eIdx}`,
+                  sourceId: exp.id ?? eIdx,
                   date: selectedDate,
                   shiftId: activeShift,
                   staffId: acc.staffId || acc.id || null,
@@ -3021,7 +3080,7 @@ export default function MasterDailySheet() {
             ],
             otherAccounts: {
               ushinaDirectory: syncedUshinaForCloud,
-              pumpExpenses: pumpExpenseCategories,
+              pumpExpenses: syncedPumpExpensesForCloud,
               otherIncomeEntries: syncedOtherIncomeRegister,
               bankHisabDigital: syncedBankDigitalLedger,
               tankConfigs,

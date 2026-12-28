@@ -63,6 +63,93 @@ export const sanitizeExpenseCategoryList = (list) => {
   }));
 };
 
+const normalizeRojmelText = (val) =>
+  String(val || '')
+    .replace(/^Rojmel\s+(?:Shift\s+)?Upad\s*\([^)]*\)\s*-\s*/i, '')
+    .replace(/^Rojmel\s+(?:Shift\s+)?Upad\s*\([^)]*\)$/i, '')
+    .replace(/^Rojmel\s+Other\s+(?:Income|Expense)\s*\([^)]*\)$/i, '')
+    .replace(/^Daily\s+Entry\s+Shift\s+Expense\s*\([^)]*\)$/i, '')
+    .replace(/\s*\(Rojmel\s+(?:Other Income|Jama|Expense)\)\s*$/i, '')
+    .trim()
+    .toLowerCase();
+
+const isShiftSyncedEntry = (entry) =>
+  Boolean(
+    entry?.fromDailyShift ||
+      entry?.entrySource === 'daily_shift' ||
+      String(entry?.id || '').includes('-shift-') ||
+      String(entry?.id || '').startsWith('oe-shift-') ||
+      String(entry?.id || '').startsWith('jama-shift-') ||
+      String(entry?.id || '').startsWith('udhar-shift-') ||
+      String(entry?.id || '').startsWith('dpe-shift-')
+  );
+
+const mergeDeduplicatedEntries = (persistedList = [], liveList = [], historicalList = [], { scope = '' } = {}) => {
+  const safePersisted = [];
+  const seenExactIds = new Set();
+
+  for (const item of Array.isArray(persistedList) ? persistedList : []) {
+    if (!item) continue;
+    const itemId = item.id ? String(item.id) : '';
+    if (itemId && seenExactIds.has(itemId)) continue;
+    if (itemId) seenExactIds.add(itemId);
+    safePersisted.push(item);
+  }
+
+  // 1-to-1 consumable pool for persisted entries so saved shift entries never duplicate live items,
+  // while two legitimate distinct entries of identical amount on the same date stay preserved.
+  const savedPool = safePersisted.map((item) => ({
+    consumed: false,
+    sourceId: item.sourceId !== undefined && item.sourceId !== null ? String(item.sourceId) : '',
+    rawId: item.id ? String(item.id) : '',
+    isShift: isShiftSyncedEntry(item),
+    dateStr: String(item.date || '').slice(0, 10),
+    amt: Math.round((parseFloat(item.amount) || 0) * 100) / 100,
+    txt: normalizeRojmelText(item.description || item.remarks || '')
+  }));
+
+  const nonDuplicateLive = [];
+  for (const live of Array.isArray(liveList) ? liveList : []) {
+    if (!live) continue;
+    const lDate = String(live.date || '').slice(0, 10);
+    const lAmt = Math.round((parseFloat(live.amount) || 0) * 100) / 100;
+    const lSrc = live.sourceId !== undefined && live.sourceId !== null ? String(live.sourceId) : '';
+    const lTxt = normalizeRojmelText(live.description || live.remarks || '');
+
+    const matchIdx = savedPool.findIndex((p) => {
+      if (p.consumed || p.dateStr !== lDate) return false;
+      if (lSrc && (p.sourceId === lSrc || p.rawId.endsWith(`-${lSrc}`))) return true;
+      if (p.amt === lAmt && (p.isShift || p.txt === lTxt || !lTxt || !p.txt)) {
+        if (scope === 'pump_expense' || p.isShift || p.txt === lTxt || !lTxt || !p.txt) return true;
+      }
+      return false;
+    });
+
+    if (matchIdx >= 0) {
+      savedPool[matchIdx].consumed = true;
+      continue;
+    }
+    nonDuplicateLive.push(live);
+  }
+
+  const persistedDates = new Set(
+    safePersisted.filter((p) => p?.date).map((p) => String(p.date).slice(0, 10))
+  );
+  const safeHistorical = (Array.isArray(historicalList) ? historicalList : []).filter(
+    (h) => h?.date && !persistedDates.has(String(h.date).slice(0, 10))
+  );
+
+  return [...nonDuplicateLive, ...safePersisted, ...safeHistorical].sort((a, b) =>
+    String(b?.date || '').localeCompare(String(a?.date || ''))
+  );
+};
+
+const filterEntriesByDate = (list, dateFilter) => {
+  const safe = Array.isArray(list) ? list : [];
+  if (!dateFilter) return safe;
+  return safe.filter((item) => String(item?.date || '').slice(0, 10) === dateFilter);
+};
+
 export default function ExpenseTracker() {
   const {
     selectedDate,
@@ -99,6 +186,7 @@ export default function ExpenseTracker() {
     return null;
   });
   const [ushinaSearch, setUshinaSearch] = useState('');
+  const [ushinaDateFilter, setUshinaDateFilter] = useState('');
 
   // --- TAB 2: PUMP EXPENSES STATE ---
   const [expenseCategories, setExpenseCategories] = useState(() => {
@@ -110,10 +198,12 @@ export default function ExpenseTracker() {
     return null;
   });
   const [expenseSearch, setExpenseSearch] = useState('');
+  const [expenseDateFilter, setExpenseDateFilter] = useState('');
 
   // --- TAB 3: OTHER EXPENSES STATE ---
   const [otherExpenses, setOtherExpenses] = useState([]);
   const [otherExpSearch, setOtherExpSearch] = useState('');
+  const [otherExpDateFilter, setOtherExpDateFilter] = useState('');
   const [showOtherExpModal, setShowOtherExpModal] = useState(false);
   const [otherExpDate, setOtherExpDate] = useState(selectedDate || getYesterdayISO());
   const [otherExpAmount, setOtherExpAmount] = useState('');
@@ -293,10 +383,19 @@ export default function ExpenseTracker() {
                 );
 
                 if (isDirectMatch || isDescMatch || isGenericCategoryMatch) {
+                  const incDateStr = String(inc.date || '').slice(0, 10);
                   const entryKey = `jama-shift-${inc.date}-${inc.shiftId || 'Day'}-${inc.id}`;
-                  if (!newJama.some(j => j.id === entryKey || (j.date === inc.date && parseFloat(j.amount) === amt && j.fromDailyShift))) {
+                  const alreadyExists = newJama.some(
+                    j =>
+                      j.id === entryKey ||
+                      (String(j.date || '').slice(0, 10) === incDateStr &&
+                        Math.abs((parseFloat(j.amount) || 0) - amt) < 0.01 &&
+                        isShiftSyncedEntry(j))
+                  );
+                  if (!alreadyExists) {
                     newJama.push({
                       id: entryKey,
+                      sourceId: inc.id,
                       date: inc.date,
                       amount: amt,
                       remarks: inc.description ? `${inc.description} (Rojmel Jama)` : `Rojmel Other Income (${formatDateDDMMYYYY(inc.date)})`,
@@ -317,10 +416,19 @@ export default function ExpenseTracker() {
                 const accStaffId = (acc.staffId || acc.id || '').trim().toLowerCase();
                 const isStaffCat = cat === 'staff hisab' || cat === 'ushina khata' || cat === 'ushina';
                 if (isStaffCat && ((expStaffId && accStaffId && expStaffId === accStaffId) || desc === accName || (!desc && (aIdx === 0 || list.length === 1)))) {
+                  const expDateStr = String(exp.date || '').slice(0, 10);
                   const entryKey = `udhar-shift-${exp.date}-${exp.shiftId || 'Day'}-${exp.id}`;
-                  if (!newUdhar.some(u => u.id === entryKey || (u.date === exp.date && parseFloat(u.amount) === amt && u.fromDailyShift))) {
+                  const alreadyExists = newUdhar.some(
+                    u =>
+                      u.id === entryKey ||
+                      (String(u.date || '').slice(0, 10) === expDateStr &&
+                        Math.abs((parseFloat(u.amount) || 0) - amt) < 0.01 &&
+                        isShiftSyncedEntry(u))
+                  );
+                  if (!alreadyExists) {
                     newUdhar.push({
                       id: entryKey,
+                      sourceId: exp.id,
                       date: exp.date,
                       amount: amt,
                       description: exp.description ? `Rojmel Shift Upad (${formatDateDDMMYYYY(exp.date)}) - ${exp.description}` : `Rojmel Shift Upad (${formatDateDDMMYYYY(exp.date)})`,
@@ -483,16 +591,8 @@ export default function ExpenseTracker() {
       const accIdClean = (acc.id || '').trim().toLowerCase();
       const accStaffIdClean = (acc.staffId || acc.id || '').trim().toLowerCase();
 
-      // Check if current shift was already committed to stored records
-      const isShiftSavedUdhar = (acc.udharEntries || []).some(
-        u => u.fromDailyShift && (u.date === selectedDate || String(u.id).includes(`-${selectedDate}-`))
-      );
-      const isShiftSavedJama = (acc.jamaEntries || []).some(
-        j => j.fromDailyShift && (j.date === selectedDate || String(j.id).includes(`-${selectedDate}-`))
-      );
-
-      // 1. Live UDHAR / UPAD from Rojmel Daily Expenses
-      const liveUdharEntries = isShiftSavedUdhar ? [] : (expenseEntries || [])
+      // 1. Live UDHAR / UPAD from active Rojmel Daily Expenses
+      const liveUdharEntries = (Array.isArray(expenseEntries) ? expenseEntries : [])
         .filter(exp => {
           const amt = parseFloat(exp.amount) || 0;
           if (amt <= 0) return false;
@@ -508,14 +608,18 @@ export default function ExpenseTracker() {
         })
         .map((exp, idx) => ({
           id: `live-secg-ushina-${exp.id !== undefined ? exp.id : idx}`,
+          sourceId: exp.id ?? idx,
           date: exp.date || selectedDate,
           amount: parseFloat(exp.amount) || 0,
-          description: exp.description ? `Rojmel Upad (${formatDateDDMMYYYY(selectedDate)}) - ${exp.description}` : `Rojmel Upad (${formatDateDDMMYYYY(selectedDate)})`,
+          description: exp.description
+            ? `Rojmel Upad (${formatDateDDMMYYYY(selectedDate)}) - ${exp.description}`
+            : `Rojmel Upad (${formatDateDDMMYYYY(selectedDate)})`,
+          fromDailyShift: true,
           isLive: true
         }));
 
-      // 2. Live JAMA from Rojmel Other Income (standalone "Other Income" NEVER routes to Staff Hisab)
-      const liveJamaEntries = isShiftSavedJama ? [] : (otherIncomeEntries || [])
+      // 2. Live JAMA from active Rojmel Other Income (standalone "Other Income" NEVER routes to Staff Hisab)
+      const liveJamaEntries = (Array.isArray(otherIncomeEntries) ? otherIncomeEntries : [])
         .filter(inc => {
           const amt = parseFloat(inc.amount) || 0;
           if (amt <= 0) return false;
@@ -526,7 +630,6 @@ export default function ExpenseTracker() {
           const accId = (inc.accountId || '').trim().toLowerCase();
           const incStaffId = (inc.staffId || '').trim().toLowerCase();
 
-          // Direct staff/account match by staffId, accountId, Name or PartyName
           const isDirectMatch = (
             (incStaffId && accStaffIdClean && incStaffId === accStaffIdClean) ||
             cat === accNameClean ||
@@ -543,9 +646,13 @@ export default function ExpenseTracker() {
         })
         .map((inc, idx) => ({
           id: `live-secd-ushina-${inc.id !== undefined ? inc.id : idx}`,
+          sourceId: inc.id ?? idx,
           date: inc.date || selectedDate,
           amount: parseFloat(inc.amount) || 0,
-          remarks: inc.description ? `${inc.description} (Rojmel Other Income)` : `Rojmel Other Income (${formatDateDDMMYYYY(selectedDate)})`,
+          remarks: inc.description
+            ? `${inc.description} (Rojmel Other Income)`
+            : `Rojmel Other Income (${formatDateDDMMYYYY(selectedDate)})`,
+          fromDailyShift: true,
           isLive: true
         }));
 
@@ -554,8 +661,8 @@ export default function ExpenseTracker() {
 
       return {
         ...acc,
-        jamaEntries: [...liveJamaEntries, ...manualJama],
-        udharEntries: [...liveUdharEntries, ...manualUdhar]
+        jamaEntries: mergeDeduplicatedEntries(manualJama, liveJamaEntries, [], { scope: 'staff_jama' }),
+        udharEntries: mergeDeduplicatedEntries(manualUdhar, liveUdharEntries, [], { scope: 'staff_udhar' })
       };
     });
   }, [unifiedStaffAccounts, expenseEntries, otherIncomeEntries, selectedDate]);
@@ -565,28 +672,70 @@ export default function ExpenseTracker() {
     if (baseList.length === 0) return [];
 
     return baseList.map(cat => {
-      // Find matching Section G entries where category === 'Daily Pump Expenses' and description matches this category name
-      const liveEntries = (expenseEntries || [])
-        .filter(exp => exp.category === 'Daily Pump Expenses' && exp.description === cat.name && (parseFloat(exp.amount) || 0) > 0)
+      const catNameLower = String(cat?.name || '').trim().toLowerCase();
+
+      // Active Rojmel Daily Pump Expenses
+      const liveEntries = (Array.isArray(expenseEntries) ? expenseEntries : [])
+        .filter(
+          exp =>
+            exp.category === 'Daily Pump Expenses' &&
+            String(exp.description || '').trim().toLowerCase() === catNameLower &&
+            (parseFloat(exp.amount) || 0) > 0
+        )
         .map((exp, idx) => ({
           id: `live-secg-cat-${exp.id !== undefined ? exp.id : idx}`,
+          sourceId: exp.id ?? idx,
           date: exp.date || selectedDate,
           amount: parseFloat(exp.amount) || 0,
-          description: `Daily Entry Shift Expense (${selectedDate})`,
+          description: `Daily Entry Shift Expense (${formatDateDDMMYYYY(selectedDate)})`,
           paymentMode: 'Cash / Shift Drawer',
+          fromDailyShift: true,
           isLive: true
         }));
+
+      // Backward-compatible historical recordsByDate extraction for dates != selectedDate
+      const historicalEntries = [];
+      if (recordsByDate && typeof recordsByDate === 'object') {
+        Object.entries(recordsByDate).forEach(([dateKey, dateNode]) => {
+          if (!dateKey || dateKey === selectedDate) return;
+          ['dayShift', 'nightShift'].forEach((shiftKey) => {
+            const entries = Array.isArray(dateNode?.[shiftKey]?.expenseEntries)
+              ? dateNode[shiftKey].expenseEntries
+              : [];
+            entries.forEach((exp, idx) => {
+              const amt = parseFloat(exp?.amount) || 0;
+              if (
+                amt > 0 &&
+                exp?.category === 'Daily Pump Expenses' &&
+                String(exp?.description || '').trim().toLowerCase() === catNameLower
+              ) {
+                historicalEntries.push({
+                  id: `hist-secg-cat-${dateKey}-${shiftKey}-${exp?.id ?? idx}`,
+                  sourceId: exp?.id ?? idx,
+                  date: dateKey,
+                  amount: amt,
+                  description: `Daily Entry Shift Expense (${formatDateDDMMYYYY(dateKey)})`,
+                  paymentMode: 'Cash / Shift Drawer',
+                  fromDailyShift: true,
+                  isLive: false,
+                  isHistoricalFallback: true
+                });
+              }
+            });
+          });
+        });
+      }
 
       const manualEntries = (cat.entries || []).filter(e => !e.isLive && !String(e.id).startsWith('live-secg-cat-'));
 
       return {
         ...cat,
-        entries: [...liveEntries, ...manualEntries]
+        entries: mergeDeduplicatedEntries(manualEntries, liveEntries, historicalEntries, { scope: 'pump_expense' })
       };
     });
-  }, [expenseCategories, expenseEntries, selectedDate]);
+  }, [expenseCategories, expenseEntries, recordsByDate, selectedDate]);
 
-  // --- TAB 1 COMPUTATIONS (USHINA KHATA) ---
+  // --- TAB 1 COMPUTATIONS (STAFF HISAB) ---
   const filteredUshinaAccounts = useMemo(() => {
     if (!ushinaSearch.trim()) return effectiveUshinaAccounts;
     const q = ushinaSearch.toLowerCase();
@@ -617,14 +766,24 @@ export default function ExpenseTracker() {
     return effectiveUshinaAccounts.find(a => a.id === selectedUshinaId || a.staffId === selectedUshinaId) || null;
   }, [effectiveUshinaAccounts, selectedUshinaId]);
 
+  const displayedJamaEntries = useMemo(
+    () => filterEntriesByDate(selectedUshina?.jamaEntries, ushinaDateFilter),
+    [selectedUshina?.jamaEntries, ushinaDateFilter]
+  );
+
+  const displayedUdharEntries = useMemo(
+    () => filterEntriesByDate(selectedUshina?.udharEntries, ushinaDateFilter),
+    [selectedUshina?.udharEntries, ushinaDateFilter]
+  );
+
   const ushinaStats = useMemo(() => {
     if (!selectedUshina) return { totalJama: 0, totalUdhar: 0, netBalance: 0, openingBal: 0 };
-    const totalJama = (selectedUshina.jamaEntries || []).reduce((sum, j) => sum + (parseFloat(j.amount) || 0), 0);
-    const openingBal = parseFloat(selectedUshina.openingBalance) || 0;
-    const totalUdhar = openingBal + (selectedUshina.udharEntries || []).reduce((sum, u) => sum + (parseFloat(u.amount) || 0), 0);
+    const totalJama = displayedJamaEntries.reduce((sum, j) => sum + (parseFloat(j.amount) || 0), 0);
+    const openingBal = ushinaDateFilter ? 0 : (parseFloat(selectedUshina.openingBalance) || 0);
+    const totalUdhar = openingBal + displayedUdharEntries.reduce((sum, u) => sum + (parseFloat(u.amount) || 0), 0);
     const netBalance = totalJama - totalUdhar;
     return { totalJama, totalUdhar, netBalance, openingBal };
-  }, [selectedUshina]);
+  }, [selectedUshina, displayedJamaEntries, displayedUdharEntries, ushinaDateFilter]);
 
   // --- TAB 2 COMPUTATIONS (DAILY PUMP EXPENSES) ---
   const filteredExpenseCategories = useMemo(() => {
@@ -640,19 +799,23 @@ export default function ExpenseTracker() {
     return effectiveExpenseCategories.find(c => c.id === selectedExpenseCatId) || null;
   }, [effectiveExpenseCategories, selectedExpenseCatId]);
 
+  const displayedExpenseEntries = useMemo(
+    () => filterEntriesByDate(selectedExpenseCat?.entries, expenseDateFilter),
+    [selectedExpenseCat?.entries, expenseDateFilter]
+  );
+
   const expenseCatStats = useMemo(() => {
     if (!selectedExpenseCat) return { totalAmount: 0, count: 0 };
-    const entries = selectedExpenseCat.entries || [];
-    const totalAmount = entries.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
-    return { totalAmount, count: entries.length };
-  }, [selectedExpenseCat]);
+    const totalAmount = displayedExpenseEntries.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
+    return { totalAmount, count: displayedExpenseEntries.length };
+  }, [selectedExpenseCat, displayedExpenseEntries]);
 
   // --- TAB 3 COMPUTATIONS (OTHER EXPENSES) ---
   const effectiveOtherExpenses = useMemo(() => {
     const baseList = Array.isArray(otherExpenses) ? otherExpenses : [];
 
-    // Live entries from Section G (Daily Entry) where category === 'Other Expenses'
-    const liveEntries = (expenseEntries || [])
+    // Live entries from active Rojmel Expenses where category === 'Other Expenses'
+    const liveEntries = (Array.isArray(expenseEntries) ? expenseEntries : [])
       .filter(exp => {
         const amt = parseFloat(exp.amount) || 0;
         if (amt <= 0) return false;
@@ -661,37 +824,72 @@ export default function ExpenseTracker() {
       })
       .map((exp, idx) => ({
         id: `live-secg-otherexp-${exp.id !== undefined ? exp.id : idx}`,
+        sourceId: exp.id ?? idx,
         date: exp.date || selectedDate,
-        remarks: exp.description ? `${exp.description} (Rojmel Expense)` : `Rojmel Other Expense (${selectedDate})`,
+        remarks: exp.description ? `${exp.description} (Rojmel Expense)` : `Rojmel Other Expense (${formatDateDDMMYYYY(selectedDate)})`,
         amount: parseFloat(exp.amount) || 0,
+        fromDailyShift: true,
         isLive: true
       }));
 
+    // Backward-compatible historical recordsByDate extraction for dates != selectedDate
+    const historicalEntries = [];
+    if (recordsByDate && typeof recordsByDate === 'object') {
+      Object.entries(recordsByDate).forEach(([dateKey, dateNode]) => {
+        if (!dateKey || dateKey === selectedDate) return;
+        ['dayShift', 'nightShift'].forEach((shiftKey) => {
+          const entries = Array.isArray(dateNode?.[shiftKey]?.expenseEntries)
+            ? dateNode[shiftKey].expenseEntries
+            : [];
+          entries.forEach((exp, idx) => {
+            const amt = parseFloat(exp?.amount) || 0;
+            const cat = (exp?.category || '').trim().toLowerCase();
+            if (amt > 0 && (cat === 'other expenses' || cat === 'other expense')) {
+              historicalEntries.push({
+                id: `hist-otherexp-${dateKey}-${shiftKey}-${exp?.id ?? idx}`,
+                sourceId: exp?.id ?? idx,
+                date: dateKey,
+                remarks: exp?.description ? `${exp.description} (Rojmel Expense)` : `Rojmel Other Expense (${formatDateDDMMYYYY(dateKey)})`,
+                amount: amt,
+                fromDailyShift: true,
+                isLive: false,
+                isHistoricalFallback: true
+              });
+            }
+          });
+        });
+      });
+    }
+
     const manualEntries = baseList.filter(e => !e.isLive && !String(e.id).startsWith('live-secg-otherexp-'));
-    return [...liveEntries, ...manualEntries];
-  }, [otherExpenses, expenseEntries, selectedDate]);
+    return mergeDeduplicatedEntries(manualEntries, liveEntries, historicalEntries, { scope: 'other_expense' });
+  }, [otherExpenses, expenseEntries, recordsByDate, selectedDate]);
 
   const filteredOtherExpenses = useMemo(() => {
-    if (!otherExpSearch.trim()) return effectiveOtherExpenses;
-    const q = otherExpSearch.toLowerCase();
-    return effectiveOtherExpenses.filter(e =>
-      (e.remarks || '').toLowerCase().includes(q) ||
-      (e.date || '').toLowerCase().includes(q) ||
-      String(e.amount || '').includes(q)
-    );
-  }, [effectiveOtherExpenses, otherExpSearch]);
+    return effectiveOtherExpenses.filter(e => {
+      if (otherExpDateFilter && String(e?.date || '').slice(0, 10) !== otherExpDateFilter) return false;
+      if (!otherExpSearch.trim()) return true;
+      const q = otherExpSearch.toLowerCase();
+      return (
+        (e.remarks || '').toLowerCase().includes(q) ||
+        (e.date || '').toLowerCase().includes(q) ||
+        String(formatDateDDMMYYYY(e.date) || '').toLowerCase().includes(q) ||
+        String(e.amount || '').includes(q)
+      );
+    });
+  }, [effectiveOtherExpenses, otherExpSearch, otherExpDateFilter]);
 
   const otherExpensesStats = useMemo(() => {
-    const totalAmount = effectiveOtherExpenses.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
+    const totalAmount = filteredOtherExpenses.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
     const currentShiftTotal = effectiveOtherExpenses
       .filter(e => e.date === selectedDate)
       .reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
     return {
       totalAmount,
       currentShiftTotal,
-      count: effectiveOtherExpenses.length
+      count: filteredOtherExpenses.length
     };
-  }, [effectiveOtherExpenses, selectedDate]);
+  }, [filteredOtherExpenses, effectiveOtherExpenses, selectedDate]);
 
   // --- STAFF HISAB HANDLERS (UNIFIED WITH STAFF ATTENDANCE ROSTER) ---
   const upsertLedgerRecord = (targetAcc, transformFn) => {
@@ -995,6 +1193,10 @@ export default function ExpenseTracker() {
       showToast('This entry is live synced from Rojmel Expenses. Remove it from Rojmel.', 'info');
       return;
     }
+    if (String(expId).startsWith('hist-secg-cat-')) {
+      showToast('This entry comes from a saved Rojmel date record. Edit & re-save that date in Rojmel.', 'info');
+      return;
+    }
     const updated = expenseCategories.map(cat => {
       if (cat.id === selectedExpenseCat.id) {
         return { ...cat, entries: (cat.entries || []).filter(e => e.id !== expId) };
@@ -1037,6 +1239,10 @@ export default function ExpenseTracker() {
       showToast('This entry is live synced from Rojmel Expenses. Remove it from Rojmel.', 'info');
       return;
     }
+    if (String(id).startsWith('hist-otherexp-')) {
+      showToast('This entry comes from a saved Rojmel date record. Edit & re-save that date in Rojmel.', 'info');
+      return;
+    }
     const updated = otherExpenses.filter(e => e.id !== id);
     setOtherExpenses(updated);
     await saveOtherExpensesToDb(updated);
@@ -1056,9 +1262,9 @@ export default function ExpenseTracker() {
       doc.setFontSize(11);
       doc.text('OTHER EXPENSES REGISTER', pageWidth / 2, 18, { align: 'center' });
 
-      const body = effectiveOtherExpenses.map((e, i) => [
+      const body = filteredOtherExpenses.map((e, i) => [
         i + 1,
-        e.date,
+        formatDateDDMMYYYY(e.date) || e.date,
         e.remarks || '-',
         `Rs. ${parseFloat(e.amount || 0).toLocaleString('en-IN')}`
       ]);
@@ -1266,7 +1472,7 @@ export default function ExpenseTracker() {
       doc.setFontSize(11);
       doc.text(`STAFF HISAB STATEMENT — ${selectedUshina.name.toUpperCase()}`, pageWidth / 2, 18, { align: 'center' });
 
-      const jamaBody = (selectedUshina.jamaEntries || []).map((j, i) => [i + 1, formatDateDDMMYYYY(j.date) || j.date, `Rs. ${parseFloat(j.amount || 0).toLocaleString('en-IN')}`, j.remarks || '-']);
+      const jamaBody = displayedJamaEntries.map((j, i) => [i + 1, formatDateDDMMYYYY(j.date) || j.date, `Rs. ${parseFloat(j.amount || 0).toLocaleString('en-IN')}`, j.remarks || '-']);
       if (jamaBody.length === 0) jamaBody.push(['-', '-', 'Rs. 0', 'No Jama entries']);
       jamaBody.push(['TOTAL JAMA', '', `Rs. ${ushinaStats.totalJama.toLocaleString('en-IN')}`, '']);
 
@@ -1274,7 +1480,7 @@ export default function ExpenseTracker() {
       if (ushinaStats.openingBal > 0) {
         udharBody.push(['Opening Bal', '-', `Rs. ${ushinaStats.openingBal.toLocaleString('en-IN')}`, 'Previous Udhar Carryforward']);
       }
-      (selectedUshina.udharEntries || []).forEach((u, i) => {
+      displayedUdharEntries.forEach((u, i) => {
         udharBody.push([i + 1, formatDateDDMMYYYY(u.date) || u.date, `Rs. ${parseFloat(u.amount || 0).toLocaleString('en-IN')}`, u.description || '-']);
       });
       if (udharBody.length === 0) udharBody.push(['-', '-', 'Rs. 0', 'No Upad / Udhar entries']);
@@ -1336,9 +1542,9 @@ export default function ExpenseTracker() {
       doc.setFontSize(11);
       doc.text(`DAILY PUMP EXPENSE REGISTER — ${selectedExpenseCat.name.toUpperCase()}`, pageWidth / 2, 18, { align: 'center' });
 
-      const expBody = (selectedExpenseCat.entries || []).map((e, i) => [
+      const expBody = displayedExpenseEntries.map((e, i) => [
         i + 1,
-        e.date,
+        formatDateDDMMYYYY(e.date) || e.date,
         `Rs. ${parseFloat(e.amount || 0).toLocaleString('en-IN')}`,
         e.description || '-',
         e.paymentMode || 'Cash'
@@ -1483,8 +1689,10 @@ export default function ExpenseTracker() {
               ) : (
                 filteredUshinaAccounts.map((acc) => {
                   const isSelected = selectedUshina?.id === acc.id;
-                  const jTotal = (acc.jamaEntries || []).reduce((s, j) => s + (parseFloat(j.amount) || 0), 0);
-                  const uTotal = (parseFloat(acc.openingBalance) || 0) + (acc.udharEntries || []).reduce((s, u) => s + (parseFloat(u.amount) || 0), 0);
+                  const jList = filterEntriesByDate(acc.jamaEntries, ushinaDateFilter);
+                  const uList = filterEntriesByDate(acc.udharEntries, ushinaDateFilter);
+                  const jTotal = jList.reduce((s, j) => s + (parseFloat(j.amount) || 0), 0);
+                  const uTotal = (ushinaDateFilter ? 0 : (parseFloat(acc.openingBalance) || 0)) + uList.reduce((s, u) => s + (parseFloat(u.amount) || 0), 0);
                   const bal = jTotal - uTotal;
 
                   return (
@@ -1559,7 +1767,34 @@ export default function ExpenseTracker() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="date"
+                      value={ushinaDateFilter}
+                      onChange={(e) => setUshinaDateFilter(e.target.value)}
+                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-medium outline-none focus:border-[#0284C7] focus:bg-white transition-all"
+                      title="Filter Staff Hisab by Date"
+                    />
+                    {ushinaDateFilter ? (
+                      <>
+                        <span className="text-[11px] font-mono font-bold text-[#0369A1] bg-sky-50 border border-sky-200 px-2 py-1 rounded-lg">
+                          {formatDateDDMMYYYY(ushinaDateFilter)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setUshinaDateFilter('')}
+                          className="text-[11px] font-bold text-slate-600 hover:text-slate-900 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                          title="Show All Dates"
+                        >
+                          All Dates
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-slate-500 px-1.5">All Dates</span>
+                    )}
+                  </div>
+
                   <button type="button"
                     onClick={handlePrintUshinaPDF}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-300 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-all active:scale-95 cursor-pointer"
@@ -1629,10 +1864,10 @@ export default function ExpenseTracker() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-emerald-100 font-semibold select-text">
-                        {(selectedUshina.jamaEntries || []).length === 0 ? (
-                          <tr><td colSpan="5" className="p-6 text-center text-emerald-500 font-mono text-xs">No Jama entries recorded</td></tr>
+                        {displayedJamaEntries.length === 0 ? (
+                          <tr><td colSpan="5" className="p-6 text-center text-emerald-500 font-mono text-xs">{ushinaDateFilter ? `No Jama entries on ${formatDateDDMMYYYY(ushinaDateFilter)}` : 'No Jama entries recorded'}</td></tr>
                         ) : (
-                          (selectedUshina.jamaEntries || []).map((j, idx) => (
+                          displayedJamaEntries.map((j, idx) => (
                             <tr key={j.id || idx} className="hover:bg-emerald-50/50">
                               <td className="p-2 text-center font-mono font-bold text-emerald-800 border-r border-emerald-100">{idx + 1}</td>
                               <td className="p-2 font-mono font-bold text-slate-700 border-r border-emerald-100">
@@ -1687,10 +1922,10 @@ export default function ExpenseTracker() {
                             <td className="p-1.5 text-center text-slate-400">—</td>
                           </tr>
                         )}
-                        {(selectedUshina.udharEntries || []).length === 0 && ushinaStats.openingBal === 0 ? (
-                          <tr><td colSpan="5" className="p-6 text-center text-rose-400 font-mono text-xs">No Upad / Udhar entries recorded</td></tr>
+                        {displayedUdharEntries.length === 0 && ushinaStats.openingBal === 0 ? (
+                          <tr><td colSpan="5" className="p-6 text-center text-rose-400 font-mono text-xs">{ushinaDateFilter ? `No Upad / Udhar entries on ${formatDateDDMMYYYY(ushinaDateFilter)}` : 'No Upad / Udhar entries recorded'}</td></tr>
                         ) : (
-                          (selectedUshina.udharEntries || []).map((u, idx) => (
+                          displayedUdharEntries.map((u, idx) => (
                             <tr key={u.id || idx} className="hover:bg-rose-50/50">
                               <td className="p-2 text-center font-mono font-bold text-rose-800 border-r border-rose-100">{idx + 1}</td>
                               <td className="p-2 font-mono font-bold text-slate-700 border-r border-rose-100">
@@ -1779,7 +2014,7 @@ export default function ExpenseTracker() {
               ) : (
                 filteredExpenseCategories.map((cat) => {
                   const isSelected = selectedExpenseCat?.id === cat.id;
-                  const catTotal = (cat.entries || []).reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
+                  const catTotal = filterEntriesByDate(cat.entries, expenseDateFilter).reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
 
                   return (
                     <div
@@ -1840,7 +2075,34 @@ export default function ExpenseTracker() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="date"
+                      value={expenseDateFilter}
+                      onChange={(e) => setExpenseDateFilter(e.target.value)}
+                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-medium outline-none focus:border-rose-500 focus:bg-white transition-all"
+                      title="Filter Daily Expenses by Date"
+                    />
+                    {expenseDateFilter ? (
+                      <>
+                        <span className="text-[11px] font-mono font-bold text-rose-800 bg-rose-50 border border-rose-200 px-2 py-1 rounded-lg">
+                          {formatDateDDMMYYYY(expenseDateFilter)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setExpenseDateFilter('')}
+                          className="text-[11px] font-bold text-slate-600 hover:text-slate-900 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                          title="Show All Dates"
+                        >
+                          All Dates
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-slate-500 px-1.5">All Dates</span>
+                    )}
+                  </div>
+
                   <button type="button"
                     onClick={handlePrintExpensePDF}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-300 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-all active:scale-95 cursor-pointer"
@@ -1911,14 +2173,16 @@ export default function ExpenseTracker() {
                     </thead>
 
                     <tbody className="divide-y divide-rose-100 font-semibold select-text">
-                      {(selectedExpenseCat.entries || []).length === 0 ? (
+                      {displayedExpenseEntries.length === 0 ? (
                         <tr>
                           <td colSpan="6" className="p-8 text-center text-rose-400 font-mono text-xs">
-                            No expenses recorded for {selectedExpenseCat.name}. Click <strong>"+ Add Expense"</strong> to log an expense.
+                            {expenseDateFilter
+                              ? `No expenses recorded for ${selectedExpenseCat.name} on ${formatDateDDMMYYYY(expenseDateFilter)}.`
+                              : <>No expenses recorded for {selectedExpenseCat.name}. Click <strong>&quot;+ Add Expense&quot;</strong> to log an expense.</>}
                           </td>
                         </tr>
                       ) : (
-                        (selectedExpenseCat.entries || []).map((e, idx) => (
+                        displayedExpenseEntries.map((e, idx) => (
                           <tr key={e.id || idx} className="hover:bg-rose-50/50 transition-colors">
                             <td className="p-2.5 text-center bg-rose-50/40 font-mono font-extrabold text-rose-800 border-r border-rose-200">
                               {idx + 1}
@@ -2009,8 +2273,8 @@ export default function ExpenseTracker() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2 self-stretch sm:self-auto">
-              <div className="relative flex-1 sm:w-64">
+            <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto">
+              <div className="relative flex-1 sm:w-56">
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
                 <input
                   type="text"
@@ -2019,6 +2283,33 @@ export default function ExpenseTracker() {
                   placeholder="Search remarks, date, amount..."
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 font-medium outline-none focus:border-purple-500 focus:bg-white transition-all"
                 />
+              </div>
+
+              <div className="flex items-center gap-1">
+                <input
+                  type="date"
+                  value={otherExpDateFilter}
+                  onChange={(e) => setOtherExpDateFilter(e.target.value)}
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-medium outline-none focus:border-purple-500 focus:bg-white transition-all"
+                  title="Filter Other Expenses by Date"
+                />
+                {otherExpDateFilter ? (
+                  <>
+                    <span className="text-[11px] font-mono font-bold text-purple-800 bg-purple-50 border border-purple-200 px-2 py-1 rounded-lg">
+                      {formatDateDDMMYYYY(otherExpDateFilter)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOtherExpDateFilter('')}
+                      className="text-[11px] font-bold text-slate-600 hover:text-slate-900 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                      title="Show All Dates"
+                    >
+                      All Dates
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-[11px] font-semibold text-slate-500 px-1.5">All Dates</span>
+                )}
               </div>
 
               <button

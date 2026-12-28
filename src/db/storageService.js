@@ -1035,117 +1035,125 @@ export async function syncDailyEntryToModules(shiftDate, shiftType, dailyData) {
       const otherExps = (expenseEntries || []).filter(e => 
         (e.category === 'Other Expenses' || e.category === 'Other Expense') && (parseFloat(e.amount) || 0) > 0
       );
-      if (otherExps.length > 0) {
-          try {
-            const dbRec = await db.settings.get('pump_other_expenses');
-            let existingOther = Array.isArray(dbRec?.data) ? dbRec.data : [];
-            const filtered = existingOther.filter(e => !(e.date === activeDate && e.shiftId === activeShift && e.fromDailyShift));
-            const newItems = otherExps.map((e, idx) => ({
-              id: `oe-shift-${activeDate}-${activeShift}-${e.id || idx}`,
-              date: activeDate,
-              shiftId: activeShift,
-              remarks: e.description || 'Shift Expense',
-              amount: parseFloat(e.amount) || 0,
-              fromDailyShift: true
-            }));
-            const merged = [...newItems, ...filtered];
-            await db.settings.put({
-              key: 'pump_other_expenses',
-              data: merged,
-              updatedAt: new Date().toISOString()
-            });
-          } catch (err) {
-            console.error('Error syncing other expenses in storageService:', err);
-          }
-          // 10. Sync Staff Hisab Accounts: Other Income -> Staff JAMA & Expenses (Staff Hisab) -> Staff UDHAR / UPAD
-          try {
-            let currentUshina = [];
-            const dbUsh = (await db.settings.get('other_accounts_ushina')) || (await db.settings.get('vividh_khata_accounts'));
-            if (dbUsh && Array.isArray(dbUsh.data)) currentUshina = dbUsh.data;
+      try {
+        const dbRec = await db.settings.get('pump_other_expenses');
+        const existingOther = Array.isArray(dbRec?.data) ? dbRec.data : [];
+        const filtered = existingOther.filter(
+          e => !(e.date === activeDate && (e.fromDailyShift || e.entrySource === 'daily_shift' || String(e.id || '').startsWith('oe-shift-')))
+        );
+        const newItems = otherExps.map((e, idx) => ({
+          id: `oe-shift-${activeDate}-${activeShift}-${e.id ?? idx}`,
+          sourceId: e.id ?? idx,
+          date: activeDate,
+          shiftId: activeShift,
+          remarks: e.description || 'Shift Expense',
+          amount: parseFloat(e.amount) || 0,
+          fromDailyShift: true
+        }));
+        const merged = [...newItems, ...filtered];
+        await db.settings.put({
+          key: 'pump_other_expenses',
+          data: merged,
+          updatedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        console.error('Error syncing other expenses in storageService:', err);
+      }
 
-          if (Array.isArray(currentUshina) && currentUshina.length > 0) {
-            const updatedUshina = currentUshina.map((acc, aIdx) => {
-              const accName = (acc.name || '').trim().toLowerCase();
-              const accStaffId = (acc.staffId || acc.id || '').trim().toLowerCase();
+      // 10. Sync Staff Hisab Accounts: Other Income -> Staff JAMA & Expenses (Staff Hisab) -> Staff UDHAR / UPAD
+      try {
+        let currentUshina = [];
+        const dbUsh = (await db.settings.get('other_accounts_ushina')) || (await db.settings.get('vividh_khata_accounts'));
+        if (dbUsh && Array.isArray(dbUsh.data)) currentUshina = dbUsh.data;
 
-              // Remove previous saved entries from this shift to ensure idempotency
-              const cleanJama = (acc.jamaEntries || []).filter(j => !(j.fromDailyShift && j.date === activeDate && j.shiftId === activeShift));
-              const cleanUdhar = (acc.udharEntries || []).filter(u => !(u.fromDailyShift && u.date === activeDate && u.shiftId === activeShift));
+        if (Array.isArray(currentUshina) && currentUshina.length > 0) {
+          const updatedUshina = currentUshina.map((acc, aIdx) => {
+            const accName = (acc.name || '').trim().toLowerCase();
+            const accStaffId = (acc.staffId || acc.id || '').trim().toLowerCase();
 
-              // Find Other Income matching Staff Hisab entries (standalone "Other Income" never routes to Staff Hisab)
-              const newJamaFromSecD = (otherIncomeEntries || [])
-                .filter(inc => {
-                  const amt = parseFloat(inc.amount) || 0;
-                  if (amt <= 0) return false;
-                  const cat = (inc.category || '').trim().toLowerCase();
-                  if (cat === 'other income' || inc.isStandaloneOtherIncome) return false;
-                  const desc = (inc.description || '').trim().toLowerCase();
-                  const pName = (inc.partyName || '').trim().toLowerCase();
-                  const accId = (inc.accountId || '').trim().toLowerCase();
-                  const currentAccId = (acc.id || '').trim().toLowerCase();
-                  const incStaffId = (inc.staffId || '').trim().toLowerCase();
+            // Remove previous saved entries for activeDate to ensure strict idempotency
+            const cleanJama = (acc.jamaEntries || []).filter(
+              j => !(j.date === activeDate && (j.fromDailyShift || j.entrySource === 'daily_shift' || String(j.id || '').startsWith('jama-shift-')))
+            );
+            const cleanUdhar = (acc.udharEntries || []).filter(
+              u => !(u.date === activeDate && (u.fromDailyShift || u.entrySource === 'daily_shift' || String(u.id || '').startsWith('udhar-shift-')))
+            );
 
-                  return (
-                    (incStaffId && accStaffId && incStaffId === accStaffId) ||
-                    cat === accName ||
-                    pName === accName ||
-                    (accId && accId === currentAccId) ||
-                    desc === accName ||
-                    ((cat === 'staff hisab' || cat === 'ushina khata' || cat === 'ushina') && desc === accName)
-                  );
-                })
-                .map((inc, iIdx) => ({
-                  id: `jama-shift-${activeDate}-${activeShift}-${inc.id || iIdx}`,
-                  date: activeDate,
-                  shiftId: activeShift,
-                  staffId: acc.staffId || acc.id || null,
-                  amount: parseFloat(inc.amount) || 0,
-                  remarks: inc.description ? `${inc.description} (Rojmel Other Income)` : `Rojmel Other Income (${activeDate})`,
-                  fromDailyShift: true
-                }));
+            // Find Other Income matching Staff Hisab entries (standalone "Other Income" never routes to Staff Hisab)
+            const newJamaFromSecD = (otherIncomeEntries || [])
+              .filter(inc => {
+                const amt = parseFloat(inc.amount) || 0;
+                if (amt <= 0) return false;
+                const cat = (inc.category || '').trim().toLowerCase();
+                if (cat === 'other income' || inc.isStandaloneOtherIncome) return false;
+                const desc = (inc.description || '').trim().toLowerCase();
+                const pName = (inc.partyName || '').trim().toLowerCase();
+                const accId = (inc.accountId || '').trim().toLowerCase();
+                const currentAccId = (acc.id || '').trim().toLowerCase();
+                const incStaffId = (inc.staffId || '').trim().toLowerCase();
 
-              // Find Expenses matching Staff Hisab entries (UDHAR / UPAD)
-              const newUdharFromSecG = (expenseEntries || [])
-                .filter(exp => {
-                  const amt = parseFloat(exp.amount) || 0;
-                  if (amt <= 0) return false;
-                  const cat = (exp.category || '').trim().toLowerCase();
-                  if (cat !== 'staff hisab' && cat !== 'ushina khata' && cat !== 'ushina') return false;
-                  const desc = (exp.description || '').trim().toLowerCase();
-                  const expStaffId = (exp.staffId || '').trim().toLowerCase();
-                  return (expStaffId && accStaffId && expStaffId === accStaffId) || desc === accName || (!desc && aIdx === 0);
-                })
-                .map((exp, eIdx) => ({
-                  id: `udhar-shift-${activeDate}-${activeShift}-${exp.id || eIdx}`,
-                  date: activeDate,
-                  shiftId: activeShift,
-                  staffId: acc.staffId || acc.id || null,
-                  amount: parseFloat(exp.amount) || 0,
-                  description: exp.description ? `Rojmel Upad (${activeDate}) - ${exp.description}` : `Rojmel Upad (${activeDate})`,
-                  fromDailyShift: true
-                }));
+                return (
+                  (incStaffId && accStaffId && incStaffId === accStaffId) ||
+                  cat === accName ||
+                  pName === accName ||
+                  (accId && accId === currentAccId) ||
+                  desc === accName ||
+                  ((cat === 'staff hisab' || cat === 'ushina khata' || cat === 'ushina') && desc === accName)
+                );
+              })
+              .map((inc, iIdx) => ({
+                id: `jama-shift-${activeDate}-${activeShift}-${inc.id ?? iIdx}`,
+                sourceId: inc.id ?? iIdx,
+                date: activeDate,
+                shiftId: activeShift,
+                staffId: acc.staffId || acc.id || null,
+                amount: parseFloat(inc.amount) || 0,
+                remarks: inc.description ? `${inc.description} (Rojmel Other Income)` : `Rojmel Other Income (${activeDate})`,
+                fromDailyShift: true
+              }));
 
-              return {
-                ...acc,
-                jamaEntries: [...newJamaFromSecD, ...cleanJama],
-                udharEntries: [...newUdharFromSecG, ...cleanUdhar]
-              };
-            });
+            // Find Expenses matching Staff Hisab entries (UDHAR / UPAD)
+            const newUdharFromSecG = (expenseEntries || [])
+              .filter(exp => {
+                const amt = parseFloat(exp.amount) || 0;
+                if (amt <= 0) return false;
+                const cat = (exp.category || '').trim().toLowerCase();
+                if (cat !== 'staff hisab' && cat !== 'ushina khata' && cat !== 'ushina') return false;
+                const desc = (exp.description || '').trim().toLowerCase();
+                const expStaffId = (exp.staffId || '').trim().toLowerCase();
+                return (expStaffId && accStaffId && expStaffId === accStaffId) || desc === accName || (!desc && aIdx === 0);
+              })
+              .map((exp, eIdx) => ({
+                id: `udhar-shift-${activeDate}-${activeShift}-${exp.id ?? eIdx}`,
+                sourceId: exp.id ?? eIdx,
+                date: activeDate,
+                shiftId: activeShift,
+                staffId: acc.staffId || acc.id || null,
+                amount: parseFloat(exp.amount) || 0,
+                description: exp.description ? `Rojmel Upad (${activeDate}) - ${exp.description}` : `Rojmel Upad (${activeDate})`,
+                fromDailyShift: true
+              }));
 
-            await db.settings.put({
-              key: 'other_accounts_ushina',
-              data: updatedUshina,
-              updatedAt: new Date().toISOString()
-            });
-            await db.settings.put({
-              key: 'vividh_khata_accounts',
-              data: updatedUshina,
-              updatedAt: new Date().toISOString()
-            });
-          }
-        } catch (err) {
-          console.error('Error syncing Ushina accounts in storageService:', err);
+            return {
+              ...acc,
+              jamaEntries: [...newJamaFromSecD, ...cleanJama],
+              udharEntries: [...newUdharFromSecG, ...cleanUdhar]
+            };
+          });
+
+          await db.settings.put({
+            key: 'other_accounts_ushina',
+            data: updatedUshina,
+            updatedAt: new Date().toISOString()
+          });
+          await db.settings.put({
+            key: 'vividh_khata_accounts',
+            data: updatedUshina,
+            updatedAt: new Date().toISOString()
+          });
         }
+      } catch (err) {
+        console.error('Error syncing Ushina accounts in storageService:', err);
       }
     });
 
