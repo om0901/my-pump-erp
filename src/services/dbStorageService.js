@@ -551,6 +551,13 @@ export function unpackStationRow(rawRow) {
     (Array.isArray(rawRow.density_logs) ? rawRow.density_logs : null) ??
     [];
 
+  const rawDsrRecords =
+    (p.dsr_records && typeof p.dsr_records === 'object' ? p.dsr_records : null) ??
+    (p.station_data?.dsr_records && typeof p.station_data.dsr_records === 'object' ? p.station_data.dsr_records : null) ??
+    (otherAccounts.dsrRecords && typeof otherAccounts.dsrRecords === 'object' ? otherAccounts.dsrRecords : null) ??
+    (rawRow.dsr_records && typeof rawRow.dsr_records === 'object' ? rawRow.dsr_records : null) ??
+    {};
+
   return {
     ...rawRow,
     ...p,
@@ -566,10 +573,12 @@ export function unpackStationRow(rawRow) {
       parties: resolvedLedgerParties,
       otherIncomeEntries: resolvedOtherIncomeEntries,
       bankHisabDigital: resolvedBankDigital,
-      densityLogs: resolvedDensityLogs
+      densityLogs: resolvedDensityLogs,
+      dsrRecords: rawDsrRecords
     },
     other_income_entries: resolvedOtherIncomeEntries,
     density_logs: resolvedDensityLogs,
+    dsr_records: rawDsrRecords,
     debit_credit_ledger: {
       parties: resolvedLedgerParties,
       entries: resolvedLedgerEntries
@@ -859,6 +868,7 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
     const existingParties = getScopedLocalData(userId, 'parties', null);
     const existingOtherIncomeRegister = getScopedLocalData(userId, 'other_income_entries', null);
     const existingDensityLogs = getScopedLocalData(userId, 'density_logs', null);
+    const existingDsrRecords = getScopedLocalData(userId, 'dsr_records', null);
     const existingBankDigital = getScopedLocalData(userId, 'bank_hisab_digital', null);
     const existingBankMaster = getScopedLocalData(userId, 'pump_bank_accounts_master', null);
     const incomingOther = snapshot.otherAccounts || snapshot.other_accounts || {};
@@ -888,6 +898,18 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       (Array.isArray(existingCached.density_logs) ? existingCached.density_logs : null) ??
       [];
     mergedOtherAccounts.densityLogs = resolvedDensityLogs;
+
+    const incomingDsrRecords =
+      snapshot.dsrRecords ??
+      snapshot.dsr_records ??
+      incomingOther?.dsrRecords;
+    const resolvedDsrRecords =
+      (incomingDsrRecords && typeof incomingDsrRecords === 'object' ? incomingDsrRecords : null) ??
+      (existingDsrRecords && typeof existingDsrRecords === 'object' ? existingDsrRecords : null) ??
+      (existingCached.dsr_records && typeof existingCached.dsr_records === 'object' ? existingCached.dsr_records : null) ??
+      (existingCached.station_data?.dsr_records && typeof existingCached.station_data.dsr_records === 'object' ? existingCached.station_data.dsr_records : null) ??
+      {};
+    mergedOtherAccounts.dsrRecords = resolvedDsrRecords;
 
     const incomingBankDigital = snapshot.bankDigitalLedger || snapshot.bank_hisab_digital || incomingOther?.bankHisabDigital || {};
     const fallbackDigital =
@@ -1029,6 +1051,7 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       pdf_archive: Array.isArray(mergedOtherAccounts.pdfArchive) ? mergedOtherAccounts.pdfArchive : [],
       other_income_entries: resolvedOtherIncomeEntries,
       density_logs: resolvedDensityLogs,
+      dsr_records: resolvedDsrRecords,
       debit_credit_ledger: mergedDebitCreditLedger,
       bank_hisab_digital: resolvedBankDigital,
       tank_configs: Array.isArray(mergedOtherAccounts.tankConfigs)
@@ -1039,7 +1062,8 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
         : (Array.isArray(existingCached.mpd_config) ? existingCached.mpd_config : null),
       station_data: {
         ...(typeof existingCached.station_data === 'object' && existingCached.station_data !== null ? existingCached.station_data : {}),
-        ...(Array.isArray(mergedOtherAccounts.mpdConfig) ? { mpd_config: mergedOtherAccounts.mpdConfig } : {})
+        ...(Array.isArray(mergedOtherAccounts.mpdConfig) ? { mpd_config: mergedOtherAccounts.mpdConfig } : {}),
+        dsr_records: resolvedDsrRecords
       },
       lubricants_data: Array.isArray(mergedOtherAccounts.lubricantsStock?.products)
         ? mergedOtherAccounts.lubricantsStock.products

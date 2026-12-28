@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { formatDateDDMMYYYY, getYesterdayISO } from '../../utils/dateUtils';
 import { calculateDensityAt15C } from '../../utils/densityCalculator';
@@ -12,9 +12,26 @@ import {
   CheckCircle2,
   AlertTriangle,
   Thermometer,
-  Droplets
+  Droplets,
+  Download,
+  Calendar
 } from 'lucide-react';
 import NumericInput from '../common/NumericInput';
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+const formatMonthLabel = (ym) => {
+  if (!ym || !ym.includes('-')) return ym || '';
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return ym;
+  return new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+};
+
+const getDaysInMonth = (ym) => {
+  const [y, m] = String(ym || '2026-12').split('-').map(Number);
+  if (!y || !m) return 31;
+  return new Date(y, m, 0).getDate();
+};
 
 export default function DsrAndDensity() {
   const {
@@ -22,18 +39,25 @@ export default function DsrAndDensity() {
     activeWorkingDate = selectedDate,
     showToast,
     densityLogs = [],
-    updateDensityLogs = async () => ({ success: true })
+    updateDensityLogs = async () => ({ success: true }),
+    dsrRecords = {},
+    updateDsrRecords = async () => ({ success: true }),
+    markDirty,
+    markWorkspaceClean,
+    registerModuleHandlers
   } = useApp();
 
-  // Default sub-tab is 'density'; 'dsr' is the placeholder screen
+  // Default sub-tab is 'density'; 'dsr' holds Petrol (MS) + Diesel (HSD) Stock Registers
   const [activeSubTab, setActiveSubTab] = useState('density');
 
-  // Density @ 15°C Calculator state
+  // =========================================================================
+  // SCREEN B: DENSITY @ 15°C CALCULATOR STATE
+  // =========================================================================
   const [product, setProduct] = useState('MS'); // 'MS' | 'HSD'
   const [observedDensity, setObservedDensity] = useState('');
   const [temperatureC, setTemperatureC] = useState('');
   const [challanDensity, setChallanDensity] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
+  const [isSavingDensity, setIsSavingDensity] = useState(false);
 
   const calculation = useMemo(
     () =>
@@ -70,9 +94,9 @@ export default function DsrAndDensity() {
       showToast(calculation.error || 'Enter valid Hydrometer and Temperature readings first.', 'warning');
       return;
     }
-    if (isSaving) return;
+    if (isSavingDensity) return;
 
-    setIsSaving(true);
+    setIsSavingDensity(true);
     try {
       const logEntry = {
         id: `den-${Date.now()}`,
@@ -95,7 +119,7 @@ export default function DsrAndDensity() {
       }
       showToast(`Saved ${logEntry.product} Density @ 15°C: ${logEntry.densityAt15.toFixed(1)} kg/m³`, 'success');
     } finally {
-      setIsSaving(false);
+      setIsSavingDensity(false);
     }
   };
 
@@ -106,6 +130,297 @@ export default function DsrAndDensity() {
   };
 
   const safeLogs = Array.isArray(densityLogs) ? densityLogs : [];
+
+  // =========================================================================
+  // SCREEN A: DSR (STOCK REGISTER — PETROL (MS) & DIESEL (HSD))
+  // =========================================================================
+  const [dsrProduct, setDsrProduct] = useState('MS'); // 'MS' | 'HSD'
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const d = activeWorkingDate || getYesterdayISO();
+    return String(d).slice(0, 7) || '2026-12';
+  });
+  const [showMsTank2, setShowMsTank2] = useState(false);
+  const [localDsrMap, setLocalDsrMap] = useState(() =>
+    dsrRecords && typeof dsrRecords === 'object' && !Array.isArray(dsrRecords) ? dsrRecords : {}
+  );
+  const localDsrMapRef = useRef(localDsrMap);
+  localDsrMapRef.current = localDsrMap;
+  const [isSavingDsr, setIsSavingDsr] = useState(false);
+
+  // Sync local DSR map cleanly when cloud dsrRecords updates (without clobbering active unsaved edits)
+  useEffect(() => {
+    if (dsrRecords && typeof dsrRecords === 'object' && !Array.isArray(dsrRecords)) {
+      setLocalDsrMap(dsrRecords);
+    }
+  }, [dsrRecords]);
+
+  const sheetKey = `${selectedMonth}_${dsrProduct}`;
+  const rawMonthSheet = useMemo(() => {
+    const node = localDsrMap?.[sheetKey];
+    return node && typeof node === 'object' ? node : {};
+  }, [localDsrMap, sheetKey]);
+
+  const hasMsTank2Data = useMemo(() => {
+    if (dsrProduct !== 'MS') return true;
+    return Object.values(rawMonthSheet).some(
+      (r) => r && ((r.tank2Dip !== '' && r.tank2Dip !== undefined) || (r.tank2Stock !== '' && r.tank2Stock !== undefined && Number(r.tank2Stock) !== 0))
+    );
+  }, [dsrProduct, rawMonthSheet]);
+
+  const showTank2Cols = dsrProduct === 'HSD' || showMsTank2 || hasMsTank2Data;
+  const daysCount = useMemo(() => getDaysInMonth(selectedMonth), [selectedMonth]);
+
+  // Sequential Day 1..31 DSR Computation matching D S R.xlsx formulas 1:1
+  const dsrRows = useMemo(() => {
+    const rows = [];
+    let prevProductTotalStocks = 0;
+    let prevCumulativeSales = 0;
+    let prevLossGainMtd = 0;
+
+    for (let day = 1; day <= daysCount; day++) {
+      const r = rawMonthSheet[day] || rawMonthSheet[String(day)] || {};
+
+      const tank1StockNum = Number(r.tank1Stock) || 0;
+      const tank2StockNum = Number(r.tank2Stock) || 0;
+      const productTotalStocks = round2(tank1StockNum + tank2StockNum);
+
+      const hasOpeningOverride =
+        r.openingStock !== undefined && r.openingStock !== null;
+      const openingStockNum =
+        day === 1
+          ? Number(r.openingStock) || 0
+          : hasOpeningOverride
+          ? Number(r.openingStock) || 0
+          : prevProductTotalStocks;
+
+      // Display blank while editing or empty; for Day 2+ auto-carried when not overridden, display carried prev stock if > 0
+      const openingDisplayValue =
+        day === 1
+          ? (r.openingStock ?? '')
+          : hasOpeningOverride
+          ? r.openingStock
+          : prevProductTotalStocks > 0
+          ? String(prevProductTotalStocks)
+          : '';
+
+      const receiptNum = Number(r.receiptQty) || 0;
+      const totalStock = round2(openingStockNum + receiptNum);
+
+      const salesByMeterNum = Number(r.salesByMeter) || 0;
+      const pumpTestNum = Number(r.pumpTest) || 0;
+      const netSaleByMeter = round2(salesByMeterNum - pumpTestNum);
+
+      const cumulativeSales =
+        day === 1 ? netSaleByMeter : round2(prevCumulativeSales + netSaleByMeter);
+
+      const salesByDip = round2(totalStock - productTotalStocks);
+      const lossGainDay = round2(salesByDip - netSaleByMeter);
+      const lossGainMtd =
+        day === 1 ? lossGainDay : round2(prevLossGainMtd + lossGainDay);
+      const lossGainPct =
+        cumulativeSales !== 0 ? (lossGainMtd / cumulativeSales) * 100 : 0;
+
+      rows.push({
+        day,
+        dateDisplay: `${String(day).padStart(2, '0')}/${selectedMonth.slice(5, 7)}/${selectedMonth.slice(0, 4)}`,
+        openingDisplayValue,
+        hasOpeningOverride,
+        openingStockNum,
+        receiptInput: r.receiptQty ?? '',
+        receiptNum,
+        totalStock,
+        salesByMeterInput: r.salesByMeter ?? '',
+        salesByMeterNum,
+        pumpTestInput: r.pumpTest ?? '',
+        pumpTestNum,
+        netSaleByMeter,
+        cumulativeSales,
+        salesByDip,
+        lossGainDay,
+        lossGainMtd,
+        lossGainPct,
+        tank1DipInput: r.tank1Dip ?? '',
+        tank1StockInput: r.tank1Stock ?? '',
+        tank2DipInput: r.tank2Dip ?? '',
+        tank2StockInput: r.tank2Stock ?? '',
+        productTotalStocks
+      });
+
+      prevProductTotalStocks = productTotalStocks;
+      prevCumulativeSales = cumulativeSales;
+      prevLossGainMtd = lossGainMtd;
+    }
+
+    return rows;
+  }, [rawMonthSheet, daysCount, selectedMonth]);
+
+  const dsrTotals = useMemo(() => {
+    return dsrRows.reduce(
+      (acc, row) => {
+        acc.receipt += row.receiptNum;
+        acc.salesByMeter += row.salesByMeterNum;
+        acc.pumpTest += row.pumpTestNum;
+        acc.netSaleByMeter += row.netSaleByMeter;
+        return acc;
+      },
+      { receipt: 0, salesByMeter: 0, pumpTest: 0, netSaleByMeter: 0 }
+    );
+  }, [dsrRows]);
+
+  const handleDsrCellChange = (day, field, val) => {
+    if (typeof markDirty === 'function') markDirty();
+    setLocalDsrMap((prev) => {
+      const prevSheet = prev?.[sheetKey] && typeof prev[sheetKey] === 'object' ? prev[sheetKey] : {};
+      const prevRow = prevSheet[day] && typeof prevSheet[day] === 'object' ? prev[day] : {};
+      const nextRow = { ...prevRow, [field]: val ?? '' };
+      return {
+        ...(prev || {}),
+        [sheetKey]: {
+          ...prevSheet,
+          [day]: nextRow
+        }
+      };
+    });
+  };
+
+  const handleDsrOpeningBlur = (day) => {
+    if (day <= 1) return;
+    setLocalDsrMap((prev) => {
+      const prevSheet = prev?.[sheetKey];
+      const prevRow = prevSheet?.[day];
+      if (!prevRow || String(prevRow.openingStock ?? '').trim() !== '') return prev;
+      const nextRow = { ...prevRow };
+      delete nextRow.openingStock;
+      return {
+        ...(prev || {}),
+        [sheetKey]: {
+          ...prevSheet,
+          [day]: nextRow
+        }
+      };
+    });
+  };
+
+  const handleSaveDsr = async ({ silent = false } = {}) => {
+    if (isSavingDsr) return;
+    setIsSavingDsr(true);
+    try {
+      const res = await updateDsrRecords(localDsrMapRef.current, { syncCloud: true });
+      if (res && res.success === false) {
+        return;
+      }
+      if (typeof markWorkspaceClean === 'function') {
+        markWorkspaceClean();
+      }
+      if (!silent) {
+        showToast(
+          `Saved ${dsrProduct === 'HSD' ? 'Diesel (HSD)' : 'Petrol (MS)'} DSR (${formatMonthLabel(selectedMonth)}) to Cloud!`,
+          'success'
+        );
+      }
+    } finally {
+      setIsSavingDsr(false);
+    }
+  };
+
+  const handleSaveDsrRef = useRef(handleSaveDsr);
+  handleSaveDsrRef.current = handleSaveDsr;
+
+  useEffect(() => {
+    if (!registerModuleHandlers) return undefined;
+    return registerModuleHandlers({
+      onSave: async (opts) => {
+        await handleSaveDsrRef.current({ silent: Boolean(opts?.silent) });
+      },
+      onDiscard: () => {
+        const saved =
+          dsrRecords && typeof dsrRecords === 'object' && !Array.isArray(dsrRecords) ? dsrRecords : {};
+        setLocalDsrMap(saved);
+      }
+    });
+  }, [registerModuleHandlers, dsrRecords]);
+
+  const handleExportDsrCsv = () => {
+    const productLabel = dsrProduct === 'HSD' ? 'DIESEL_HSD' : 'PETROL_MS';
+    const headers = [
+      'Date',
+      'Opening Stock',
+      'RECEIPT Invoice Qty.',
+      'TOTAL STOCK',
+      'SALES BY METER',
+      'Pump Test',
+      'NET SALE BY METER',
+      'CUMULATIVE SALES',
+      'SALES BY DIP',
+      'Loss/Gain For the day (Lts.)',
+      'Loss/Gain MTD (Lts.)',
+      'Loss/Gain %',
+      'TANK 1 DIP',
+      'TANK 1 STOCK',
+      ...(showTank2Cols ? ['TANK 2 DIP', 'TANK 2 STOCK'] : []),
+      'PRODUCT TOTAL STOCKS'
+    ];
+
+    const lines = [headers.join(',')];
+    dsrRows.forEach((row) => {
+      const cells = [
+        row.dateDisplay,
+        row.openingStockNum.toFixed(2),
+        row.receiptNum.toFixed(2),
+        row.totalStock.toFixed(2),
+        row.salesByMeterNum.toFixed(2),
+        row.pumpTestNum.toFixed(2),
+        row.netSaleByMeter.toFixed(2),
+        row.cumulativeSales.toFixed(2),
+        row.salesByDip.toFixed(2),
+        row.lossGainDay.toFixed(2),
+        row.lossGainMtd.toFixed(2),
+        `${row.lossGainPct.toFixed(2)}%`,
+        row.tank1DipInput === '' ? '' : row.tank1DipInput,
+        (Number(row.tank1StockInput) || 0).toFixed(2),
+        ...(showTank2Cols
+          ? [
+              row.tank2DipInput === '' ? '' : row.tank2DipInput,
+              (Number(row.tank2StockInput) || 0).toFixed(2)
+            ]
+          : []),
+        row.productTotalStocks.toFixed(2)
+      ];
+      lines.push(cells.join(','));
+    });
+
+    lines.push(
+      [
+        'TOTAL',
+        '',
+        round2(dsrTotals.receipt).toFixed(2),
+        '',
+        round2(dsrTotals.salesByMeter).toFixed(2),
+        round2(dsrTotals.pumpTest).toFixed(2),
+        round2(dsrTotals.netSaleByMeter).toFixed(2),
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        ...(showTank2Cols ? ['', ''] : []),
+        ''
+      ].join(',')
+    );
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `DSR_${productLabel}_${selectedMonth}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported DSR_${productLabel}_${selectedMonth}.csv`, 'success');
+  };
+
+  const isDsrMs = dsrProduct === 'MS';
 
   return (
     <div className="p-4 space-y-3.5 animate-fadeIn bg-[#E0F2FE]/45 min-h-screen select-text font-sans text-slate-900">
@@ -120,7 +435,7 @@ export default function DsrAndDensity() {
               <span>DSR &amp; Density</span>
             </h1>
             <p className="text-[11px] text-[#BAE6FD] font-medium">
-              ASTM D1250 / IS:1448 Table 53B Density @ 15°C Calculator &amp; Daily Sales Report
+              ASTM D1250-80 / IS:1448 Table 53B Density @ 15°C Calculator &amp; Daily Stock Register (DSR)
             </p>
           </div>
         </div>
@@ -159,17 +474,360 @@ export default function DsrAndDensity() {
       </div>
 
       {/* ===================================================================== */}
-      {/* SCREEN A: DSR (PLACEHOLDER SCREEN FOR TOMORROW) */}
+      {/* SCREEN A: EXCEL-STYLE STOCK REGISTER (DSR) WITH PETROL & DIESEL TABS  */}
       {/* ===================================================================== */}
       {activeSubTab === 'dsr' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-12 min-h-[420px] flex flex-col items-center justify-center text-center animate-fadeIn">
-          <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 text-[#0284C7] mb-3">
-            <FileSpreadsheet className="w-7 h-7" />
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden animate-fadeIn">
+          {/* DSR Top Control Strip */}
+          <div className="p-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            {/* Left: Product Sub-Tabs + Title */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setDsrProduct('MS')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    isDsrMs
+                      ? 'bg-emerald-400 text-slate-950 border border-emerald-500 shadow-xs'
+                      : 'text-slate-700 hover:bg-emerald-50'
+                  }`}
+                >
+                  <Droplets className="w-3.5 h-3.5" />
+                  <span>Petrol (MS)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDsrProduct('HSD')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    !isDsrMs
+                      ? 'bg-[#0284C7] text-white border border-sky-600 shadow-xs'
+                      : 'text-slate-700 hover:bg-sky-50'
+                  }`}
+                >
+                  <Droplets className="w-3.5 h-3.5" />
+                  <span>Diesel (HSD)</span>
+                </button>
+              </div>
+
+              <span
+                className={`text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-lg border ${
+                  isDsrMs
+                    ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                    : 'bg-sky-50 text-sky-900 border-sky-300'
+                }`}
+              >
+                STOCK REGISTER (DSR) • {isDsrMs ? 'PETROL (MS)' : 'DIESEL (HSD)'}
+              </span>
+
+              {isDsrMs && (
+                <button
+                  type="button"
+                  onClick={() => setShowMsTank2((prev) => !prev)}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  title="Toggle Tank No. 2 columns for Petrol (MS)"
+                >
+                  {showTank2Cols ? 'Hide Tank 2' : '+ Tank 2'}
+                </button>
+              )}
+            </div>
+
+            {/* Right: Month Selector + Export CSV + Save */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2.5 py-1 shadow-2xs">
+                <Calendar className="w-3.5 h-3.5 text-[#0284C7]" />
+                <input
+                  type="month"
+                  value={selectedMonth}
+                  data-ignore-dirty="true"
+                  onChange={(e) => {
+                    if (e.target.value) setSelectedMonth(e.target.value);
+                  }}
+                  className="bg-transparent text-xs font-mono font-bold text-slate-900 outline-none cursor-pointer"
+                />
+                <span className="hidden sm:inline text-[11px] font-semibold text-slate-600 border-l border-slate-200 pl-2">
+                  {formatMonthLabel(selectedMonth)}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExportDsrCsv}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-semibold text-xs px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isSavingDsr}
+                onClick={() => handleSaveDsr({ silent: false })}
+                className="bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-60 text-white font-semibold text-xs px-3.5 py-1.5 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{isSavingDsr ? 'Saving...' : 'Save (Ctrl+S)'}</span>
+              </button>
+            </div>
           </div>
-          <h2 className="text-lg font-extrabold text-slate-900">DSR (Daily Sales Report)</h2>
-          <p className="text-xs font-medium text-slate-600 mt-1.5">
-            Excel-style DSR sheet format will be configured here.
-          </p>
+
+          {/* Excel-Style Horizontal Scrollable Stock Register Table */}
+          <div className="overflow-x-auto max-h-[calc(100vh-290px)]">
+            <table className="w-full border-collapse text-[11px] font-sans">
+              <thead className="sticky top-0 z-10">
+                {/* Group Header Row matching D S R.xlsx */}
+                <tr className="bg-[#0B2545] text-white uppercase tracking-wider font-bold text-[10px]">
+                  <th rowSpan="2" className="p-2 border border-[#163A63] text-center min-w-[78px]">
+                    Date
+                  </th>
+                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[96px]">
+                    Opening Stock
+                  </th>
+                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[96px]">
+                    RECEIPT Invoice Qty.
+                  </th>
+                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[92px] bg-[#10325C]">
+                    TOTAL STOCK
+                  </th>
+                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[96px]">
+                    SALES BY METER
+                  </th>
+                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[82px]">
+                    Pump Test
+                  </th>
+                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[96px] bg-[#10325C]">
+                    NET SALE BY METER
+                  </th>
+                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[96px] bg-[#10325C]">
+                    CUMULATIVE SALES
+                  </th>
+                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[92px] bg-[#10325C]">
+                    SALES BY DIP
+                  </th>
+                  <th colSpan="3" className="p-1.5 border border-[#163A63] text-center bg-[#163A63]">
+                    Net (Loss) / Gain
+                  </th>
+                  <th colSpan="2" className="p-1.5 border border-[#163A63] text-center">
+                    PRODUCT TANK NO. 1
+                  </th>
+                  {showTank2Cols && (
+                    <th colSpan="2" className="p-1.5 border border-[#163A63] text-center">
+                      PRODUCT TANK NO. 2
+                    </th>
+                  )}
+                  <th rowSpan="2" className="p-2 border border-[#163A63] text-right min-w-[100px] bg-[#10325C]">
+                    PRODUCT TOTAL STOCKS
+                  </th>
+                </tr>
+                <tr className="bg-[#10325C] text-[#BAE6FD] uppercase tracking-wider font-bold text-[10px]">
+                  <th className="p-1.5 border border-[#163A63] text-right min-w-[84px]">
+                    For the day (Lts.)
+                  </th>
+                  <th className="p-1.5 border border-[#163A63] text-right min-w-[84px]">
+                    MTD (Lts.)
+                  </th>
+                  <th className="p-1.5 border border-[#163A63] text-right min-w-[64px]">%</th>
+                  <th className="p-1.5 border border-[#163A63] text-right min-w-[76px]">DIP</th>
+                  <th className="p-1.5 border border-[#163A63] text-right min-w-[88px]">STOCK</th>
+                  {showTank2Cols && (
+                    <>
+                      <th className="p-1.5 border border-[#163A63] text-right min-w-[76px]">DIP</th>
+                      <th className="p-1.5 border border-[#163A63] text-right min-w-[88px]">STOCK</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-slate-200 bg-white">
+                {dsrRows.map((row) => {
+                  const lossDayNegative = row.lossGainDay < 0;
+                  const lossDayPositive = row.lossGainDay > 0;
+                  const lossMtdNegative = row.lossGainMtd < 0;
+                  const lossMtdPositive = row.lossGainMtd > 0;
+
+                  return (
+                    <tr key={row.day} className="hover:bg-sky-50/40 transition-colors">
+                      {/* Date */}
+                      <td className="p-1.5 border border-slate-200 text-center font-mono font-bold text-slate-800 whitespace-nowrap bg-slate-50/70">
+                        {row.dateDisplay}
+                      </td>
+
+                      {/* Opening Stock (Day 1 editable; Day 2+ auto-carried, editable override) */}
+                      <td className="p-1 border border-slate-200">
+                        <NumericInput
+                          step="0.01"
+                          placeholder="0"
+                          value={row.openingDisplayValue}
+                          onChange={(val) => handleDsrCellChange(row.day, 'openingStock', val)}
+                          onBlur={() => handleDsrOpeningBlur(row.day)}
+                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
+                        />
+                      </td>
+
+                      {/* RECEIPT Invoice Qty. */}
+                      <td className="p-1 border border-slate-200">
+                        <NumericInput
+                          step="0.01"
+                          placeholder=""
+                          value={row.receiptInput}
+                          onChange={(val) => handleDsrCellChange(row.day, 'receiptQty', val)}
+                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-semibold text-emerald-800 outline-none tabular-nums"
+                        />
+                      </td>
+
+                      {/* TOTAL STOCK */}
+                      <td className="p-1.5 border border-slate-200 text-right font-mono font-bold text-slate-900 bg-slate-50/80 tabular-nums">
+                        {row.totalStock.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+
+                      {/* SALES BY METER */}
+                      <td className="p-1 border border-slate-200">
+                        <NumericInput
+                          step="0.01"
+                          placeholder=""
+                          value={row.salesByMeterInput}
+                          onChange={(val) => handleDsrCellChange(row.day, 'salesByMeter', val)}
+                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
+                        />
+                      </td>
+
+                      {/* Pump Test */}
+                      <td className="p-1 border border-slate-200">
+                        <NumericInput
+                          step="0.01"
+                          placeholder=""
+                          value={row.pumpTestInput}
+                          onChange={(val) => handleDsrCellChange(row.day, 'pumpTest', val)}
+                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-medium text-slate-700 outline-none tabular-nums"
+                        />
+                      </td>
+
+                      {/* NET SALE BY METER */}
+                      <td className="p-1.5 border border-slate-200 text-right font-mono font-bold text-[#0369A1] bg-sky-50/40 tabular-nums">
+                        {row.netSaleByMeter.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+
+                      {/* CUMULATIVE SALES */}
+                      <td className="p-1.5 border border-slate-200 text-right font-mono font-semibold text-slate-800 bg-slate-50/80 tabular-nums">
+                        {row.cumulativeSales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+
+                      {/* SALES BY DIP */}
+                      <td className="p-1.5 border border-slate-200 text-right font-mono font-semibold text-slate-900 bg-slate-50/80 tabular-nums">
+                        {row.salesByDip.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+
+                      {/* Net (Loss)/Gain For the day (Lts.) */}
+                      <td
+                        className={`p-1.5 border border-slate-200 text-right font-mono font-bold tabular-nums ${
+                          lossDayNegative
+                            ? 'text-rose-700 bg-rose-50/50'
+                            : lossDayPositive
+                            ? 'text-emerald-700 bg-emerald-50/40'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {row.lossGainDay.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+
+                      {/* Net (Loss)/Gain MTD (Lts.) */}
+                      <td
+                        className={`p-1.5 border border-slate-200 text-right font-mono font-bold tabular-nums ${
+                          lossMtdNegative
+                            ? 'text-rose-700 bg-rose-50/50'
+                            : lossMtdPositive
+                            ? 'text-emerald-700 bg-emerald-50/40'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {row.lossGainMtd.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+
+                      {/* % */}
+                      <td
+                        className={`p-1.5 border border-slate-200 text-right font-mono font-bold tabular-nums ${
+                          row.lossGainPct < 0 ? 'text-rose-700' : row.lossGainPct > 0 ? 'text-emerald-700' : 'text-slate-500'
+                        }`}
+                      >
+                        {row.lossGainPct.toFixed(2)}%
+                      </td>
+
+                      {/* PRODUCT TANK NO. 1 DIP & STOCK */}
+                      <td className="p-1 border border-slate-200">
+                        <NumericInput
+                          step="0.1"
+                          placeholder=""
+                          value={row.tank1DipInput}
+                          onChange={(val) => handleDsrCellChange(row.day, 'tank1Dip', val)}
+                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono text-slate-700 outline-none tabular-nums"
+                        />
+                      </td>
+                      <td className="p-1 border border-slate-200">
+                        <NumericInput
+                          step="0.01"
+                          placeholder=""
+                          value={row.tank1StockInput}
+                          onChange={(val) => handleDsrCellChange(row.day, 'tank1Stock', val)}
+                          className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
+                        />
+                      </td>
+
+                      {/* PRODUCT TANK NO. 2 DIP & STOCK */}
+                      {showTank2Cols && (
+                        <>
+                          <td className="p-1 border border-slate-200">
+                            <NumericInput
+                              step="0.1"
+                              placeholder=""
+                              value={row.tank2DipInput}
+                              onChange={(val) => handleDsrCellChange(row.day, 'tank2Dip', val)}
+                              className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono text-slate-700 outline-none tabular-nums"
+                            />
+                          </td>
+                          <td className="p-1 border border-slate-200">
+                            <NumericInput
+                              step="0.01"
+                              placeholder=""
+                              value={row.tank2StockInput}
+                              onChange={(val) => handleDsrCellChange(row.day, 'tank2Stock', val)}
+                              className="w-full bg-white border border-slate-200 focus:border-[#0284C7] rounded px-1.5 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
+                            />
+                          </td>
+                        </>
+                      )}
+
+                      {/* PRODUCT TOTAL STOCKS */}
+                      <td className="p-1.5 border border-slate-200 text-right font-mono font-black text-slate-900 bg-sky-50/50 tabular-nums">
+                        {row.productTotalStocks.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+
+              {/* Bottom Totals Row */}
+              <tfoot className="sticky bottom-0 z-10 bg-[#0B2545] text-white font-mono text-xs font-bold">
+                <tr>
+                  <td colSpan="2" className="p-2 border border-[#163A63] text-right font-sans uppercase tracking-wider">
+                    MONTHLY TOTALS:
+                  </td>
+                  <td className="p-2 border border-[#163A63] text-right text-emerald-300 tabular-nums">
+                    {round2(dsrTotals.receipt).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                  <td className="p-2 border border-[#163A63]"></td>
+                  <td className="p-2 border border-[#163A63] text-right text-[#BAE6FD] tabular-nums">
+                    {round2(dsrTotals.salesByMeter).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                  <td className="p-2 border border-[#163A63] text-right text-amber-300 tabular-nums">
+                    {round2(dsrTotals.pumpTest).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                  <td className="p-2 border border-[#163A63] text-right text-[#38BDF8] tabular-nums">
+                    {round2(dsrTotals.netSaleByMeter).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                  <td colSpan={showTank2Cols ? 10 : 8} className="p-2 border border-[#163A63]"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
       )}
 
@@ -236,7 +894,7 @@ export default function DsrAndDensity() {
                     </label>
                     <NumericInput
                       step="0.1"
-                      placeholder={isMs ? 'e.g. 730.0 (710–775)' : 'e.g. 825.0 (810–860)'}
+                      placeholder={isMs ? 'e.g. 730.0 (710–775)' : 'e.g. 823.0 (810–860)'}
                       value={observedDensity}
                       onChange={(val) => setObservedDensity(val)}
                       className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-mono font-bold outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20"
@@ -309,12 +967,12 @@ export default function DsrAndDensity() {
 
                   <button
                     type="button"
-                    disabled={isSaving || !calculation.isValid}
+                    disabled={isSavingDensity || !calculation.isValid}
                     onClick={handleSaveReading}
                     className="ml-auto bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs px-4 py-2 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>{isSaving ? 'Saving...' : 'Save Reading'}</span>
+                    <span>{isSavingDensity ? 'Saving...' : 'Save Reading'}</span>
                   </button>
                 </div>
               </div>
@@ -332,7 +990,7 @@ export default function DsrAndDensity() {
                 <span className="text-xs font-extrabold tracking-wide uppercase">
                   {isMs ? 'MS (Petrol) Result' : 'HSD (Diesel) Result'}
                 </span>
-                <span className="text-[11px] font-bold">ASTM D1250 • Table 53B</span>
+                <span className="text-[11px] font-bold">ASTM D1250-80 • Table 53B</span>
               </div>
 
               <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
@@ -353,7 +1011,7 @@ export default function DsrAndDensity() {
                   </div>
                   {calculation.isValid && (
                     <div className="text-[11px] font-mono font-semibold text-slate-600 mt-2">
-                      VCF: {calculation.vcf} &nbsp;|&nbsp; α₁₅: {calculation.alpha15} &nbsp;|&nbsp; Quick Check ({calculation.standardFactorCheck}): {calculation.quickCheckDensity.toFixed(1)} kg/m³
+                      HYC: {calculation.hyc} &nbsp;|&nbsp; VCF: {calculation.vcf} &nbsp;|&nbsp; α₁₅: {calculation.alpha15}
                     </div>
                   )}
                 </div>

@@ -1,24 +1,29 @@
 /**
- * ASTM D1250 / IS:1448 Table 53B — Generalized Petroleum Products Density @ 15°C Engine
- * Iterative thermal expansion convergence (K0 / rho15^2 + K1 / rho15).
+ * ASTM D1250-80 / IS:1448 Table 53B — Generalized Petroleum Products Density @ 15°C Engine
+ * Includes Soda-Lime Glass Hydrometer Thermal Expansion Correction (HYC) and
+ * all 4 official ASTM D1250-80 Table 53B K0 / K1 / A / B product bands.
  */
 
 export function getTable53BCoefficients(rho15) {
-  if (rho15 < 770.35) {
-    // Gasolines / Motor Spirit (MS)
-    return { K0: 346.4228, K1: 0.4388, band: 'Gasolines (< 770.35)' };
+  if (rho15 < 770.352) {
+    // Gasolines (MS Petrol)
+    return { k0: 346.4228, k1: 0.4388, a: 0, b: 0, band: 'Gasolines (< 770.352)' };
   }
-  if (rho15 < 838.31) {
-    // Transition / Middle Distillates / Light Gas Oils
-    return { K0: 594.5418, K1: 0, band: 'Transition / Gas Oil (770.35 – 838.31)' };
+  if (rho15 < 787.5195) {
+    // Transition band (alpha_15 = A + B / rho15^2)
+    return { k0: 0, k1: 0, a: -0.00336312, b: 2680.3206, band: 'Transition (770.352 – 787.5195)' };
   }
-  // Diesel / Heavy Gas Oils (HSD >= 838.31)
-  return { K0: 186.9696, K1: 0.4862, band: 'Fuel / Gas Oils (>= 838.31)' };
+  if (rho15 < 838.3127) {
+    // Jet fuels / Kerosene / Light HSD
+    return { k0: 594.5418, k1: 0, a: 0, b: 0, band: 'Jet / Light HSD (787.5195 – 838.3127)' };
+  }
+  // Fuel oils / Heavy HSD (>= 838.3127)
+  return { k0: 186.9696, k1: 0.4862, a: 0, b: 0, band: 'Fuel / Heavy HSD (>= 838.3127)' };
 }
 
 /**
  * Computes Density @ 15°C from observed hydrometer reading (kg/m³) and temperature (°C)
- * using ASTM D1250 / IS:1448 Table 53B iterative VCF convergence.
+ * using ASTM D1250-80 / IS:1448 Table 53B iterative VCF convergence with HYC.
  * Optionally compares against Invoice / Challan Density @ 15°C (±3.0 kg/m³ OMC tolerance).
  */
 export function calculateDensityAt15C({
@@ -38,6 +43,8 @@ export function calculateDensityAt15C({
       error: '',
       densityAt15: null,
       densityAt15Exact: null,
+      hyc: null,
+      correctedObsDensity: null,
       vcf: null,
       alpha15: null,
       standardFactorCheck: null,
@@ -54,6 +61,8 @@ export function calculateDensityAt15C({
       error: 'Observed hydrometer reading must be between 400 and 1200 kg/m³.',
       densityAt15: null,
       densityAt15Exact: null,
+      hyc: null,
+      correctedObsDensity: null,
       vcf: null,
       alpha15: null,
       standardFactorCheck: null,
@@ -70,6 +79,8 @@ export function calculateDensityAt15C({
       error: 'Temperature must be between 0.0 °C and 60.0 °C.',
       densityAt15: null,
       densityAt15Exact: null,
+      hyc: null,
+      correctedObsDensity: null,
       vcf: null,
       alpha15: null,
       standardFactorCheck: null,
@@ -81,16 +92,25 @@ export function calculateDensityAt15C({
   }
 
   const deltaT = temp - 15.0;
-  let rho15 = obs;
+  // Standard soda-lime glass hydrometer thermal expansion correction calibrated at 15°C
+  const hyc = 1 - 0.000023 * deltaT - 0.00000002 * deltaT * deltaT;
+  const correctedObsDensity = obs * hyc;
+
+  let rho15 = correctedObsDensity;
   let alpha15 = 0;
   let vcf = 1;
   let coeffInfo = getTable53BCoefficients(rho15);
 
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 60; i++) {
     coeffInfo = getTable53BCoefficients(rho15);
-    alpha15 = (coeffInfo.K0 / (rho15 * rho15)) + (coeffInfo.K1 / rho15);
+    if (coeffInfo.a !== 0 || coeffInfo.b !== 0) {
+      alpha15 = coeffInfo.a + coeffInfo.b / (rho15 * rho15);
+    } else {
+      alpha15 = coeffInfo.k0 / (rho15 * rho15) + coeffInfo.k1 / rho15;
+    }
+
     vcf = Math.exp(-alpha15 * deltaT * (1 + 0.8 * alpha15 * deltaT));
-    const rho15New = obs / vcf;
+    const rho15New = correctedObsDensity / vcf;
 
     if (!Number.isFinite(rho15New) || rho15New <= 0) {
       return {
@@ -100,23 +120,28 @@ export function calculateDensityAt15C({
       };
     }
 
-    if (Math.abs(rho15New - rho15) < 0.0001) {
+    if (Math.abs(rho15New - rho15) < 1e-6) {
       rho15 = rho15New;
       coeffInfo = getTable53BCoefficients(rho15);
-      alpha15 = (coeffInfo.K0 / (rho15 * rho15)) + (coeffInfo.K1 / rho15);
+      if (coeffInfo.a !== 0 || coeffInfo.b !== 0) {
+        alpha15 = coeffInfo.a + coeffInfo.b / (rho15 * rho15);
+      } else {
+        alpha15 = coeffInfo.k0 / (rho15 * rho15) + coeffInfo.k1 / rho15;
+      }
       vcf = Math.exp(-alpha15 * deltaT * (1 + 0.8 * alpha15 * deltaT));
       break;
     }
     rho15 = rho15New;
   }
 
-  const densityAt15 = Number(rho15.toFixed(1));
-  const densityAt15Exact = Number(rho15.toFixed(3));
+  // Standard half-up rounding to 0.1 kg/m³
+  const densityAt15 = Math.round(rho15 * 10) / 10;
+  const densityAt15Exact = Number(rho15.toFixed(4));
 
   // Standard OMC linear thermal reference check (0.0007 for MS, 0.0006 for HSD)
   const normProd = String(product || 'MS').toUpperCase().includes('HSD') ? 'HSD' : 'MS';
   const standardFactor = normProd === 'HSD' ? 0.0006 : 0.0007;
-  const quickCheckDensity = Number((obs / Math.exp(-standardFactor * deltaT)).toFixed(1));
+  const quickCheckDensity = Math.round((correctedObsDensity / Math.exp(-standardFactor * deltaT)) * 10) / 10;
 
   // Optional Challan Comparison (±3.0 kg/m³ Indian OMC statutory tolerance)
   const rawChallan = String(challanDensity ?? '').trim();
@@ -126,7 +151,7 @@ export function calculateDensityAt15C({
   let isWithinTolerance = null;
 
   if (rawChallan !== '' && Number.isFinite(challanVal) && challanVal > 0) {
-    variance = Number((densityAt15 - challanVal).toFixed(1));
+    variance = Math.round((densityAt15 - challanVal) * 10) / 10;
     isWithinTolerance = Math.abs(variance) <= 3.0;
     challanStatus = isWithinTolerance ? 'PASS (Within ±3.0 kg/m³)' : 'CHECK VARIANCE';
   }
@@ -135,8 +160,10 @@ export function calculateDensityAt15C({
     isValid: true,
     error: '',
     product: normProd,
-    observedDensity: Number(obs.toFixed(1)),
-    temperatureC: Number(temp.toFixed(1)),
+    observedDensity: Math.round(obs * 10) / 10,
+    temperatureC: Math.round(temp * 10) / 10,
+    hyc: Number(hyc.toFixed(6)),
+    correctedObsDensity: Number(correctedObsDensity.toFixed(3)),
     densityAt15,
     densityAt15Exact,
     vcf: Number(vcf.toFixed(5)),
@@ -144,7 +171,10 @@ export function calculateDensityAt15C({
     band: coeffInfo.band,
     standardFactorCheck: standardFactor,
     quickCheckDensity,
-    challanDensity: rawChallan !== '' && Number.isFinite(challanVal) && challanVal > 0 ? Number(challanVal.toFixed(1)) : null,
+    challanDensity:
+      rawChallan !== '' && Number.isFinite(challanVal) && challanVal > 0
+        ? Math.round(challanVal * 10) / 10
+        : null,
     variance,
     challanStatus,
     isWithinTolerance
