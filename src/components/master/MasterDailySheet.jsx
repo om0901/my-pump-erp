@@ -1776,15 +1776,17 @@ export default function MasterDailySheet() {
     if (e && e.stopPropagation) e.stopPropagation();
     try {
       const pList = Array.isArray(activePartiesList) ? activePartiesList : [];
+      const rowId = `jama-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      if (typeof markDirty === 'function') markDirty();
       setJamaEntries(prev => [
         ...(Array.isArray(prev) ? prev : []),
         {
-          id: Date.now() + Math.random(),
-          syncId: `jama-${Date.now()}-${Math.random()}`,
-          customerId: pList[0]?.id || 1,
-          customerName: pList[0]?.name || 'BK Patel Kheralu',
+          id: rowId,
+          syncId: rowId,
+          customerId: pList[0]?.id ?? '',
+          customerName: pList[0]?.name ?? '',
           paymentMode: 'Cash',
-          amount: 0,
+          amount: '',
           notes: 'Credit recovery'
         }
       ]);
@@ -1793,11 +1795,36 @@ export default function MasterDailySheet() {
     }
   };
 
-  const handleDeleteJamaRow = (idx, e) => {
+  const updateJamaRow = (rowKey, rowIdx, patch) => {
+    if (typeof markDirty === 'function') markDirty();
+    setJamaEntries((prev) => {
+      const safePrev = Array.isArray(prev) ? prev : [];
+      return safePrev.map((item, i) => {
+        const itemKey = item?.id ?? item?.syncId;
+        const isMatch =
+          rowKey !== undefined && rowKey !== null && itemKey !== undefined && itemKey !== null
+            ? String(itemKey) === String(rowKey)
+            : i === rowIdx;
+        return isMatch ? { ...item, ...patch } : item;
+      });
+    });
+  };
+
+  const handleDeleteJamaRow = (rowKey, rowIdx, e) => {
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
     try {
-      setJamaEntries(prev => (Array.isArray(prev) ? prev.filter((_, i) => i !== idx) : []));
+      if (typeof markDirty === 'function') markDirty();
+      setJamaEntries((prev) => {
+        const safePrev = Array.isArray(prev) ? prev : [];
+        return safePrev.filter((item, i) => {
+          const itemKey = item?.id ?? item?.syncId;
+          if (rowKey !== undefined && rowKey !== null && itemKey !== undefined && itemKey !== null) {
+            return String(itemKey) !== String(rowKey);
+          }
+          return i !== rowIdx;
+        });
+      });
     } catch (err) {
       console.error('Handled action error without reloading in handleDeleteJamaRow:', err);
     }
@@ -2325,6 +2352,23 @@ export default function MasterDailySheet() {
       const cloneObj = (v) => {
         try { return JSON.parse(JSON.stringify(v)); } catch { return v; }
       };
+      const normalizedJamaForSave = (Array.isArray(jamaEntries) ? jamaEntries : []).map((j, idx) => {
+        const stableId = j?.id ?? j?.syncId ?? `jama-${selectedDate}-${idx}`;
+        const matchedParty = (Array.isArray(activePartiesList) ? activePartiesList : []).find(
+          (c) =>
+            (j?.customerId !== undefined && j?.customerId !== null && j?.customerId !== '' && String(c.id) === String(j.customerId)) ||
+            (j?.customerName && String(c.name || '').trim().toLowerCase() === String(j.customerName).trim().toLowerCase())
+        );
+        return {
+          ...j,
+          id: stableId,
+          syncId: j?.syncId || stableId,
+          customerId: matchedParty?.id ?? j?.customerId ?? '',
+          customerName: matchedParty?.name ?? j?.customerName ?? '',
+          paymentMode: j?.paymentMode || 'Cash',
+          amount: parseFloat(j?.amount) || 0
+        };
+      });
       const shiftSnapshot = cloneObj({
         date: selectedDate,
         shiftType: activeShift,
@@ -2335,7 +2379,7 @@ export default function MasterDailySheet() {
         expenseEntries,
         otherIncomeEntries,
         debitEntries,
-        jamaEntries,
+        jamaEntries: normalizedJamaForSave,
         bankEntries,
         smartBalanceEntries,
         digitalPayEntries,
@@ -2689,7 +2733,7 @@ export default function MasterDailySheet() {
           nozzles,
           nozzleTotals,
           debitEntries,
-          jamaEntries,
+          jamaEntries: normalizedJamaForSave,
           otherIncomeEntries,
           expenseEntries,
           smartBalanceEntries,
@@ -2830,7 +2874,15 @@ export default function MasterDailySheet() {
         const det = String(el.deterministicId || el.id || '');
         const isSameDateDailySync =
           String(el.date || '').slice(0, 10) === selectedDate &&
-          (el.entrySource === 'daily_shift' || det.startsWith(`SYNC-`) || det.startsWith(`debit-daily-${selectedDate}`) || det.startsWith(`jama-daily-${selectedDate}`));
+          (
+            el.entrySource === 'daily_shift' ||
+            det.startsWith('SYNC-') ||
+            det.startsWith('jama-') ||
+            det.startsWith('live-jama-') ||
+            det.startsWith(`debit-daily-${selectedDate}`) ||
+            det.startsWith(`jama-daily-${selectedDate}`) ||
+            String(el.notes || '').includes(`Shift Recovery (${selectedDate})`)
+          );
         return !isSameDateDailySync;
       });
       const dateDebitLedgerRows = (Array.isArray(debitEntries) ? debitEntries : [])
@@ -2859,11 +2911,15 @@ export default function MasterDailySheet() {
             entrySource: 'daily_shift'
           };
         });
-      const dateJamaLedgerRows = (Array.isArray(jamaEntries) ? jamaEntries : [])
+      const dateJamaLedgerRows = normalizedJamaForSave
         .filter(j => (parseFloat(j?.amount) || 0) > 0)
         .map((j, idx) => {
-          const detId = j.syncId || `SYNC-C-${selectedDate}-${activeShift}-${j.id || idx}`;
-          const matchedParty = currentLedgerParties.find(c => (c.name || '').trim().toLowerCase() === (j.customerName || '').trim().toLowerCase());
+          const detId = `SYNC-C-${selectedDate}-${activeShift}-${j.id || j.syncId || idx}`;
+          const matchedParty = currentLedgerParties.find(
+            c =>
+              (j.customerId !== undefined && j.customerId !== null && j.customerId !== '' && String(c.id) === String(j.customerId)) ||
+              (c.name || '').trim().toLowerCase() === (j.customerName || '').trim().toLowerCase()
+          );
           return {
             id: detId,
             deterministicId: detId,
@@ -3872,25 +3928,42 @@ export default function MasterDailySheet() {
             </div>
 
             <div className="space-y-1.5">
-              {jamaEntries.map((j, idx) => (
-                <div key={j.id || j.syncId || `jama-${idx}`} className="p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
+              {(Array.isArray(jamaEntries) ? jamaEntries : []).map((j, idx) => {
+                const rowKey = j?.id ?? j?.syncId ?? null;
+                const matchedParty = activePartiesList.find(
+                  (c) =>
+                    (j?.customerId !== undefined && j?.customerId !== null && j?.customerId !== '' && String(c.id) === String(j.customerId)) ||
+                    (j?.customerName && String(c.name || '').trim().toLowerCase() === String(j.customerName).trim().toLowerCase())
+                );
+                const selectPartyVal = matchedParty
+                  ? String(matchedParty.id ?? matchedParty.name)
+                  : String(j?.customerId || j?.customerName || '');
+
+                return (
+                <div key={rowKey ?? `jama-${idx}`} className="p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
                   <div className="col-span-4">
                     <select
-                      value={j.customerId || (activePartiesList.find(c => c.name === j.customerName)?.id || activePartiesList[0]?.id || 1)}
+                      value={selectPartyVal}
                       onChange={(e) => {
-                        const updated = [...jamaEntries];
                         const selectedVal = e.target.value;
-                        const cust = activePartiesList.find(c => String(c.id) === String(selectedVal) || c.name === selectedVal);
-                        updated[idx].customerId = cust ? cust.id : selectedVal;
-                        updated[idx].customerName = cust ? cust.name : selectedVal;
-                        setJamaEntries(updated);
-                        if (syncCreditorPayment) syncCreditorPayment(updated);
+                        const cust = activePartiesList.find(
+                          c => String(c.id ?? c.name) === String(selectedVal) || String(c.name || '').trim().toLowerCase() === String(selectedVal).trim().toLowerCase()
+                        );
+                        updateJamaRow(rowKey, idx, {
+                          customerId: cust ? cust.id : selectedVal,
+                          customerName: cust ? cust.name : selectedVal
+                        });
                       }}
                       className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 font-semibold text-xs outline-none truncate cursor-pointer"
                     >
                       <option value="" disabled className="bg-white text-slate-900">Select Party Name...</option>
+                      {!matchedParty && j?.customerName && (
+                        <option value={selectPartyVal} className="bg-white text-slate-900">
+                          {j.customerName}
+                        </option>
+                      )}
                       {activePartiesList.map(cust => (
-                        <option key={cust.id || cust.name} value={cust.id || cust.name} className="bg-white text-slate-900">
+                        <option key={cust.id || cust.name} value={String(cust.id ?? cust.name)} className="bg-white text-slate-900">
                           {cust.name} {cust.village ? `(${cust.village})` : ''}
                         </option>
                       ))}
@@ -3898,12 +3971,9 @@ export default function MasterDailySheet() {
                   </div>
                   <div className="col-span-4">
                     <select
-                      value={j.paymentMode}
+                      value={j?.paymentMode || 'Cash'}
                       onChange={(e) => {
-                        const updated = [...jamaEntries];
-                        updated[idx].paymentMode = e.target.value;
-                        setJamaEntries(updated);
-                        if (syncCreditorPayment) syncCreditorPayment(updated);
+                        updateJamaRow(rowKey, idx, { paymentMode: e.target.value });
                       }}
                       className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 font-semibold text-xs outline-none cursor-pointer"
                     >
@@ -3915,19 +3985,22 @@ export default function MasterDailySheet() {
                   <div className="col-span-3">
                     <NumericInput
                       placeholder="₹ 0.00"
-                      value={j.amount}
+                      value={j?.amount ?? ''}
                       onChange={(val) => {
-                        const updated = [...jamaEntries];
-                        updated[idx].amount = parseFloat(val) || 0;
-                        setJamaEntries(updated);
-                        if (syncCreditorPayment) syncCreditorPayment(updated);
+                        updateJamaRow(rowKey, idx, { amount: val === '' ? '' : val });
+                      }}
+                      onBlur={() => {
+                        const rawAmt = j?.amount;
+                        if (rawAmt === '' || rawAmt === null || rawAmt === undefined) return;
+                        const numAmt = parseFloat(rawAmt);
+                        updateJamaRow(rowKey, idx, { amount: Number.isFinite(numAmt) ? numAmt : 0 });
                       }}
                       className="w-full bg-white border border-slate-300 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500 rounded px-2 py-1 font-mono text-xs font-bold text-emerald-700 outline-none text-right tabular-nums"
                     />
                   </div>
                   <div className="col-span-1 text-center">
                     <button type="button"
-                      onClick={(e) => handleDeleteJamaRow(idx, e)}
+                      onClick={(e) => handleDeleteJamaRow(rowKey, idx, e)}
                       className="p-1 rounded bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                       title="Remove Crediter Entry"
                     >
@@ -3935,7 +4008,8 @@ export default function MasterDailySheet() {
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

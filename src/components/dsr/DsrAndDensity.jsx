@@ -170,26 +170,39 @@ export default function DsrAndDensity() {
 
   const handleToggleTank2 = async () => {
     const nextVisible = !showTank2Cols;
-    let computedNextMap = null;
+    const baseMap =
+      localDsrMapRef.current && typeof localDsrMapRef.current === 'object' && !Array.isArray(localDsrMapRef.current)
+        ? localDsrMapRef.current
+        : {};
+    const baseVis =
+      baseMap.__tank2Visible && typeof baseMap.__tank2Visible === 'object'
+        ? baseMap.__tank2Visible
+        : {};
+    const nextMap = {
+      ...baseMap,
+      __tank2Visible: {
+        ...baseVis,
+        [dsrProduct]: nextVisible
+      }
+    };
+    localDsrMapRef.current = nextMap;
     setLocalDsrMap((prev) => {
       const safePrev = prev && typeof prev === 'object' && !Array.isArray(prev) ? prev : {};
       const prevVis =
         safePrev.__tank2Visible && typeof safePrev.__tank2Visible === 'object'
           ? safePrev.__tank2Visible
           : {};
-      computedNextMap = {
+      const updated = {
         ...safePrev,
         __tank2Visible: {
           ...prevVis,
           [dsrProduct]: nextVisible
         }
       };
-      localDsrMapRef.current = computedNextMap;
-      return computedNextMap;
+      localDsrMapRef.current = updated;
+      return updated;
     });
-    if (computedNextMap) {
-      await updateDsrRecords(computedNextMap, { syncCloud: true });
-    }
+    await updateDsrRecords(nextMap, { syncCloud: true });
   };
 
   // Sequential Day 1..31 DSR Computation matching D S R.xlsx formulas 1:1
@@ -308,7 +321,9 @@ export default function DsrAndDensity() {
           : {};
       const nextRow = Object.assign({}, safeRow, { [field]: val ?? '' });
       const nextSheet = Object.assign({}, safeSheet, { [dayKey]: nextRow });
-      return Object.assign({}, safePrev, { [targetSheetKey]: nextSheet });
+      const nextMap = Object.assign({}, safePrev, { [targetSheetKey]: nextSheet });
+      localDsrMapRef.current = nextMap;
+      return nextMap;
     });
   };
 

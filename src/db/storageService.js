@@ -749,6 +749,7 @@ export async function syncDailyEntryToModules(shiftDate, shiftType, dailyData) {
           !el.entrySource ||
           det.startsWith(`debit-daily-${activeDate}`) ||
           det.startsWith(`jama-daily-${activeDate}`) ||
+          det.startsWith('jama-') ||
           det.startsWith(`SYNC-`)
         ) {
           await db.ledgerEntries.delete(el.id);

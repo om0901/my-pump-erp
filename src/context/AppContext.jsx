@@ -337,7 +337,7 @@ export function AppProvider({ children }) {
         else if (mode.includes('UPI')) displayMode = 'UPI';
 
         return {
-          id: `live-jama-${j.customerId || j.customerName}-${idx}`,
+          id: `live-jama-${j.id || j.syncId || `${j.customerId || j.customerName}-${idx}`}`,
           customerId: j.customerId,
           partyId: j.customerId,
           customerName: j.customerName,
@@ -2124,7 +2124,13 @@ export function AppProvider({ children }) {
         setLubricants(deepClone(sanitizedLubeList));
 
         const jamaList = exactSnapshot.sectionC_Crediters || exactSnapshot.secC || exactSnapshot.jamaEntries || exactSnapshot.customer_transactions?.sectionC_jamaRecoveries;
-        setJamaEntries(Array.isArray(jamaList) ? deepClone(jamaList) : []);
+        const normalizedJamaList = Array.isArray(jamaList)
+          ? deepClone(jamaList).map((j, idx) => {
+              const rowId = j?.id ?? j?.syncId ?? `jama-load-${targetDate}-${idx}`;
+              return { ...j, id: rowId, syncId: j?.syncId || rowId };
+            })
+          : [];
+        setJamaEntries(normalizedJamaList);
 
         const incList = exactSnapshot.sectionD_OtherIncome || exactSnapshot.secD || exactSnapshot.otherIncomeEntries || exactSnapshot.digital_settlements?.otherIncomeEntries;
         setOtherIncomeEntries(Array.isArray(incList) ? deepClone(incList) : []);
@@ -2231,7 +2237,14 @@ export function AppProvider({ children }) {
         setExpenseEntries(Array.isArray(expRecs) ? deepClone(expRecs) : []);
         setOtherIncomeEntries(Array.isArray(incRecs) ? deepClone(incRecs) : []);
         setBankEntries(Array.isArray(bankRecs) ? deepClone(bankRecs) : []);
-        setJamaEntries(Array.isArray(jamaRecs) ? deepClone(jamaRecs) : []);
+        setJamaEntries(
+          Array.isArray(jamaRecs)
+            ? deepClone(jamaRecs).map((j, idx) => {
+                const rowId = j?.id ?? j?.syncId ?? `jama-db-${targetDate}-${idx}`;
+                return { ...j, id: rowId, syncId: j?.syncId || rowId };
+              })
+            : []
+        );
         setDebitEntries(Array.isArray(debitRecs) ? deepClone(debitRecs) : []);
         if (cashRec) {
           setDenominations({
