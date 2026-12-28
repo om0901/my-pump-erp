@@ -90,12 +90,18 @@ export default function CashDenominationModal({
   };
 
   const handleTitleChange = (id, newTitle) => {
-    setCashCounters(prev => prev.map(c => {
-      if (c.id === id) {
-        return { ...c, title: newTitle || 'Counter' };
-      }
-      return c;
-    }));
+    setCashCounters(prev => prev.map(c => (c.id === id ? { ...c, title: newTitle ?? '' } : c)));
+  };
+
+  const handleTitleBlur = (id) => {
+    setCashCounters(prev =>
+      prev.map((c, idx) => {
+        if (c.id !== id) return c;
+        const trimmed = String(c.title ?? '').trim();
+        return { ...c, title: trimmed || `Counter ${idx + 1}` };
+      })
+    );
+    setEditingTitleId(null);
   };
 
   const handleResetActive = () => {
@@ -135,6 +141,13 @@ export default function CashDenominationModal({
       aggregatedNotes.n5 += parseFloat(n.n5) || 0;
       aggregatedNotes.coins += parseFloat(n.coins) || 0;
     });
+
+    setCashCounters(prev =>
+      prev.map((c, idx) => ({
+        ...c,
+        title: String(c.title ?? '').trim() || `Counter ${idx + 1}`
+      }))
+    );
 
     if (onApply) {
       onApply(aggregatedNotes, grandTotalCash);
@@ -190,15 +203,21 @@ export default function CashDenominationModal({
                     <input
                       type="text"
                       autoFocus
-                      value={counter.title}
+                      value={counter.title ?? ''}
+                      onClick={(e) => e.stopPropagation()}
                       onChange={(e) => handleTitleChange(counter.id, e.target.value)}
-                      onBlur={() => setEditingTitleId(null)}
-                      onKeyDown={(e) => e.key === 'Enter' && setEditingTitleId(null)}
+                      onBlur={() => handleTitleBlur(counter.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleTitleBlur(counter.id);
+                        }
+                      }}
                       className="bg-white text-slate-900 px-1.5 py-0.5 rounded text-xs font-semibold outline-none w-24 border border-sky-300"
                     />
                   ) : (
                     <span className="flex items-center gap-1.5">
-                      <span>{counter.title}</span>
+                      <span>{counter.title || 'Counter'}</span>
                       <button type="button"
                         onClick={(e) => {
                           e.stopPropagation();
