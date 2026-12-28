@@ -121,6 +121,9 @@ export default function MasterDailySheet() {
     updatePumpExpenseCategories = () => {},
     otherIncomeRegister = [],
     updateOtherIncomeRegister,
+    testingsEntries = [],
+    updateTestingsEntries,
+    testingsShowSpeed = false,
     bankDigitalLedger = { upi: [], atm: [], smartMoney: [] },
     updateBankDigitalLedger,
     hasUnsavedChanges,
@@ -717,6 +720,20 @@ export default function MasterDailySheet() {
     return val !== undefined && val !== '' && !Number.isNaN(Number(val)) ? Number(val) : 0;
   };
 
+  const normalizeTestingFuelType = (val) => {
+    const s = String(val || '').trim().toLowerCase();
+    if (s.includes('speed') || s.includes('xp')) return 'Speed (Petrol)';
+    if (s.includes('ms') || s.includes('petrol')) return 'MS (Petrol)';
+    return 'HSD (Diesel)';
+  };
+
+  const getTestingFuelRate = (fuelType) => {
+    const norm = normalizeTestingFuelType(fuelType);
+    if (norm === 'HSD (Diesel)') return Number(getFuelRate('HSD Diesel')) || 0;
+    if (norm === 'Speed (Petrol)') return Number(getFuelRate('Speed Petrol')) || 0;
+    return Number(getFuelRate('MS Petrol')) || 0;
+  };
+
   const handleRateChange = (fuelKey, rawValue) => {
     // Allow empty string while typing so user can clear and type 0
     if (rawValue === '') {
@@ -969,6 +986,34 @@ export default function MasterDailySheet() {
     });
     if (changed) {
       setDebitEntries(updated);
+    }
+  }, [rates]);
+
+  // Recalculate Testings row amounts automatically whenever fuel rates update
+  useEffect(() => {
+    if (!Array.isArray(expenseEntries) || expenseEntries.length === 0) return;
+    let changed = false;
+    const updated = expenseEntries.map((row) => {
+      if (row?.category !== 'Testings') return row;
+      const fType = normalizeTestingFuelType(row.fuelType || row.description);
+      const activeRate = Number(getTestingFuelRate(fType)) || 0;
+      const hasLitres = row.litres !== undefined && row.litres !== null && String(row.litres).trim() !== '';
+      const litresNum = parseFloat(row.litres) || 0;
+      const nextAmt = hasLitres ? Number((litresNum * activeRate).toFixed(2)) : '';
+      if (Number(row.rate) !== activeRate || (hasLitres && Number(row.amount) !== nextAmt)) {
+        changed = true;
+        return {
+          ...row,
+          fuelType: fType,
+          rate: activeRate,
+          amount: nextAmt,
+          description: hasLitres ? `${fType} (${litresNum} L)` : `${fType} Testing`
+        };
+      }
+      return row;
+    });
+    if (changed) {
+      setExpenseEntries(updated);
     }
   }, [rates]);
 
@@ -1964,11 +2009,41 @@ export default function MasterDailySheet() {
     }
   };
 
-  const handleDeleteExpenseRow = (idx, e) => {
+  const updateExpenseRow = (rowKey, rowIdx, patchOrFn) => {
+    if (typeof markDirty === 'function') markDirty();
+    setExpenseEntries((prev) => {
+      const safePrev = Array.isArray(prev) ? prev : [];
+      return safePrev.map((item, i) => {
+        const itemKey = item?.id;
+        const isMatch =
+          rowKey !== undefined && rowKey !== null && itemKey !== undefined && itemKey !== null
+            ? String(itemKey) === String(rowKey)
+            : i === rowIdx;
+        if (!isMatch) return item;
+        const patch = typeof patchOrFn === 'function' ? patchOrFn(item) : patchOrFn;
+        return { ...item, ...patch };
+      });
+    });
+  };
+
+  const handleDeleteExpenseRow = (rowKeyOrIdx, maybeEvent, maybeRowIdx) => {
+    const e = typeof rowKeyOrIdx === 'number' ? maybeEvent : maybeEvent;
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
     try {
-      setExpenseEntries(prev => (Array.isArray(prev) ? prev.filter((_, i) => i !== idx) : []));
+      if (typeof markDirty === 'function') markDirty();
+      setExpenseEntries((prev) => {
+        const safePrev = Array.isArray(prev) ? prev : [];
+        if (typeof maybeRowIdx === 'number' || typeof rowKeyOrIdx !== 'number') {
+          return safePrev.filter((item, i) => {
+            if (rowKeyOrIdx !== undefined && rowKeyOrIdx !== null && item?.id !== undefined && item?.id !== null) {
+              return String(item.id) !== String(rowKeyOrIdx);
+            }
+            return i !== maybeRowIdx;
+          });
+        }
+        return safePrev.filter((_, i) => i !== rowKeyOrIdx);
+      });
     } catch (err) {
       console.error('Handled action error without reloading in handleDeleteExpenseRow:', err);
     }
@@ -2973,6 +3048,43 @@ export default function MasterDailySheet() {
         await updateOtherIncomeRegister(syncedOtherIncomeRegister, { syncCloud: false });
       }
 
+      // Sync date-wise Testings rows (Rojmel Daily Expenses -> Testings) into pump_station_data
+      const existingTestingsList = Array.isArray(testingsEntries) ? testingsEntries : [];
+      const preservedOtherTestings = existingTestingsList.filter((item) => {
+        if (!item) return false;
+        const isSameDateDaily =
+          String(item.date || '').slice(0, 10) === selectedDate &&
+          (item.fromDailyShift || item.entrySource === 'daily_shift' || String(item.id || '').startsWith(`test-shift-${selectedDate}`));
+        return !isSameDateDaily;
+      });
+      const currentDateTestingRows = (Array.isArray(expenseEntries) ? expenseEntries : [])
+        .filter((e) => e?.category === 'Testings' && ((parseFloat(e?.litres) || 0) > 0 || (parseFloat(e?.amount) || 0) > 0))
+        .map((e, idx) => {
+          const fType = normalizeTestingFuelType(e.fuelType || e.description);
+          const lVal = parseFloat(e.litres) || 0;
+          const activeRate = Number(getTestingFuelRate(fType)) || parseFloat(e.rate) || 0;
+          const amtVal = parseFloat(e.amount) || Number((lVal * activeRate).toFixed(2));
+          return {
+            id: `test-shift-${selectedDate}-${activeShift}-${e.id ?? idx}`,
+            sourceId: e.id ?? idx,
+            date: selectedDate,
+            shiftId: activeShift,
+            fuelType: fType,
+            litres: lVal,
+            rate: activeRate,
+            amount: amtVal,
+            remarks: e.remarks || e.description || `${fType} Testing (${lVal} L)`,
+            fromDailyShift: true,
+            entrySource: 'daily_shift'
+          };
+        });
+      const syncedTestingsEntries = [...currentDateTestingRows, ...preservedOtherTestings].sort((a, b) =>
+        String(b?.date || '').localeCompare(String(a?.date || ''))
+      );
+      if (typeof updateTestingsEntries === 'function') {
+        await updateTestingsEntries(syncedTestingsEntries, { syncCloud: false });
+      }
+
       // Sync date-wise Bank Digital Ledger (UPI, ATM, Smart Money) — preserves all other dates
       const prevDigital = bankDigitalLedger && typeof bankDigitalLedger === 'object' ? bankDigitalLedger : { upi: [], atm: [], smartMoney: [] };
       const filterOtherDatesDaily = (list, prefix) =>
@@ -3112,6 +3224,8 @@ export default function MasterDailySheet() {
             dailyRecords: updatedDateRecordsMap,
             pdfArchive: latestPdfArchiveForCloud,
             otherIncomeRegister: syncedOtherIncomeRegister,
+            testingsEntries: syncedTestingsEntries,
+            testingsShowSpeed: Boolean(testingsShowSpeed),
             bankDigitalLedger: syncedBankDigitalLedger,
             bankAccountsMaster: syncedBankAccountsMaster,
             bankHisab: syncedBankAccountsMaster,
@@ -3138,6 +3252,8 @@ export default function MasterDailySheet() {
               ushinaDirectory: syncedUshinaForCloud,
               pumpExpenses: syncedPumpExpensesForCloud,
               otherIncomeEntries: syncedOtherIncomeRegister,
+              testingsEntries: syncedTestingsEntries,
+              testingsShowSpeed: Boolean(testingsShowSpeed),
               bankHisabDigital: syncedBankDigitalLedger,
               tankConfigs,
               mpdConfig: activeMpdConfigsForCloud,
@@ -4565,55 +4681,126 @@ export default function MasterDailySheet() {
             </div>
 
             <div className="space-y-1.5">
-              {expenseEntries.map((e, idx) => {
+              {(Array.isArray(expenseEntries) ? expenseEntries : []).map((e, idx) => {
                 const partyList = staffHisabAccountsList;
+                const isTestings = e.category === 'Testings';
                 const isStaffHisab = e.category === 'Staff Hisab' || e.category === 'Ushina Khata' || e.category === 'Ushina';
                 const isOtherExp = e.category === 'Other Expenses' || e.category === 'Other Expense';
                 const currentDesc = e.description || (isStaffHisab ? (partyList[0]?.name || '') : (isOtherExp ? '' : (pumpExpenseCategories[0]?.name || '')));
+                const currentTestingFuel = normalizeTestingFuelType(e.fuelType || e.description);
+                const speedRateAvailable = (Number(getFuelRate('Speed Petrol')) || 0) > 0;
+                const showSpeedOption = Boolean(testingsShowSpeed || speedRateAvailable || currentTestingFuel === 'Speed (Petrol)');
 
                 return (
                   <div key={e.id || `exp-${idx}`} className="p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 text-xs items-center">
-                    {/* Column 1: EXPENSES CATEGORY (3 Options: Daily Pump Expenses, Staff Hisab, Other Expenses) */}
+                    {/* Column 1: EXPENSES CATEGORY (4 Options: Daily Pump Expenses, Staff Hisab, Other Expenses, Testings) */}
                     <div className="col-span-4">
                       <select
-                        value={isOtherExp ? 'Other Expenses' : (isStaffHisab ? 'Staff Hisab' : 'Daily Pump Expenses')}
+                        value={isTestings ? 'Testings' : (isOtherExp ? 'Other Expenses' : (isStaffHisab ? 'Staff Hisab' : 'Daily Pump Expenses'))}
                         onChange={(val) => {
                           const newCat = val.target.value;
-                          const updated = [...expenseEntries];
+                          if (newCat === 'Testings') {
+                            const defFuel = 'HSD (Diesel)';
+                            const defRate = Number(getTestingFuelRate(defFuel)) || 0;
+                            updateExpenseRow(e.id, idx, {
+                              category: 'Testings',
+                              fuelType: defFuel,
+                              litres: '',
+                              rate: defRate,
+                              amount: '',
+                              description: `${defFuel} Testing`,
+                              staffId: null
+                            });
+                            return;
+                          }
                           const firstStaff = partyList[0];
                           const defaultDesc = newCat === 'Staff Hisab'
                             ? (firstStaff?.name || '')
                             : (newCat === 'Other Expenses' ? '' : (pumpExpenseCategories[0]?.name || ''));
-                          updated[idx] = {
-                            ...updated[idx],
+                          updateExpenseRow(e.id, idx, {
                             category: newCat,
                             description: defaultDesc,
+                            fuelType: undefined,
+                            litres: undefined,
+                            rate: undefined,
                             staffId: newCat === 'Staff Hisab' ? (firstStaff?.staffId || firstStaff?.id || null) : null
-                          };
-                          setExpenseEntries(updated);
+                          });
                         }}
                         className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 text-xs outline-none cursor-pointer font-semibold"
                       >
                         <option value="Daily Pump Expenses" className="bg-white text-slate-900">Daily Pump Expenses</option>
                         <option value="Staff Hisab" className="bg-white text-slate-900">Staff Hisab</option>
                         <option value="Other Expenses" className="bg-white text-slate-900">Other Expenses</option>
+                        <option value="Testings" className="bg-white text-slate-900">Testings</option>
                       </select>
                     </div>
 
-                    {/* Column 2: DESCRIPTION / REMARKS (Dynamic Secondary Dropdown / Text Input) */}
+                    {/* Column 2: DESCRIPTION / REMARKS (OR Conditional Fuel Sub-Category + Litres STRICTLY for Testings) */}
                     <div className="col-span-4">
-                      {isOtherExp ? (
+                      {isTestings ? (
+                        <div className="grid grid-cols-12 gap-1.5 items-center">
+                          <div className="col-span-7">
+                            <select
+                              value={currentTestingFuel}
+                              onChange={(ev) => {
+                                const nextFuel = ev.target.value;
+                                updateExpenseRow(e.id, idx, (prevRow) => {
+                                  const activeRate = Number(getTestingFuelRate(nextFuel)) || 0;
+                                  const rawL = prevRow?.litres;
+                                  const hasL = rawL !== undefined && rawL !== null && String(rawL).trim() !== '';
+                                  const litresNum = parseFloat(rawL) || 0;
+                                  const computedAmount = hasL ? Number((litresNum * activeRate).toFixed(2)) : '';
+                                  return {
+                                    fuelType: nextFuel,
+                                    rate: activeRate,
+                                    amount: computedAmount,
+                                    description: hasL ? `${nextFuel} (${litresNum} L)` : `${nextFuel} Testing`
+                                  };
+                                });
+                              }}
+                              className="w-full bg-white border border-slate-300 rounded px-1.5 py-1 text-slate-900 text-xs outline-none cursor-pointer font-semibold"
+                              title="Select Testing Fuel Type"
+                            >
+                              <option value="HSD (Diesel)" className="bg-white text-slate-900">HSD (Diesel)</option>
+                              <option value="MS (Petrol)" className="bg-white text-slate-900">MS (Petrol)</option>
+                              {showSpeedOption && (
+                                <option value="Speed (Petrol)" className="bg-white text-slate-900">Speed (Petrol)</option>
+                              )}
+                            </select>
+                          </div>
+                          <div className="col-span-5 relative">
+                            <NumericInput
+                              step="0.01"
+                              placeholder="Litres (L)"
+                              value={e.litres ?? ''}
+                              onChange={(val) => {
+                                updateExpenseRow(e.id, idx, (prevRow) => {
+                                  const fType = normalizeTestingFuelType(prevRow?.fuelType || prevRow?.description);
+                                  const activeRate = Number(getTestingFuelRate(fType)) || 0;
+                                  const isBlank = val === '' || val === null || val === undefined;
+                                  const litresNum = parseFloat(val) || 0;
+                                  const computedAmount = isBlank ? '' : Number((litresNum * activeRate).toFixed(2));
+                                  return {
+                                    fuelType: fType,
+                                    litres: isBlank ? '' : val,
+                                    rate: activeRate,
+                                    amount: computedAmount,
+                                    description: isBlank ? `${fType} Testing` : `${fType} (${litresNum} L)`
+                                  };
+                                });
+                              }}
+                              className="w-full bg-white border border-slate-300 focus:border-[#0284C7] rounded px-1.5 py-1 font-mono text-xs font-bold text-slate-900 outline-none text-right tabular-nums"
+                              title="Enter Testing Litres (L)"
+                            />
+                          </div>
+                        </div>
+                      ) : isOtherExp ? (
                         <input
                           type="text"
                           placeholder="Enter expense description / remarks..."
                           value={e.description || ''}
                           onChange={(val) => {
-                            const updated = [...expenseEntries];
-                            updated[idx] = {
-                              ...updated[idx],
-                              description: val.target.value
-                            };
-                            setExpenseEntries(updated);
+                            updateExpenseRow(e.id, idx, { description: val.target.value });
                           }}
                           className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 font-medium text-xs outline-none focus:border-[#0284C7]"
                         />
@@ -4623,13 +4810,10 @@ export default function MasterDailySheet() {
                           onChange={(val) => {
                             const selectedDesc = val.target.value;
                             const selectedStaff = isStaffHisab ? partyList.find(p => p.name === selectedDesc) : null;
-                            const updated = [...expenseEntries];
-                            updated[idx] = {
-                              ...updated[idx],
+                            updateExpenseRow(e.id, idx, {
                               description: selectedDesc,
                               staffId: isStaffHisab ? (selectedStaff?.staffId || selectedStaff?.id || null) : null
-                            };
-                            setExpenseEntries(updated);
+                            });
                           }}
                           className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-slate-900 text-xs outline-none cursor-pointer font-semibold"
                         >
@@ -4669,14 +4853,14 @@ export default function MasterDailySheet() {
                     <div className="col-span-3">
                       <NumericInput
                         placeholder="₹ 0.00"
-                        value={e.amount}
+                        value={e.amount ?? ''}
                         onChange={(val) => {
-                          const updated = [...expenseEntries];
-                          updated[idx] = {
-                            ...updated[idx],
-                            amount: parseFloat(val) || 0
-                          };
-                          setExpenseEntries(updated);
+                          updateExpenseRow(e.id, idx, { amount: val === '' ? '' : val });
+                        }}
+                        onBlur={() => {
+                          if (e.amount === '' || e.amount === null || e.amount === undefined) return;
+                          const num = parseFloat(e.amount);
+                          updateExpenseRow(e.id, idx, { amount: Number.isFinite(num) ? Number(num.toFixed(2)) : 0 });
                         }}
                         className="w-full bg-white border border-slate-300 focus:border-rose-500 rounded px-2 py-1 font-mono text-xs font-bold text-rose-700 outline-none text-right tabular-nums"
                       />
@@ -4685,7 +4869,7 @@ export default function MasterDailySheet() {
                     {/* Column 4: ACTION */}
                     <div className="col-span-1 text-center">
                       <button type="button"
-                        onClick={(e) => handleDeleteExpenseRow(idx, e)}
+                        onClick={(ev) => handleDeleteExpenseRow(e.id, ev, idx)}
                         className="p-1 rounded bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                         title="Remove Expense"
                       >

@@ -26,7 +26,9 @@ import {
   Banknote,
   DollarSign,
   FileText,
-  TrendingUp
+  TrendingUp,
+  FlaskConical,
+  Droplets
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -167,6 +169,11 @@ export default function ExpenseTracker() {
     otherIncomeEntries = [],
     otherIncomeRegister = [],
     updateOtherIncomeRegister = () => {},
+    testingsEntries = [],
+    updateTestingsEntries = async () => ({ success: true }),
+    testingsShowSpeed = false,
+    updateTestingsShowSpeed = async () => ({ success: true }),
+    rates = {},
     recordsByDate = {}
   } = useApp();
   const [loading, setLoading] = useState(true);
@@ -217,6 +224,17 @@ export default function ExpenseTracker() {
   const [otherIncCategory, setOtherIncCategory] = useState('Other Income');
   const [otherIncAmount, setOtherIncAmount] = useState('');
   const [otherIncRemarks, setOtherIncRemarks] = useState('');
+
+  // --- TAB 5: TESTINGS STATE ---
+  const [testingsSearch, setTestingsSearch] = useState('');
+  const [testingsDateFilter, setTestingsDateFilter] = useState('');
+  const [testingsFuelFilter, setTestingsFuelFilter] = useState('ALL');
+  const [showTestingModal, setShowTestingModal] = useState(false);
+  const [testingDate, setTestingDate] = useState(selectedDate || getYesterdayISO());
+  const [testingFuelType, setTestingFuelType] = useState('HSD (Diesel)');
+  const [testingLitres, setTestingLitres] = useState('');
+  const [testingRate, setTestingRate] = useState('');
+  const [testingRemarks, setTestingRemarks] = useState('');
 
   // Common Modals State
   const [showNewAccountModal, setShowNewAccountModal] = useState(false);
@@ -1457,6 +1475,227 @@ export default function ExpenseTracker() {
     }
   };
 
+  // --- TAB 5: TESTINGS COMPUTATIONS & HANDLERS (DATE-WISE SYNC FROM ROJMEL + CLOUD) ---
+  const normalizeTestingFuel = (val) => {
+    const s = String(val || '').trim().toLowerCase();
+    if (s.includes('speed') || s.includes('xp')) return 'Speed (Petrol)';
+    if (s.includes('ms') || s.includes('petrol')) return 'MS (Petrol)';
+    return 'HSD (Diesel)';
+  };
+
+  const getActiveRateForTestingFuel = (fuelType) => {
+    const norm = normalizeTestingFuel(fuelType);
+    const r = rates || {};
+    if (norm === 'HSD (Diesel)') return Number(r['High Speed Diesel']) || 0;
+    if (norm === 'Speed (Petrol)') return Number(r['Speed Petrol'] ?? r['XP Premium Petrol']) || 0;
+    return Number(r['Motor Spirit (Petrol)']) || 0;
+  };
+
+  const effectiveTestings = useMemo(() => {
+    const persisted = Array.isArray(testingsEntries) ? testingsEntries : [];
+
+    const liveItems = (Array.isArray(expenseEntries) ? expenseEntries : [])
+      .filter((item) => item?.category === 'Testings' && ((parseFloat(item?.litres) || 0) > 0 || (parseFloat(item?.amount) || 0) > 0))
+      .map((item, idx) => {
+        const fType = normalizeTestingFuel(item?.fuelType || item?.description);
+        const lVal = parseFloat(item?.litres) || 0;
+        const rVal = parseFloat(item?.rate) || getActiveRateForTestingFuel(fType);
+        const amtVal = parseFloat(item?.amount) || Number((lVal * rVal).toFixed(2));
+        return {
+          id: `live-test-${item?.id || idx}`,
+          sourceId: item?.id ?? idx,
+          date: selectedDate,
+          fuelType: fType,
+          litres: lVal,
+          rate: rVal,
+          amount: amtVal,
+          remarks: String(item?.remarks || item?.description || `${fType} Testing (${lVal} L)`).trim(),
+          entrySource: 'daily_shift',
+          isLive: true
+        };
+      });
+
+    const persistedNorm = persisted.map((item, idx) => ({
+      id: item?.id || `test-saved-${idx}`,
+      sourceId: item?.sourceId,
+      date: item?.date || selectedDate,
+      fuelType: normalizeTestingFuel(item?.fuelType || item?.description),
+      litres: parseFloat(item?.litres) || 0,
+      rate: parseFloat(item?.rate) || 0,
+      amount: parseFloat(item?.amount) || 0,
+      remarks: String(item?.remarks || item?.description || '-').trim(),
+      entrySource: item?.entrySource || 'manual',
+      fromDailyShift: Boolean(item?.fromDailyShift),
+      isLive: false
+    }));
+
+    const historicalFallback = [];
+    if (recordsByDate && typeof recordsByDate === 'object') {
+      Object.entries(recordsByDate).forEach(([dateKey, dateNode]) => {
+        if (!dateKey || dateKey === selectedDate) return;
+        ['dayShift', 'nightShift'].forEach((shiftKey) => {
+          const shiftData = dateNode?.[shiftKey];
+          const entries = Array.isArray(shiftData?.expenseEntries) ? shiftData.expenseEntries : [];
+          entries.forEach((item, idx) => {
+            if (item?.category !== 'Testings') return;
+            const lVal = parseFloat(item?.litres) || 0;
+            const amtVal = parseFloat(item?.amount) || 0;
+            if (lVal <= 0 && amtVal <= 0) return;
+            const fType = normalizeTestingFuel(item?.fuelType || item?.description);
+            const rVal = parseFloat(item?.rate) || 0;
+            historicalFallback.push({
+              id: `hist-test-${dateKey}-${shiftKey}-${item?.id || idx}`,
+              sourceId: item?.id ?? idx,
+              date: dateKey,
+              fuelType: fType,
+              litres: lVal,
+              rate: rVal,
+              amount: amtVal,
+              remarks: String(item?.remarks || item?.description || `${fType} Testing (${lVal} L)`).trim(),
+              entrySource: 'historical_record',
+              isLive: false,
+              isHistoricalFallback: true
+            });
+          });
+        });
+      });
+    }
+
+    return mergeDeduplicatedEntries(persistedNorm, liveItems, historicalFallback);
+  }, [testingsEntries, expenseEntries, recordsByDate, selectedDate, rates]);
+
+  const hasAnySpeedTesting = useMemo(
+    () => effectiveTestings.some((item) => item.fuelType === 'Speed (Petrol)'),
+    [effectiveTestings]
+  );
+
+  const filteredTestings = useMemo(() => {
+    return effectiveTestings.filter((item) => {
+      if (testingsDateFilter && String(item.date || '').slice(0, 10) !== testingsDateFilter) return false;
+      if (testingsFuelFilter !== 'ALL' && item.fuelType !== testingsFuelFilter) return false;
+      if (!testingsSearch.trim()) return true;
+      const q = testingsSearch.toLowerCase();
+      return (
+        String(item.fuelType || '').toLowerCase().includes(q) ||
+        String(item.remarks || '').toLowerCase().includes(q) ||
+        String(item.date || '').toLowerCase().includes(q) ||
+        String(formatDateDDMMYYYY(item.date) || '').toLowerCase().includes(q) ||
+        String(item.litres || '').toLowerCase().includes(q) ||
+        String(item.amount || '').toLowerCase().includes(q)
+      );
+    });
+  }, [effectiveTestings, testingsDateFilter, testingsFuelFilter, testingsSearch]);
+
+  const testingsStats = useMemo(() => {
+    return filteredTestings.reduce(
+      (acc, item) => {
+        const l = parseFloat(item?.litres) || 0;
+        const amt = parseFloat(item?.amount) || 0;
+        acc.totalLitres += l;
+        acc.totalAmount += amt;
+        acc.count += 1;
+        if (item.fuelType === 'HSD (Diesel)') acc.hsdLitres += l;
+        else if (item.fuelType === 'MS (Petrol)') acc.msLitres += l;
+        else if (item.fuelType === 'Speed (Petrol)') acc.speedLitres += l;
+        return acc;
+      },
+      { totalLitres: 0, totalAmount: 0, count: 0, hsdLitres: 0, msLitres: 0, speedLitres: 0 }
+    );
+  }, [filteredTestings]);
+
+  const handleAddTesting = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const lVal = parseFloat(testingLitres) || 0;
+    const rVal = parseFloat(testingRate) || 0;
+    const amtVal = Number((lVal * rVal).toFixed(2));
+    if (lVal <= 0) {
+      showToast('Please enter valid testing Litres (L)', 'warning');
+      return;
+    }
+
+    const fType = normalizeTestingFuel(testingFuelType);
+    const newEntry = {
+      id: `test-${Date.now()}`,
+      date: testingDate || selectedDate || getYesterdayISO(),
+      fuelType: fType,
+      litres: lVal,
+      rate: rVal,
+      amount: amtVal,
+      remarks: testingRemarks.trim() || `${fType} Testing (${lVal} L)`,
+      entrySource: 'manual'
+    };
+
+    const updated = [newEntry, ...(Array.isArray(testingsEntries) ? testingsEntries : [])];
+    await updateTestingsEntries(updated, { syncCloud: true });
+    setShowTestingModal(false);
+    setTestingLitres('');
+    setTestingRemarks('');
+    showToast(`Recorded ${fType} Testing: ${lVal} L (₹${amtVal.toLocaleString('en-IN')})`, 'success');
+  };
+
+  const handleDeleteTesting = async (entry) => {
+    if (!entry) return;
+    if (entry.isLive || String(entry.id).startsWith('live-test-')) {
+      showToast('This entry is live synced from Rojmel Daily Expenses. Remove it from Rojmel.', 'info');
+      return;
+    }
+    if (entry.isHistoricalFallback) {
+      showToast('This entry comes from a saved Rojmel date record. Edit & re-save that date in Rojmel.', 'info');
+      return;
+    }
+    const updated = (Array.isArray(testingsEntries) ? testingsEntries : []).filter((e) => e?.id !== entry.id);
+    await updateTestingsEntries(updated, { syncCloud: true });
+    showToast('Deleted testing entry', 'info');
+  };
+
+  const handlePrintTestingsPDF = () => {
+    try {
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+
+      doc.setFontSize(14);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text(stationProfile?.fuelStationName || 'SHITAL PETROL PUMP', pageWidth / 2, 12, { align: 'center' });
+
+      doc.setFontSize(11);
+      doc.text('TESTINGS REGISTER', pageWidth / 2, 18, { align: 'center' });
+
+      const body = filteredTestings.map((e, i) => [
+        i + 1,
+        formatDateDDMMYYYY(e.date) || e.date,
+        e.fuelType,
+        `${(parseFloat(e.litres) || 0).toFixed(2)} L`,
+        `Rs. ${(parseFloat(e.rate) || 0).toFixed(2)}`,
+        `Rs. ${(parseFloat(e.amount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+        e.remarks || '-'
+      ]);
+      body.push([
+        'TOTAL TESTINGS',
+        '',
+        '',
+        `${testingsStats.totalLitres.toFixed(2)} L`,
+        '',
+        `Rs. ${testingsStats.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+        ''
+      ]);
+
+      autoTable(doc, {
+        startY: 25,
+        head: [['#', 'DATE', 'FUEL TYPE', 'LITRES (L)', 'RATE (Rs./L)', 'AMOUNT (Rs.)', 'REMARKS']],
+        body,
+        theme: 'grid',
+        headStyles: { fillColor: [11, 37, 69], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+        styles: { fontSize: 8 }
+      });
+
+      doc.save('TESTINGS_REGISTER.pdf');
+      showToast('Generated Testings Register PDF!', 'success');
+    } catch (err) {
+      showToast('Error printing testings PDF: ' + err.message, 'error');
+    }
+  };
+
   // --- PDF PRINT & CSV EXPORTS ---
   const handlePrintUshinaPDF = () => {
     if (!selectedUshina) return;
@@ -1639,6 +1878,19 @@ export default function ExpenseTracker() {
           <span>💰 Other Income</span>
           <span className="text-[10px] bg-white text-emerald-700 font-mono font-bold px-1.5 py-0.5 rounded border border-emerald-200">
             {effectiveOtherIncome.length}
+          </span>
+        </button>
+
+        <button type="button"
+          onClick={() => setActiveSubTab('testings')}
+          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${activeSubTab === 'testings'
+            ? 'bg-sky-50 text-[#0369A1] border border-sky-200 border-l-4 border-l-[#0284C7] shadow-xs'
+            : 'text-slate-700 hover:text-slate-900 hover:bg-white'
+            }`}
+        >
+          <span>🧪 Testings</span>
+          <span className="text-[10px] bg-white text-[#0369A1] font-mono font-bold px-1.5 py-0.5 rounded border border-sky-200">
+            {effectiveTestings.length}
           </span>
         </button>
       </div>
@@ -3050,6 +3302,415 @@ export default function ExpenseTracker() {
                   className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md cursor-pointer"
                 >
                   Save Income
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 5: TESTINGS REGISTER WORKSPACE */}
+      {/* ========================================================================= */}
+      {activeSubTab === 'testings' && (
+        <div className="flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4 min-h-[calc(100vh-220px)] animate-fadeIn">
+          {/* Header Bar */}
+          <div className="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <FlaskConical className="w-5 h-5 text-[#0284C7]" />
+                <h2 className="text-base font-black text-slate-900">Testings Register</h2>
+                <span className="text-xs font-bold text-[#0369A1] bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-md">
+                  Pump Nozzle Testings (Litres &amp; Amount)
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Date-wise fuel testing entries synced from Rojmel Daily Expenses &amp; direct testing logs
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 self-stretch xl:self-auto">
+              <div className="relative flex-1 sm:w-52">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={testingsSearch}
+                  onChange={(e) => setTestingsSearch(e.target.value)}
+                  placeholder="Search fuel, litres, date..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 font-medium outline-none focus:border-[#0284C7] focus:bg-white transition-all"
+                />
+              </div>
+
+              <div className="flex items-center gap-1">
+                <input
+                  type="date"
+                  value={testingsDateFilter}
+                  onChange={(e) => setTestingsDateFilter(e.target.value)}
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-medium outline-none focus:border-[#0284C7] focus:bg-white transition-all"
+                  title="Filter Testings by Date"
+                />
+                {testingsDateFilter ? (
+                  <button
+                    type="button"
+                    onClick={() => setTestingsDateFilter('')}
+                    className="text-[11px] font-bold text-slate-600 hover:text-slate-900 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                    title="Show All Dates"
+                  >
+                    All Dates
+                  </button>
+                ) : (
+                  <span className="text-[10px] font-bold uppercase text-slate-500 px-2 py-1 rounded-lg bg-slate-100">
+                    All Dates
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !testingsShowSpeed;
+                  if (!next && testingsFuelFilter === 'Speed (Petrol)') setTestingsFuelFilter('ALL');
+                  updateTestingsShowSpeed(next, { syncCloud: true });
+                }}
+                className={`text-xs font-bold px-3 py-1.5 rounded-xl border transition-all flex items-center gap-1.5 cursor-pointer ${
+                  testingsShowSpeed
+                    ? 'bg-[#14532D] text-white border-green-900 shadow-xs'
+                    : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+                title="Toggle optional Speed (Petrol) option"
+              >
+                <Droplets className="w-3.5 h-3.5" />
+                <span>{testingsShowSpeed ? 'Hide Speed' : '+ Show Speed'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrintTestingsPDF}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold text-xs px-3 py-1.5 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                title="Print Testings Register PDF"
+              >
+                <Printer className="w-3.5 h-3.5 text-slate-600" />
+                <span className="hidden md:inline">Print PDF</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const defFuel = 'HSD (Diesel)';
+                  setTestingDate(selectedDate || getYesterdayISO());
+                  setTestingFuelType(defFuel);
+                  setTestingLitres('');
+                  setTestingRate(String(getActiveRateForTestingFuel(defFuel) || ''));
+                  setTestingRemarks('');
+                  setShowTestingModal(true);
+                }}
+                className="bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs px-3.5 py-1.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Add Testing</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 3 Fuel Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTestingsFuelFilter('ALL')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                testingsFuelFilter === 'ALL'
+                  ? 'bg-[#0B2545] text-white border-[#0B2545] shadow-xs'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              All Fuels
+            </button>
+            <button
+              type="button"
+              onClick={() => setTestingsFuelFilter('HSD (Diesel)')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                testingsFuelFilter === 'HSD (Diesel)'
+                  ? 'bg-[#0284C7] text-white border-sky-600 shadow-xs'
+                  : 'bg-sky-50 text-sky-800 border-sky-300 hover:bg-sky-100'
+              }`}
+            >
+              <Droplets className="w-3.5 h-3.5" />
+              <span>HSD (Diesel)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTestingsFuelFilter('MS (Petrol)')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                testingsFuelFilter === 'MS (Petrol)'
+                  ? 'bg-emerald-400 text-slate-950 border-emerald-500 shadow-xs'
+                  : 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+              }`}
+            >
+              <Droplets className="w-3.5 h-3.5" />
+              <span>MS (Petrol)</span>
+            </button>
+            {(testingsShowSpeed || hasAnySpeedTesting) && (
+              <button
+                type="button"
+                onClick={() => setTestingsFuelFilter('Speed (Petrol)')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                  testingsFuelFilter === 'Speed (Petrol)'
+                    ? 'bg-[#14532D] text-white border-green-900 shadow-xs'
+                    : 'bg-green-100 text-green-950 border-green-700 hover:bg-green-200'
+                }`}
+              >
+                <Droplets className="w-3.5 h-3.5" />
+                <span>Speed (Petrol)</span>
+              </button>
+            )}
+          </div>
+
+          {/* Summary KPI Bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-3 flex flex-col justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#0369A1]">
+                TOTAL TESTING LITRES (L)
+              </span>
+              <div className="text-xl font-mono font-black text-slate-900 mt-1">
+                {testingsStats.totalLitres.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L
+              </div>
+              <div className="text-[11px] font-mono font-semibold text-slate-600 mt-1 flex flex-wrap gap-2">
+                <span className="text-[#0369A1]">HSD: {testingsStats.hsdLitres.toFixed(2)} L</span>
+                <span>|</span>
+                <span className="text-emerald-700">MS: {testingsStats.msLitres.toFixed(2)} L</span>
+                {(testingsShowSpeed || testingsStats.speedLitres > 0) && (
+                  <>
+                    <span>|</span>
+                    <span className="text-green-900">Speed: {testingsStats.speedLitres.toFixed(2)} L</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-rose-50/70 border border-rose-200 rounded-xl p-3 flex flex-col justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-rose-900">
+                TOTAL TESTING AMOUNT (₹)
+              </span>
+              <div className="text-xl font-mono font-black text-rose-700 mt-1">
+                ₹ {testingsStats.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                TOTAL ENTRIES
+              </span>
+              <div className="text-xl font-mono font-black text-slate-800 mt-1">
+                {testingsStats.count} <span className="text-xs font-sans font-medium text-slate-500">records</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Data Table */}
+          <div className="flex-1 overflow-x-auto rounded-xl border border-slate-200 bg-white min-h-[350px]">
+            <table className="w-full text-left border-collapse font-sans text-xs">
+              <thead>
+                <tr className="bg-[#0B2545] text-white text-[11px] font-extrabold uppercase border-b border-[#163A63]">
+                  <th className="p-2.5 border-r border-[#163A63] w-12 text-center font-mono">#</th>
+                  <th className="p-2.5 border-r border-[#163A63] w-36">DATE</th>
+                  <th className="p-2.5 border-r border-[#163A63] w-40">FUEL TYPE</th>
+                  <th className="p-2.5 border-r border-[#163A63] text-right w-28 font-mono">LITRES (L)</th>
+                  <th className="p-2.5 border-r border-[#163A63] text-right w-28 font-mono">RATE (₹/L)</th>
+                  <th className="p-2.5 border-r border-[#163A63] text-right w-36 font-mono">AMOUNT (₹)</th>
+                  <th className="p-2.5 border-r border-[#163A63]">REMARKS</th>
+                  <th className="p-2.5 text-center w-16">ACTION</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-semibold select-text">
+                {filteredTestings.length === 0 ? (
+                  <tr>
+                    <td colSpan="8" className="p-12 text-center text-slate-400">
+                      <div className="flex flex-col items-center justify-center space-y-2">
+                        <FlaskConical className="w-8 h-8 text-slate-300" />
+                        <p className="text-xs font-semibold text-slate-500">
+                          {testingsSearch || testingsDateFilter || testingsFuelFilter !== 'ALL'
+                            ? 'No testing entries match your filter.'
+                            : 'No testing entries recorded yet. Add Testings in Rojmel Daily Expenses or click + Add Testing.'}
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredTestings.map((entry, idx) => {
+                    const badgeClass =
+                      entry.fuelType === 'HSD (Diesel)'
+                        ? 'bg-[#0284C7] text-white border-sky-600'
+                        : entry.fuelType === 'Speed (Petrol)'
+                        ? 'bg-[#14532D] text-white border-green-900'
+                        : 'bg-emerald-400 text-slate-950 border-emerald-500';
+                    return (
+                      <tr key={entry.id || idx} className="hover:bg-sky-50/40 transition-colors">
+                        <td className="p-2.5 text-center font-mono font-bold text-slate-700 border-r border-slate-100">
+                          {idx + 1}
+                        </td>
+                        <td className="p-2.5 font-mono font-bold text-slate-700 border-r border-slate-100 whitespace-nowrap">
+                          {formatDateDDMMYYYY(entry.date)}
+                          {entry.isLive && (
+                            <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-[#0369A1] border border-sky-200">
+                              LIVE
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-2.5 border-r border-slate-100 whitespace-nowrap">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${badgeClass}`}>
+                            {entry.fuelType}
+                          </span>
+                        </td>
+                        <td className="p-2.5 text-right font-mono font-bold text-slate-900 border-r border-slate-100 tabular-nums">
+                          {(parseFloat(entry.litres) || 0).toFixed(2)} L
+                        </td>
+                        <td className="p-2.5 text-right font-mono text-slate-700 border-r border-slate-100 tabular-nums">
+                          ₹ {(parseFloat(entry.rate) || 0).toFixed(2)}
+                        </td>
+                        <td className="p-2.5 text-right font-mono font-black text-rose-700 border-r border-slate-100 tabular-nums">
+                          ₹ {(parseFloat(entry.amount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="p-2.5 text-slate-800 font-medium border-r border-slate-100">
+                          {entry.remarks || '-'}
+                        </td>
+                        <td className="p-2.5 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTesting(entry)}
+                            className="p-1 rounded text-rose-400 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                            title="Delete Testing Entry"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+
+              <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-mono text-xs select-text">
+                <tr>
+                  <td colSpan="3" className="p-2.5 text-right font-black text-slate-900 uppercase font-sans border-r border-slate-300">
+                    TOTAL TESTINGS:
+                  </td>
+                  <td className="p-2.5 text-right font-black text-slate-900 border-r border-slate-300 tabular-nums">
+                    {testingsStats.totalLitres.toFixed(2)} L
+                  </td>
+                  <td className="p-2.5 border-r border-slate-300"></td>
+                  <td className="p-2.5 text-right font-black text-rose-700 text-sm bg-rose-50/70 border-r border-slate-300 tabular-nums">
+                    ₹ {testingsStats.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </td>
+                  <td colSpan="2" className="p-2.5"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 8: ADD TESTING ENTRY */}
+      {showTestingModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn select-text">
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 w-full max-w-md space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div className="flex items-center gap-2">
+                <FlaskConical className="w-5 h-5 text-[#0284C7]" />
+                <h3 className="text-base font-extrabold text-slate-900">Record Fuel Testing</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTestingModal(false)}
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleAddTesting} className="space-y-3.5 text-xs font-semibold">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Testing Date</label>
+                <input
+                  type="date"
+                  value={testingDate}
+                  onChange={(e) => setTestingDate(e.target.value)}
+                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium focus:border-[#0284C7] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Fuel Type *</label>
+                <select
+                  value={testingFuelType}
+                  onChange={(e) => {
+                    const nextFuel = e.target.value;
+                    setTestingFuelType(nextFuel);
+                    setTestingRate(String(getActiveRateForTestingFuel(nextFuel) || ''));
+                  }}
+                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-bold focus:border-[#0284C7] outline-none cursor-pointer"
+                >
+                  <option value="HSD (Diesel)">HSD (Diesel)</option>
+                  <option value="MS (Petrol)">MS (Petrol)</option>
+                  {(testingsShowSpeed || (Number(getActiveRateForTestingFuel('Speed (Petrol)')) || 0) > 0) && (
+                    <option value="Speed (Petrol)">Speed (Petrol)</option>
+                  )}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Litres (L) *</label>
+                  <NumericInput
+                    step="0.01"
+                    placeholder="0.00"
+                    value={testingLitres}
+                    onChange={(val) => setTestingLitres(val)}
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-black font-mono focus:border-[#0284C7] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Rate (₹/L) *</label>
+                  <NumericInput
+                    step="0.01"
+                    placeholder="0.00"
+                    value={testingRate}
+                    onChange={(val) => setTestingRate(val)}
+                    className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-black font-mono focus:border-[#0284C7] outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="bg-sky-50 border border-sky-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase text-[#0369A1]">Auto Amount (₹):</span>
+                <span className="text-sm font-mono font-black text-rose-700">
+                  ₹ {((parseFloat(testingLitres) || 0) * (parseFloat(testingRate) || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Remarks</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Nozzle calibration test (5L measure)"
+                  value={testingRemarks}
+                  onChange={(e) => setTestingRemarks(e.target.value)}
+                  className="w-full bg-white text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium focus:border-[#0284C7] outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowTestingModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold shadow-md cursor-pointer"
+                >
+                  Save Testing
                 </button>
               </div>
             </form>

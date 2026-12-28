@@ -568,6 +568,65 @@ export function AppProvider({ children }) {
     return { success: true };
   }, [currentUser?.id, setOtherIncomeRegister, showToast]);
 
+  const [testingsEntries, setTestingsEntriesState] = useState([]);
+  const testingsEntriesRef = useRef([]);
+  const setTestingsEntries = useCallback((valOrUpdater) => {
+    setTestingsEntriesState(prev => {
+      const next = typeof valOrUpdater === 'function' ? valOrUpdater(prev) : valOrUpdater;
+      const safeNext = Array.isArray(next) ? deepClone(next) : [];
+      testingsEntriesRef.current = safeNext;
+      return safeNext;
+    });
+  }, []);
+
+  const updateTestingsEntries = useCallback(async (newList, { syncCloud = true } = {}) => {
+    const uid = currentUser?.id;
+    const safeList = Array.isArray(newList) ? deepClone(newList) : [];
+    setTestingsEntries(safeList);
+    if (uid) {
+      setScopedLocalData(uid, 'testings_entries', safeList);
+      if (syncCloud && (cloudHydratedRef.current || isUserCloudHydrated(uid))) {
+        const res = await upsertUserStationData(uid, {
+          testingsEntries: safeList,
+          testings_entries: safeList
+        }).catch((err) => ({ success: false, error: err?.message || 'Cloud save failed' }));
+        if (res?.updatedAt) {
+          lastSyncedUpdatedAtRef.current = res.updatedAt;
+        }
+        if (!res?.success && res?.error) {
+          showToast('Cloud Save Failed: ' + res.error, 'error');
+        }
+        return res;
+      }
+    }
+    return { success: true };
+  }, [currentUser?.id, setTestingsEntries, showToast]);
+
+  const [testingsShowSpeed, setTestingsShowSpeedState] = useState(false);
+  const testingsShowSpeedRef = useRef(false);
+  const setTestingsShowSpeed = useCallback((val) => {
+    const boolVal = Boolean(val);
+    testingsShowSpeedRef.current = boolVal;
+    setTestingsShowSpeedState(boolVal);
+  }, []);
+
+  const updateTestingsShowSpeed = useCallback(async (nextBool, { syncCloud = true } = {}) => {
+    const uid = currentUser?.id;
+    const boolVal = Boolean(nextBool);
+    setTestingsShowSpeed(boolVal);
+    if (uid && syncCloud && (cloudHydratedRef.current || isUserCloudHydrated(uid))) {
+      const res = await upsertUserStationData(uid, {
+        testingsShowSpeed: boolVal,
+        testings_show_speed: boolVal
+      }).catch((err) => ({ success: false, error: err?.message || 'Cloud save failed' }));
+      if (res?.updatedAt) {
+        lastSyncedUpdatedAtRef.current = res.updatedAt;
+      }
+      return res;
+    }
+    return { success: true };
+  }, [currentUser?.id, setTestingsShowSpeed]);
+
   const [densityLogs, setDensityLogsState] = useState([]);
   const densityLogsRef = useRef([]);
   const setDensityLogs = useCallback((valOrUpdater) => {
@@ -1048,6 +1107,8 @@ export function AppProvider({ children }) {
     setUshinaDirectory([]);
     setPumpExpenseCategories([]);
     setOtherIncomeRegister([]);
+    setTestingsEntries([]);
+    setTestingsShowSpeed(false);
     setDensityLogs([]);
     setDsrRecords({});
     setBankDigitalLedger({ upi: [], atm: [], smartMoney: [] });
@@ -1251,6 +1312,19 @@ export function AppProvider({ children }) {
       const clonedInc = deepClone(cloudOtherIncome);
       setOtherIncomeRegister(clonedInc);
       setScopedLocalData(uid, 'other_income_entries', clonedInc);
+    }
+
+    const cloudTestings =
+      (Array.isArray(stationRow.testings_entries) ? stationRow.testings_entries : null) ??
+      (Array.isArray(stationRow.other_accounts?.testingsEntries) ? stationRow.other_accounts.testingsEntries : null) ??
+      (isNew ? [] : null);
+    if (Array.isArray(cloudTestings)) {
+      const clonedTest = deepClone(cloudTestings);
+      setTestingsEntries(clonedTest);
+      setScopedLocalData(uid, 'testings_entries', clonedTest);
+    }
+    if (stationRow.testings_show_speed !== undefined || stationRow.other_accounts?.testingsShowSpeed !== undefined) {
+      setTestingsShowSpeed(Boolean(stationRow.testings_show_speed ?? stationRow.other_accounts?.testingsShowSpeed));
     }
 
     const cloudDensityLogs =
@@ -2981,6 +3055,8 @@ export function AppProvider({ children }) {
           customerList: Array.isArray(customerListRef.current) ? customerListRef.current : [],
           ledgerEntries: Array.isArray(ledgerEntriesRef.current) ? ledgerEntriesRef.current : [],
           otherIncomeRegister: Array.isArray(otherIncomeRegisterRef.current) ? otherIncomeRegisterRef.current : [],
+          testingsEntries: Array.isArray(testingsEntriesRef.current) ? testingsEntriesRef.current : [],
+          testingsShowSpeed: Boolean(testingsShowSpeedRef.current),
           densityLogs: Array.isArray(densityLogsRef.current) ? densityLogsRef.current : [],
           dsrRecords: dsrRecordsRef.current,
           bankDigitalLedger: bankDigitalLedgerRef.current,
@@ -3399,6 +3475,12 @@ export function AppProvider({ children }) {
         otherIncomeRegister,
         setOtherIncomeRegister,
         updateOtherIncomeRegister,
+        testingsEntries,
+        setTestingsEntries,
+        updateTestingsEntries,
+        testingsShowSpeed,
+        setTestingsShowSpeed,
+        updateTestingsShowSpeed,
         densityLogs,
         setDensityLogs,
         updateDensityLogs,
@@ -3539,6 +3621,12 @@ export function useApp() {
       otherIncomeRegister: [],
       setOtherIncomeRegister: () => {},
       updateOtherIncomeRegister: async () => ({ success: true }),
+      testingsEntries: [],
+      setTestingsEntries: () => {},
+      updateTestingsEntries: async () => ({ success: true }),
+      testingsShowSpeed: false,
+      setTestingsShowSpeed: () => {},
+      updateTestingsShowSpeed: async () => ({ success: true }),
       densityLogs: [],
       setDensityLogs: () => {},
       updateDensityLogs: async () => ({ success: true }),

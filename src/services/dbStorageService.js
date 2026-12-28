@@ -529,6 +529,16 @@ export function unpackStationRow(rawRow) {
     (Array.isArray(rawRow.other_income_entries) ? rawRow.other_income_entries : null) ??
     [];
 
+  const resolvedTestingsEntries =
+    (Array.isArray(p.testings_entries) ? p.testings_entries : null) ??
+    (Array.isArray(otherAccounts.testingsEntries) ? otherAccounts.testingsEntries : null) ??
+    (Array.isArray(rawRow.testings_entries) ? rawRow.testings_entries : null) ??
+    [];
+
+  const resolvedTestingsShowSpeed = Boolean(
+    p.testings_show_speed ?? otherAccounts.testingsShowSpeed ?? rawRow.testings_show_speed ?? false
+  );
+
   const rawBankHisab = p.bank_hisab ?? p.bankHisab ?? rawRow.bank_hisab;
   const resolvedBankAccounts = Array.isArray(rawBankHisab)
     ? rawBankHisab
@@ -572,11 +582,15 @@ export function unpackStationRow(rawRow) {
       ...otherAccounts,
       parties: resolvedLedgerParties,
       otherIncomeEntries: resolvedOtherIncomeEntries,
+      testingsEntries: resolvedTestingsEntries,
+      testingsShowSpeed: resolvedTestingsShowSpeed,
       bankHisabDigital: resolvedBankDigital,
       densityLogs: resolvedDensityLogs,
       dsrRecords: rawDsrRecords
     },
     other_income_entries: resolvedOtherIncomeEntries,
+    testings_entries: resolvedTestingsEntries,
+    testings_show_speed: resolvedTestingsShowSpeed,
     density_logs: resolvedDensityLogs,
     dsr_records: rawDsrRecords,
     debit_credit_ledger: {
@@ -782,6 +796,8 @@ export async function fetchUserStationData(userId, defaultOverrides = {}, { crea
       daily_records: {},
       pdf_archive: [],
       other_income_entries: [],
+      testings_entries: [],
+      testings_show_speed: false,
       debit_credit_ledger: { parties: [], entries: [] },
       bank_hisab_digital: { upi: [], atm: [], smartMoney: [] },
       tank_configs: defaultOverrides.tankConfigs ?? null,
@@ -867,6 +883,7 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
     const existingDebitCreditLedger = getScopedLocalData(userId, 'debit_credit_ledger', null);
     const existingParties = getScopedLocalData(userId, 'parties', null);
     const existingOtherIncomeRegister = getScopedLocalData(userId, 'other_income_entries', null);
+    const existingTestingsEntries = getScopedLocalData(userId, 'testings_entries', null);
     const existingDensityLogs = getScopedLocalData(userId, 'density_logs', null);
     const existingDsrRecords = getScopedLocalData(userId, 'dsr_records', null);
     const existingBankDigital = getScopedLocalData(userId, 'bank_hisab_digital', null);
@@ -887,6 +904,26 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       (Array.isArray(existingCached.other_income_entries) ? existingCached.other_income_entries : null) ??
       [];
     mergedOtherAccounts.otherIncomeEntries = resolvedOtherIncomeEntries;
+
+    const incomingTestingsEntries =
+      snapshot.testingsEntries ??
+      snapshot.testings_entries ??
+      incomingOther?.testingsEntries;
+    const resolvedTestingsEntries =
+      (Array.isArray(incomingTestingsEntries) ? incomingTestingsEntries : null) ??
+      (Array.isArray(existingTestingsEntries) ? existingTestingsEntries : null) ??
+      (Array.isArray(existingCached.testings_entries) ? existingCached.testings_entries : null) ??
+      [];
+    mergedOtherAccounts.testingsEntries = resolvedTestingsEntries;
+
+    const resolvedTestingsShowSpeed = Boolean(
+      snapshot.testingsShowSpeed ??
+        snapshot.testings_show_speed ??
+        incomingOther?.testingsShowSpeed ??
+        existingCached.testings_show_speed ??
+        false
+    );
+    mergedOtherAccounts.testingsShowSpeed = resolvedTestingsShowSpeed;
 
     const incomingDensityLogs =
       snapshot.densityLogs ??
@@ -1050,6 +1087,8 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       daily_records: mergedOtherAccounts.dailyRecords || {},
       pdf_archive: Array.isArray(mergedOtherAccounts.pdfArchive) ? mergedOtherAccounts.pdfArchive : [],
       other_income_entries: resolvedOtherIncomeEntries,
+      testings_entries: resolvedTestingsEntries,
+      testings_show_speed: resolvedTestingsShowSpeed,
       density_logs: resolvedDensityLogs,
       dsr_records: resolvedDsrRecords,
       debit_credit_ledger: mergedDebitCreditLedger,
@@ -1131,6 +1170,7 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
     setScopedLocalData(userId, 'debit_credit_ledger', mergedDebitCreditLedger);
     setScopedLocalData(userId, 'parties', mergedDebitCreditLedger.parties);
     setScopedLocalData(userId, 'other_income_entries', resolvedOtherIncomeEntries);
+    setScopedLocalData(userId, 'testings_entries', resolvedTestingsEntries);
     setScopedLocalData(userId, 'bank_hisab_digital', resolvedBankDigital);
     setScopedLocalData(userId, 'pump_bank_accounts_master', resolvedBankAccountsMaster);
 
