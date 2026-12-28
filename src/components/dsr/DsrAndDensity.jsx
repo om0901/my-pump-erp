@@ -44,6 +44,7 @@ export default function DsrAndDensity() {
     updateDensityLogs = async () => ({ success: true }),
     dsrRecords = {},
     updateDsrRecords = async () => ({ success: true }),
+    hasUnsavedChanges = false,
     markDirty,
     markWorkspaceClean,
     registerModuleHandlers
@@ -146,14 +147,16 @@ export default function DsrAndDensity() {
   );
   const localDsrMapRef = useRef(localDsrMap);
   localDsrMapRef.current = localDsrMap;
+  const hasLocalDsrDirtyRef = useRef(false);
   const [isSavingDsr, setIsSavingDsr] = useState(false);
 
-  // Sync local DSR map cleanly when cloud dsrRecords updates (without clobbering active unsaved edits)
+  // Sync local DSR map cleanly when cloud dsrRecords updates (never clobber active unsaved edits)
   useEffect(() => {
+    if (hasUnsavedChanges || hasLocalDsrDirtyRef.current) return;
     if (dsrRecords && typeof dsrRecords === 'object' && !Array.isArray(dsrRecords)) {
       setLocalDsrMap(dsrRecords);
     }
-  }, [dsrRecords]);
+  }, [dsrRecords, hasUnsavedChanges]);
 
   const sheetKey = `${selectedMonth}_${dsrProduct}`;
   const rawMonthSheet = useMemo(() => {
@@ -167,18 +170,26 @@ export default function DsrAndDensity() {
 
   const handleToggleTank2 = async () => {
     const nextVisible = !showTank2Cols;
-    const prevMap = localDsrMapRef.current && typeof localDsrMapRef.current === 'object' ? localDsrMapRef.current : {};
-    const prevVis = prevMap.__tank2Visible && typeof prevMap.__tank2Visible === 'object' ? prevMap.__tank2Visible : {};
-    const nextMap = {
-      ...prevMap,
-      __tank2Visible: {
-        ...prevVis,
-        [dsrProduct]: nextVisible
-      }
-    };
-    setLocalDsrMap(nextMap);
-    localDsrMapRef.current = nextMap;
-    await updateDsrRecords(nextMap, { syncCloud: true });
+    let computedNextMap = null;
+    setLocalDsrMap((prev) => {
+      const safePrev = prev && typeof prev === 'object' && !Array.isArray(prev) ? prev : {};
+      const prevVis =
+        safePrev.__tank2Visible && typeof safePrev.__tank2Visible === 'object'
+          ? safePrev.__tank2Visible
+          : {};
+      computedNextMap = {
+        ...safePrev,
+        __tank2Visible: {
+          ...prevVis,
+          [dsrProduct]: nextVisible
+        }
+      };
+      localDsrMapRef.current = computedNextMap;
+      return computedNextMap;
+    });
+    if (computedNextMap) {
+      await updateDsrRecords(computedNextMap, { syncCloud: true });
+    }
   };
 
   // Sequential Day 1..31 DSR Computation matching D S R.xlsx formulas 1:1
@@ -279,36 +290,43 @@ export default function DsrAndDensity() {
   }, [dsrRows]);
 
   const handleDsrCellChange = (day, field, val) => {
+    hasLocalDsrDirtyRef.current = true;
     if (typeof markDirty === 'function') markDirty();
+    const targetSheetKey = `${selectedMonth}_${dsrProduct}`;
+    const dayKey = String(day);
     setLocalDsrMap((prev) => {
-      const prevSheet = prev?.[sheetKey] && typeof prev[sheetKey] === 'object' ? prev[sheetKey] : {};
-      const prevRow = prevSheet[day] && typeof prevSheet[day] === 'object' ? prev[day] : {};
-      const nextRow = { ...prevRow, [field]: val ?? '' };
-      return {
-        ...(prev || {}),
-        [sheetKey]: {
-          ...prevSheet,
-          [day]: nextRow
-        }
-      };
+      const safePrev = prev && typeof prev === 'object' && !Array.isArray(prev) ? prev : {};
+      const existingSheet = safePrev[targetSheetKey];
+      const safeSheet =
+        existingSheet && typeof existingSheet === 'object' && !Array.isArray(existingSheet)
+          ? existingSheet
+          : {};
+      const existingRow = safeSheet[dayKey] ?? safeSheet[day];
+      const safeRow =
+        existingRow && typeof existingRow === 'object' && !Array.isArray(existingRow)
+          ? existingRow
+          : {};
+      const nextRow = Object.assign({}, safeRow, { [field]: val ?? '' });
+      const nextSheet = Object.assign({}, safeSheet, { [dayKey]: nextRow });
+      return Object.assign({}, safePrev, { [targetSheetKey]: nextSheet });
     });
   };
 
   const handleDsrOpeningBlur = (day) => {
     if (day <= 1) return;
+    const targetSheetKey = `${selectedMonth}_${dsrProduct}`;
+    const dayKey = String(day);
     setLocalDsrMap((prev) => {
-      const prevSheet = prev?.[sheetKey];
-      const prevRow = prevSheet?.[day];
-      if (!prevRow || String(prevRow.openingStock ?? '').trim() !== '') return prev;
-      const nextRow = { ...prevRow };
+      const safePrev = prev && typeof prev === 'object' && !Array.isArray(prev) ? prev : {};
+      const safeSheet = safePrev[targetSheetKey];
+      if (!safeSheet || typeof safeSheet !== 'object') return prev;
+      const existingRow = safeSheet[dayKey] ?? safeSheet[day];
+      if (!existingRow || typeof existingRow !== 'object') return prev;
+      if (String(existingRow.openingStock ?? '').trim() !== '') return prev;
+      const nextRow = { ...existingRow };
       delete nextRow.openingStock;
-      return {
-        ...(prev || {}),
-        [sheetKey]: {
-          ...prevSheet,
-          [day]: nextRow
-        }
-      };
+      const nextSheet = Object.assign({}, safeSheet, { [dayKey]: nextRow });
+      return Object.assign({}, safePrev, { [targetSheetKey]: nextSheet });
     });
   };
 
@@ -320,6 +338,7 @@ export default function DsrAndDensity() {
       if (res && res.success === false) {
         return;
       }
+      hasLocalDsrDirtyRef.current = false;
       if (typeof markWorkspaceClean === 'function') {
         markWorkspaceClean();
       }
@@ -344,6 +363,7 @@ export default function DsrAndDensity() {
         await handleSaveDsrRef.current({ silent: Boolean(opts?.silent) });
       },
       onDiscard: () => {
+        hasLocalDsrDirtyRef.current = false;
         const saved =
           dsrRecords && typeof dsrRecords === 'object' && !Array.isArray(dsrRecords) ? dsrRecords : {};
         setLocalDsrMap(saved);
