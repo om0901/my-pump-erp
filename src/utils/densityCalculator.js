@@ -42,6 +42,7 @@ export function calculateDensityAt15C({
       isValid: false,
       error: '',
       densityAt15: null,
+      densityAt15Formatted: null,
       densityAt15Exact: null,
       hyc: null,
       correctedObsDensity: null,
@@ -60,6 +61,7 @@ export function calculateDensityAt15C({
       isValid: false,
       error: 'Observed hydrometer reading must be between 400 and 1200 kg/m³.',
       densityAt15: null,
+      densityAt15Formatted: null,
       densityAt15Exact: null,
       hyc: null,
       correctedObsDensity: null,
@@ -78,6 +80,7 @@ export function calculateDensityAt15C({
       isValid: false,
       error: 'Temperature must be between 0.0 °C and 60.0 °C.',
       densityAt15: null,
+      densityAt15Formatted: null,
       densityAt15Exact: null,
       hyc: null,
       correctedObsDensity: null,
@@ -116,7 +119,8 @@ export function calculateDensityAt15C({
       return {
         isValid: false,
         error: 'Unable to converge density calculation for the entered values.',
-        densityAt15: null
+        densityAt15: null,
+        densityAt15Formatted: null
       };
     }
 
@@ -165,6 +169,7 @@ export function calculateDensityAt15C({
     hyc: Number(hyc.toFixed(6)),
     correctedObsDensity: Number(correctedObsDensity.toFixed(3)),
     densityAt15,
+    densityAt15Formatted: densityAt15.toFixed(1),
     densityAt15Exact,
     vcf: Number(vcf.toFixed(5)),
     alpha15: Number(alpha15.toFixed(6)),
