@@ -27,6 +27,8 @@ my_pump_source_code.zip
 .env.test.local
 .env.production.local
 .env.*.local
+.env.*
+!.env.example
 
 # Logs
 *.log

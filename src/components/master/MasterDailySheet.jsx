@@ -12,6 +12,7 @@ import { getTodayDateStr as getLocalTodayDateStr, getYesterdayISO, formatDateDDM
 import { generateShiftSummaryPdf as generateShiftPdfUtil } from '../../utils/shiftPdfGenerator';
 import { getMasterBankAccounts } from '../../utils/bankMaster';
 import { getMasterParties } from '../../utils/partyMaster';
+import { validateShiftSavePayload } from '../../utils/validation';
 import {
   calculateAstm53bDensity,
   checkAstmDensityVariance,
@@ -3321,6 +3322,26 @@ export default function MasterDailySheet() {
             totalInflowCalculated - totalDeductionsCalculated;
           const netCashInHandCalculated =
             finalClosingSilakCalculated + (Number(totalBankDeposits) || 0);
+
+          const validationRes = validateShiftSavePayload({
+            selectedDate,
+            nozzles,
+            rates,
+            tankConfigs,
+            lubricants,
+            expenseEntries,
+            otherIncomeEntries,
+            debitEntries,
+            jamaEntries,
+            bankEntries,
+            openingShreeSilak,
+            finalClosingSilak: finalClosingSilakCalculated,
+            dsrRecords: syncedDsrRecords
+          });
+          if (!validationRes.valid) {
+            cloudError = `Validation failed (${validationRes.error})`;
+            throw new Error(cloudError);
+          }
 
           const res = await upsertUserStationData(currentUser.id, {
             stationProfile,

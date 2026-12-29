@@ -12,6 +12,7 @@
 
 import { db } from '../db/database';
 import { supabase } from '../lib/supabaseClient';
+import { validateCloudUpsertPayload } from '../utils/validation';
 import { saveShiftArchive, loadShiftArchive, listAllArchives, hasArchiveForDate } from './archiveService';
 import {
   writeLocalFile,
@@ -1112,6 +1113,15 @@ export async function upsertUserStationData(userId, snapshot = {}, { allowBefore
       staff_attendance: mergedStaffAttendance,
       updated_at: nowIso
     };
+
+    const validationRes = validateCloudUpsertPayload(fullStationStateObject);
+    if (!validationRes.valid) {
+      console.error('[dbStorageService] Validation blocked cloud upsert:', validationRes.error, validationRes.issues);
+      return {
+        success: false,
+        error: `Invalid payload rejected before cloud save: ${validationRes.error}`
+      };
+    }
 
     // Atomic Save Confirmation: Upsert single `payload` JSONB column and verify server write with .select().single()
     const { data: savedRow, error } = await supabase
