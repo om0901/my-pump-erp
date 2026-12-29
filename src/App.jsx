@@ -70,15 +70,7 @@ function AppContent() {
     window.onbeforeunload = null;
 
     const handleKeyDownShortcuts = (e) => {
-      if (e.key === 'F5') {
-        e.preventDefault();
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R')) {
-        e.preventDefault();
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
         if (isAuthenticated && session) {
           commitAllChanges();
@@ -111,21 +103,7 @@ function AppContent() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  useEffect(() => {
-    const handleAutoSelect = (e) => {
-      const target = e.target;
-      if (target && target.tagName === 'INPUT' && (target.type === 'number' || target.getAttribute('inputmode') === 'numeric')) {
-        setTimeout(() => {
-          if (document.activeElement === target && typeof target.select === 'function') {
-            target.select();
-          }
-        }, 10);
-      }
-    };
-
-    document.addEventListener('focusin', handleAutoSelect);
-    return () => document.removeEventListener('focusin', handleAutoSelect);
-  }, []);
+  // Cleanup auto-select timer removed: delayed focusin select() caused first typed keystroke overwrite ("123" -> "23")
 
   // Mouse drag handlers for resizer
   useEffect(() => {
@@ -257,12 +235,12 @@ function AppContent() {
         <Header />
         <main
           className="flex-1 overflow-y-auto relative bg-[#E0F2FE] md:rounded-tl-2xl border-t border-l border-sky-300/60 shadow-inner p-1.5 sm:p-2"
-          onInputCapture={(e) => {
+          onInput={(e) => {
             if (e.target && !e.target.closest?.('[data-ignore-dirty="true"]')) {
               markDirty();
             }
           }}
-          onChangeCapture={(e) => {
+          onChange={(e) => {
             if (e.target && !e.target.closest?.('[data-ignore-dirty="true"]')) {
               markDirty();
             }

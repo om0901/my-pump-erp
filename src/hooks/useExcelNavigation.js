@@ -10,6 +10,11 @@ export function useExcelNavigation() {
     const handleGlobalKeyDown = (e) => {
       const { key, target } = e;
 
+      // Allow modifier shortcuts (Ctrl+Arrow, Ctrl+C/V/A/Z, etc.) to pass through naturally
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+
       // Only handle Arrow Keys & Enter
       if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(key)) {
         return;
@@ -115,10 +120,8 @@ export function useExcelNavigation() {
 
         if (targetInput) {
           targetInput.focus();
-          if (typeof targetInput.select === 'function') {
-            setTimeout(() => {
-              try { targetInput.select(); } catch (_) {}
-            }, 10);
+          if (targetInput.value !== '' && typeof targetInput.select === 'function') {
+            try { targetInput.select(); } catch (_) {}
           }
           return;
         }
@@ -140,10 +143,8 @@ export function useExcelNavigation() {
 
       if (nextTarget) {
         nextTarget.focus();
-        if (typeof nextTarget.select === 'function') {
-          setTimeout(() => {
-            try { nextTarget.select(); } catch (_) {}
-          }, 10);
+        if (nextTarget.value !== '' && typeof nextTarget.select === 'function') {
+          try { nextTarget.select(); } catch (_) {}
         }
       }
     };

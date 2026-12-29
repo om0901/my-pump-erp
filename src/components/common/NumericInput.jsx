@@ -30,11 +30,12 @@ export default function NumericInput({
   };
 
   const handleFocus = (e) => {
-    setTimeout(() => {
-      if (e.target && typeof e.target.select === 'function') {
+    // Only select synchronously when non-empty at focus time; never use delayed setTimeout select()
+    if (e.target && e.target.value !== '' && typeof e.target.select === 'function') {
+      try {
         e.target.select();
-      }
-    }, 10);
+      } catch (_) {}
+    }
     if (onFocus) onFocus(e);
   };
 

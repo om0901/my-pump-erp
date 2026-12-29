@@ -3571,7 +3571,10 @@ export function AppProvider({ children }) {
           if (currentUser?.id && (cloudHydratedRef.current || isUserCloudHydrated(currentUser.id))) {
             const tankRes = await upsertUserStationData(currentUser.id, {
               tankConfigs: cleaned
-            }).catch(() => null);
+            });
+            if (!tankRes?.success) {
+              throw new Error(tankRes?.error || 'Failed to save tanks to Supabase Cloud.');
+            }
             if (tankRes?.updatedAt) {
               lastSyncedUpdatedAtRef.current = tankRes.updatedAt;
             }
