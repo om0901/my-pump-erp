@@ -3113,8 +3113,15 @@ export default function MasterDailySheet() {
           }
         });
 
-        const hsdTotalSalesL = Number((Number(nozzleTotals?.dieselLitres) || 0).toFixed(2));
-        const msTotalSalesL = Number((Number(nozzleTotals?.petrolLitres) || 0).toFixed(2));
+        const roundHalfUp = (val) => {
+          if (val === '' || val === null || val === undefined) return 0;
+          const num = Number(val);
+          if (!Number.isFinite(num)) return 0;
+          return Math.round(num);
+        };
+
+        const hsdTotalSalesL = roundHalfUp(nozzleTotals?.dieselLitres);
+        const msTotalSalesL = roundHalfUp(nozzleTotals?.petrolLitres);
 
         let hsdTestingL = 0;
         let msTestingL = 0;
@@ -3153,11 +3160,11 @@ export default function MasterDailySheet() {
         };
         if (hsdTankList[0]) {
           hsdPatch.tank1Dip = hsdTankList[0].dipVal;
-          hsdPatch.tank1Stock = hsdTankList[0].stockVal;
+          hsdPatch.tank1Stock = roundHalfUp(hsdTankList[0].stockVal);
         }
         if (hsdTankList[1]) {
           hsdPatch.tank2Dip = hsdTankList[1].dipVal;
-          hsdPatch.tank2Stock = hsdTankList[1].stockVal;
+          hsdPatch.tank2Stock = roundHalfUp(hsdTankList[1].stockVal);
         }
 
         const msPatch = {
@@ -3166,11 +3173,11 @@ export default function MasterDailySheet() {
         };
         if (msTankList[0]) {
           msPatch.tank1Dip = msTankList[0].dipVal;
-          msPatch.tank1Stock = msTankList[0].stockVal;
+          msPatch.tank1Stock = roundHalfUp(msTankList[0].stockVal);
         }
         if (msTankList[1]) {
           msPatch.tank2Dip = msTankList[1].dipVal;
-          msPatch.tank2Stock = msTankList[1].stockVal;
+          msPatch.tank2Stock = roundHalfUp(msTankList[1].stockVal);
         }
 
         syncedDsrRecords = {

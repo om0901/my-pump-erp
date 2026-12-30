@@ -22,6 +22,36 @@ import NumericInput from '../common/NumericInput';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
+const roundHalfUp = (val) => {
+  if (val === '' || val === null || val === undefined) return '';
+  const num = Number(val);
+  if (!Number.isFinite(num)) return '';
+  return Math.round(num);
+};
+
+const normalizeDsrSheetMapRounding = (dsrMap) => {
+  if (!dsrMap || typeof dsrMap !== 'object' || Array.isArray(dsrMap)) return {};
+  const nextMap = { ...dsrMap };
+  for (const [sheetKey, sheetVal] of Object.entries(nextMap)) {
+    if (sheetKey.startsWith('__') || !sheetVal || typeof sheetVal !== 'object' || Array.isArray(sheetVal)) {
+      continue;
+    }
+    const nextSheet = { ...sheetVal };
+    for (const [dayKey, rowVal] of Object.entries(nextSheet)) {
+      if (dayKey.startsWith('__') || !rowVal || typeof rowVal !== 'object' || Array.isArray(rowVal)) {
+        continue;
+      }
+      const nextRow = { ...rowVal };
+      if (nextRow.salesByMeter !== undefined) nextRow.salesByMeter = roundHalfUp(nextRow.salesByMeter);
+      if (nextRow.tank1Stock !== undefined) nextRow.tank1Stock = roundHalfUp(nextRow.tank1Stock);
+      if (nextRow.tank2Stock !== undefined) nextRow.tank2Stock = roundHalfUp(nextRow.tank2Stock);
+      nextSheet[dayKey] = nextRow;
+    }
+    nextMap[sheetKey] = nextSheet;
+  }
+  return nextMap;
+};
+
 const formatMonthLabel = (ym) => {
   if (!ym || !ym.includes('-')) return ym || '';
   const [y, m] = ym.split('-').map(Number);
@@ -143,7 +173,7 @@ export default function DsrAndDensity() {
     return String(d).slice(0, 7) || '2026-12';
   });
   const [localDsrMap, setLocalDsrMap] = useState(() =>
-    dsrRecords && typeof dsrRecords === 'object' && !Array.isArray(dsrRecords) ? dsrRecords : {}
+    normalizeDsrSheetMapRounding(dsrRecords)
   );
   const localDsrMapRef = useRef(localDsrMap);
   localDsrMapRef.current = localDsrMap;
@@ -154,7 +184,7 @@ export default function DsrAndDensity() {
   useEffect(() => {
     if (hasUnsavedChanges || hasLocalDsrDirtyRef.current) return;
     if (dsrRecords && typeof dsrRecords === 'object' && !Array.isArray(dsrRecords)) {
-      setLocalDsrMap(dsrRecords);
+      setLocalDsrMap(normalizeDsrSheetMapRounding(dsrRecords));
     }
   }, [dsrRecords, hasUnsavedChanges]);
 
@@ -215,8 +245,10 @@ export default function DsrAndDensity() {
     for (let day = 1; day <= daysCount; day++) {
       const r = rawMonthSheet[day] || rawMonthSheet[String(day)] || {};
 
-      const tank1StockNum = Number(r.tank1Stock) || 0;
-      const tank2StockNum = showTank2Cols ? (Number(r.tank2Stock) || 0) : 0;
+      const tank1StockRounded = roundHalfUp(r.tank1Stock);
+      const tank2StockRounded = roundHalfUp(r.tank2Stock);
+      const tank1StockNum = tank1StockRounded === '' ? 0 : tank1StockRounded;
+      const tank2StockNum = showTank2Cols ? (tank2StockRounded === '' ? 0 : tank2StockRounded) : 0;
       const productTotalStocks = round2(tank1StockNum + tank2StockNum);
 
       const hasOpeningOverride =
@@ -241,7 +273,8 @@ export default function DsrAndDensity() {
       const receiptNum = Number(r.receiptQty) || 0;
       const totalStock = round2(openingStockNum + receiptNum);
 
-      const salesByMeterNum = Number(r.salesByMeter) || 0;
+      const salesByMeterRounded = roundHalfUp(r.salesByMeter);
+      const salesByMeterNum = salesByMeterRounded === '' ? 0 : salesByMeterRounded;
       const pumpTestNum = Number(r.pumpTest) || 0;
       const netSaleByMeter = round2(salesByMeterNum - pumpTestNum);
 
@@ -276,8 +309,10 @@ export default function DsrAndDensity() {
         lossGainPct,
         tank1DipInput: r.tank1Dip ?? '',
         tank1StockInput: r.tank1Stock ?? '',
+        tank1StockNum,
         tank2DipInput: r.tank2Dip ?? '',
         tank2StockInput: r.tank2Stock ?? '',
+        tank2StockNum,
         productTotalStocks
       });
 
@@ -345,11 +380,35 @@ export default function DsrAndDensity() {
     });
   };
 
+  const handleDsrRoundedBlur = (day, field) => {
+    const targetSheetKey = `${selectedMonth}_${dsrProduct}`;
+    const dayKey = String(day);
+    setLocalDsrMap((prev) => {
+      const safePrev = prev && typeof prev === 'object' && !Array.isArray(prev) ? prev : {};
+      const safeSheet = safePrev[targetSheetKey];
+      if (!safeSheet || typeof safeSheet !== 'object') return prev;
+      const existingRow = safeSheet[dayKey] ?? safeSheet[day];
+      if (!existingRow || typeof existingRow !== 'object') return prev;
+      const rawVal = existingRow[field];
+      if (rawVal === undefined) return prev;
+      const roundedVal = roundHalfUp(rawVal);
+      if (String(rawVal) === String(roundedVal)) return prev;
+      const nextRow = Object.assign({}, existingRow, { [field]: roundedVal });
+      const nextSheet = Object.assign({}, safeSheet, { [dayKey]: nextRow });
+      const nextMap = Object.assign({}, safePrev, { [targetSheetKey]: nextSheet });
+      localDsrMapRef.current = nextMap;
+      return nextMap;
+    });
+  };
+
   const handleSaveDsr = async ({ silent = false } = {}) => {
     if (isSavingDsr) return;
     setIsSavingDsr(true);
     try {
-      const res = await updateDsrRecords(localDsrMapRef.current, { syncCloud: true });
+      const roundedMap = normalizeDsrSheetMapRounding(localDsrMapRef.current);
+      localDsrMapRef.current = roundedMap;
+      setLocalDsrMap(roundedMap);
+      const res = await updateDsrRecords(roundedMap, { syncCloud: true });
       if (res && res.success === false) {
         return;
       }
@@ -423,11 +482,11 @@ export default function DsrAndDensity() {
         row.lossGainMtd.toFixed(2),
         `${row.lossGainPct.toFixed(2)}%`,
         row.tank1DipInput === '' ? '' : row.tank1DipInput,
-        (Number(row.tank1StockInput) || 0).toFixed(2),
+        row.tank1StockNum.toFixed(2),
         ...(showTank2Cols
           ? [
               row.tank2DipInput === '' ? '' : row.tank2DipInput,
-              (Number(row.tank2StockInput) || 0).toFixed(2)
+              row.tank2StockNum.toFixed(2)
             ]
           : []),
         row.productTotalStocks.toFixed(2)
@@ -743,6 +802,7 @@ export default function DsrAndDensity() {
                           placeholder=""
                           value={row.salesByMeterInput}
                           onChange={(val) => handleDsrCellChange(row.day, 'salesByMeter', val)}
+                          onBlur={() => handleDsrRoundedBlur(row.day, 'salesByMeter')}
                           className="w-full min-w-[90px] bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20 rounded-md px-2 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
                         />
                       </td>
@@ -828,6 +888,7 @@ export default function DsrAndDensity() {
                           placeholder=""
                           value={row.tank1StockInput}
                           onChange={(val) => handleDsrCellChange(row.day, 'tank1Stock', val)}
+                          onBlur={() => handleDsrRoundedBlur(row.day, 'tank1Stock')}
                           className="w-full min-w-[90px] bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20 rounded-md px-2 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
                         />
                       </td>
@@ -850,6 +911,7 @@ export default function DsrAndDensity() {
                               placeholder=""
                               value={row.tank2StockInput}
                               onChange={(val) => handleDsrCellChange(row.day, 'tank2Stock', val)}
+                              onBlur={() => handleDsrRoundedBlur(row.day, 'tank2Stock')}
                               className="w-full min-w-[90px] bg-white border border-slate-300 focus:border-[#0284C7] focus:ring-2 focus:ring-sky-500/20 rounded-md px-2 py-1 text-right font-mono font-semibold text-slate-900 outline-none tabular-nums"
                             />
                           </td>
